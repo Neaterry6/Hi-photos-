@@ -151,6 +151,7 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
   
   const [loading, setLoading] = useState(false); // set to false since we pre-fill fallback messages instantly
   const [submitting, setSubmitting] = useState(false);
+  const [aiReplying, setAiReplying] = useState(false);
   
   // DMs / Ticket support state
   const [tickets, setTickets] = useState<SupportTicket[]>(() => {
@@ -170,6 +171,24 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
   const recordIntervalRef = useRef<any>(null);
   
   const user = auth.currentUser;
+
+  const getAiReply = async (prompt: string) => {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: prompt,
+        uid: user?.uid || "anon-client-session"
+      })
+    });
+    if (!response.ok) {
+      throw new Error("AI request failed");
+    }
+    const data = await response.json();
+    return typeof data?.text === "string" ? data.text : "I couldn't generate a reply right now.";
+  };
+
+  const stripAiMention = (text: string) => text.replace(/@ai\b/gi, "").trim();
 
   // Persist tickets
   useEffect(() => {
@@ -283,6 +302,8 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
     const msgId = "msg_" + Math.random().toString(36).substr(2, 9);
     
     let defaultText = newMessageText.trim();
+    const shouldTagAi = /@ai\b/i.test(defaultText);
+    const aiPrompt = stripAiMention(defaultText);
     if (isVoice) {
       defaultText = "🎤 [Sent a voice note]";
     } else if (attachedImage && !defaultText) {
@@ -327,6 +348,31 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
       setSubmitting(false);
     }
 
+    if (shouldTagAi && aiPrompt) {
+      setAiReplying(true);
+      try {
+        const aiText = await getAiReply(aiPrompt);
+        const aiMessage: ChatMessage = {
+          id: "ai_group_" + Math.random().toString(36).substr(2, 9),
+          text: aiText,
+          senderId: "ai-assistant",
+          senderName: "@ai",
+          senderAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=hi-photo-ai",
+          createdAt: new Date().toISOString()
+        };
+        setMessages((prev) => {
+          const combined = [...prev, aiMessage];
+          localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
+          return combined;
+        });
+        await addDoc(collection(db, "chatroom"), aiMessage);
+      } catch (err) {
+        console.warn("Failed to get AI group reply:", err);
+      } finally {
+        setAiReplying(false);
+      }
+    }
+
     // Disabled auto-generated replies to keep chat fully real-time/user-generated
     /* setTimeout(() => {
       const designPartners = [
@@ -365,9 +411,11 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
   };
 
   // Ticket submission action
-  const handleSendTicketMessage = (e: React.FormEvent) => {
+  const handleSendTicketMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDmText.trim()) return;
+    const shouldTagAi = /@ai\b/i.test(newDmText);
+    const aiPrompt = stripAiMention(newDmText);
 
     const newMsg = {
       id: "dm_" + Math.random().toString(36).substr(2, 9),
@@ -390,7 +438,36 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
 
     setNewDmText("");
 
-    // Simulate Admin replies automatically with a helpful design agent advice!
+    if (shouldTagAi && aiPrompt) {
+      setAiReplying(true);
+      try {
+        const aiText = await getAiReply(aiPrompt);
+        const aiReply = {
+          id: "dm_ai_" + Math.random().toString(36).substr(2, 9),
+          sender: "admin" as const,
+          text: aiText,
+          time: "Just now"
+        };
+        setTickets(prev => prev.map((t) => {
+          if (t.id === selectedTicketId) {
+            return {
+              ...t,
+              lastMessage: aiReply.text,
+              time: "Just now",
+              messages: [...t.messages, aiReply]
+            };
+          }
+          return t;
+        }));
+      } catch (err) {
+        console.warn("Failed to get AI DM reply:", err);
+      } finally {
+        setAiReplying(false);
+      }
+      return;
+    }
+
+    // Simulate Admin replies automatically for non-AI mentions
     setTimeout(() => {
       const adminReply = {
         id: "dm_admin_" + Math.random().toString(36).substr(2, 9),
