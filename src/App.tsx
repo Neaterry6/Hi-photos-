@@ -38,19 +38,10 @@ import {
   User, 
   LogOut, 
   LogIn, 
-  Sparkles,
   RefreshCw,
   Plus,
   Settings,
-  Grid,
-  FileText,
-  Bookmark,
-  ChevronRight,
-  ShieldCheck,
   ShieldAlert,
-  Check,
-  Image as ImageIcon,
-  ArrowLeft,
   X
 } from "lucide-react";
 
@@ -642,112 +633,6 @@ export default function App() {
           </span>
         </div>
 
-        {/* Tab Menu Options */}
-        <nav className="flex items-center gap-0.5 sm:gap-1 shrink-0">
-          <button
-            id="tab-explore-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.EXPLORE);
-              setActiveCategory("All");
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.EXPLORE 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <Compass size={13} />
-            <span className="hidden md:inline">Feed</span>
-          </button>
-
-          {user && (
-            <>
-              <button
-                id="tab-boards-btn"
-                onClick={() => {
-                  setViewingUserProfile(null);
-                  setActiveTab(Tab.BOARDS);
-                }}
-                className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-                  activeTab === Tab.BOARDS 
-                    ? "bg-red-600 text-white shadow-xs" 
-                    : "text-gray-500 hover:text-red-500"
-                }`}
-              >
-                <FolderHeart size={13} />
-                <span className="hidden md:inline">Boards</span>
-              </button>
-            </>
-          )}
-
-          <button
-            id="tab-chatroom-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.CHATROOM);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.CHATROOM 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <MessageSquare size={13} />
-            <span className="hidden md:inline">Chats</span>
-          </button>
-
-          <button
-            id="tab-ai-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.AI_INSPIRE);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.AI_INSPIRE 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <Bot size={13} />
-            <span className="hidden md:inline">Pina AI</span>
-          </button>
-
-          <button
-            id="tab-settings-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.SETTINGS);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.SETTINGS 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <Settings size={13} />
-            <span className="hidden md:inline">Settings</span>
-          </button>
-
-          {isUserAdmin && (
-            <button
-              id="tab-admin-dashboard-btn"
-              onClick={() => {
-                setViewingUserProfile(null);
-                setActiveTab(Tab.ADMIN_DASHBOARD);
-              }}
-              className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-                activeTab === Tab.ADMIN_DASHBOARD 
-                  ? "bg-blue-600 text-white shadow-xs animate-pulse" 
-                  : "text-blue-500 hover:text-blue-600 hover:bg-blue-50"
-              }`}
-            >
-              <ShieldAlert size={13} />
-              <span className="hidden md:inline">Admin Dash</span>
-            </button>
-          )}
-        </nav>
-
         {/* Global Search Box desktop */}
         <div className="grow max-w-sm relative hidden lg:block">
           <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400 pointer-events-none">
@@ -854,7 +739,7 @@ export default function App() {
       </div>
 
       {/* 2. CORE ROUTER CANVAS */}
-      <main className="grow flex flex-col">
+      <main className="grow flex flex-col pb-24">
         {activeTab === Tab.EXPLORE && (
           <div className="w-full max-w-7xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in flex flex-col">
             
@@ -993,7 +878,6 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs"
               >
-                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
@@ -1016,7 +900,6 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs"
               >
-                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
@@ -1040,7 +923,6 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs hover:border-gray-350"
               >
-                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
@@ -1060,7 +942,6 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs"
               >
-                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
@@ -1082,6 +963,7 @@ export default function App() {
             setBioInput={setBioInput}
             updatingProfile={updatingProfile}
             onUpdateProfile={handleUpdateProfile}
+            onProfileImageUpload={handleProfileImageUpload}
             onSignOut={handleSignOut}
             onClearCachedSettings={handleClearCachedSettings}
             onBackToFeed={() => setActiveTab(Tab.EXPLORE)}
@@ -1170,6 +1052,34 @@ export default function App() {
       )}
 
       {/* 4. MAIN MODAL OVERLAYS */}
+      <nav className={`fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md ${
+        currentTheme === "cosmic" ? "bg-neutral-950/95 border-neutral-800" : "bg-white/95 border-gray-200"
+      }`}>
+        <div className="max-w-5xl mx-auto px-2 py-2 grid grid-cols-6 gap-1">
+          {[
+            { id: "explore", label: "Feed", icon: Compass, tab: Tab.EXPLORE },
+            { id: "boards", label: "Boards", icon: FolderHeart, tab: Tab.BOARDS },
+            { id: "create", label: "Create", icon: PlusCircle, tab: Tab.CREATE },
+            { id: "chat", label: "Chats", icon: MessageSquare, tab: Tab.CHATROOM },
+            { id: "ai", label: "AI", icon: Bot, tab: Tab.AI_INSPIRE },
+            { id: "settings", label: "Settings", icon: Settings, tab: Tab.SETTINGS }
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setViewingUserProfile(null);
+                setActiveTab(item.tab);
+              }}
+              className={`py-2 rounded-xl text-[10px] font-semibold flex flex-col items-center justify-center gap-1 ${
+                activeTab === item.tab ? "bg-red-600 text-white" : "text-gray-500"
+              }`}
+            >
+              <item.icon size={15} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
       
       {/* Auth Panel modal */}
       <AuthModal
