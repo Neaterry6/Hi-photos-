@@ -1,0 +1,306 @@
+import React, { useState } from "react";
+import { 
+  ArrowLeft, 
+  Share2, 
+  ShieldCheck, 
+  ImageIcon, 
+  Check, 
+  FolderHeart, 
+  FileText, 
+  Grid 
+} from "lucide-react";
+import { UserProfile, Board, Pin } from "../types";
+import BoardView from "./BoardView";
+
+interface ProfileLayoutProps {
+  user: UserProfile | null;
+  viewingUserProfile: UserProfile | null;
+  onNavigateBack: () => void;
+  onEditProfileTrigger: () => void;
+  boards: Board[];
+  pinsCatalog: Pin[];
+  onSelectPin: (pinId: string) => void;
+  currentTheme: "standard" | "cosmic" | "warm";
+  handleProfileImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
+  updatingProfile: boolean;
+  onCreateBoard: (name: string, description: string) => Promise<void>;
+  onDeleteBoard: (boardId: string) => Promise<void>;
+}
+
+export default function ProfileLayout({
+  user,
+  viewingUserProfile,
+  onNavigateBack,
+  onEditProfileTrigger,
+  boards,
+  pinsCatalog,
+  onSelectPin,
+  currentTheme,
+  handleProfileImageUpload,
+  updatingProfile,
+  onCreateBoard,
+  onDeleteBoard
+}: ProfileLayoutProps) {
+  const [profileSubTab, setProfileSubTab] = useState<"created" | "saved">("created");
+  const [bioExpanded, setBioExpanded] = useState(false);
+
+  const activeProfile = viewingUserProfile || user;
+
+  if (!activeProfile) {
+    return (
+      <div className="py-20 text-center flex flex-col items-center justify-center font-sans">
+        <p className="font-bold text-gray-500 text-sm">Please sign in to view this profile workspace.</p>
+        <button 
+          onClick={onNavigateBack}
+          className="mt-4 px-6 py-2 bg-red-650 cursor-pointer text-white rounded-full text-xs font-bold shadow-md"
+        >
+          Return to Feed
+        </button>
+      </div>
+    );
+  }
+
+  // Derived attributes matching the exact screenshot look
+  const cleanEmailPrefix = activeProfile.id?.substring(0, 8);
+  const rawUsername = activeProfile.displayName 
+    ? activeProfile.displayName.toLowerCase().replace(/\s+/g, "")
+    : `user_${cleanEmailPrefix}`;
+
+  // Filter Pins
+  const createdPins = pinsCatalog.filter(p => p.authorId === activeProfile.id);
+
+  const handleShareProfile = () => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(window.location.href);
+      alert("Profile URL reference link copied to clipboard safely!");
+    } else {
+      alert(`Profile link: ${window.location.href}`);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-4xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in font-sans">
+      <div className={`border rounded-3xl p-5 md:p-8 transition-all duration-300 shadow-3xs ${
+        currentTheme === "cosmic" 
+          ? "bg-black border-neutral-850 text-white" 
+          : "bg-white border-gray-150 text-gray-900"
+      }`}>
+        
+        {/* PROFILE HEADER (Matching User Screenshot 3) */}
+        <div className="flex items-center justify-between pb-4 mb-6">
+          <button
+            onClick={onNavigateBack}
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              currentTheme === "cosmic"
+                ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
+                : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-150"
+            }`}
+            title="Go Back"
+          >
+            <ArrowLeft size={16} />
+          </button>
+
+          <button
+            onClick={handleShareProfile}
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              currentTheme === "cosmic"
+                ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
+                : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-150"
+            }`}
+            title="Share Profile"
+          >
+            <Share2 size={16} />
+          </button>
+        </div>
+
+        {/* PROFILE CARD CENTRAL CONTAINER */}
+        <div className="flex flex-col items-center text-center">
+          
+          {/* Avatar Profile Uploader */}
+          <div className="relative group/avatar mb-4">
+            <div className={`w-28 h-28 rounded-full overflow-hidden border-2 shrink-0 relative shadow-sm ${
+              currentTheme === "cosmic" ? "border-neutral-850 bg-neutral-900" : "border-red-500/10 bg-gray-50"
+            }`}>
+              <img
+                src={activeProfile.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${activeProfile.id}`}
+                alt={activeProfile.displayName}
+                className="w-full h-full object-cover"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+
+            {/* Upload capability if viewing current logged in profile */}
+            {!viewingUserProfile && (
+              <label 
+                className="absolute inset-0 bg-black/60 rounded-full opacity-0 group-hover/avatar:opacity-100 transition-opacity cursor-pointer flex flex-col items-center justify-center text-white text-[9px] font-bold text-center p-1.5"
+                htmlFor="profile-avatar-uploader-file"
+              >
+                <ImageIcon size={14} className="mb-0.5" />
+                <span>Change Image</span>
+              </label>
+            )}
+            <input
+              id="profile-avatar-uploader-file"
+              type="file"
+              accept="image/*"
+              onChange={handleProfileImageUpload}
+              className="hidden"
+            />
+          </div>
+
+          {/* User Display Info & Badge */}
+          {(() => {
+            const isVerifiedAccount = 
+              activeProfile.isVerified || 
+              activeProfile.id === "admin" ||
+              activeProfile.displayName?.toLowerCase().includes("akewusholaabdulbakri") ||
+              activeProfile.id === "akewusholaabdulbakri";
+
+            return (
+              <div className="flex items-center gap-1.5 justify-center mb-1">
+                <h1 className="text-2xl font-display font-extrabold tracking-tight leading-none text-center">
+                  {activeProfile.displayName || "Anon VZN"}
+                </h1>
+                {isVerifiedAccount && (
+                  <span className="bg-blue-500 text-white rounded-full p-0.5 inline-flex items-center justify-center shrink-0 w-5 h-5 shadow-xs" title="Verified Creator Badge">
+                    <Check size={10} strokeWidth={4} className="text-white" />
+                  </span>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Username reference */}
+          <p className="text-gray-400 text-xs font-medium mb-2.5 font-mono">
+            @{rawUsername}
+          </p>
+
+          {/* Stats count row from Pinterest ui */}
+          <div className="text-xs text-gray-400 font-semibold mb-4 select-none">
+            0 followers · 0 following
+          </div>
+
+          {/* Bio line with expander */}
+          <div className="max-w-md text-xs text-gray-400 leading-relaxed mb-5">
+            {activeProfile.bio ? (
+              <div>
+                <span className={bioExpanded ? "block" : "line-clamp-2"}>
+                  {activeProfile.bio}
+                </span>
+                {activeProfile.bio.length > 80 && (
+                  <button 
+                    onClick={() => setBioExpanded(!bioExpanded)}
+                    className="text-gray-900 dark:text-gray-100 font-bold ml-1 hover:underline cursor-pointer"
+                  >
+                    {bioExpanded ? "less" : "more"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <span>About this account... <strong className="cursor-pointer" onClick={() => alert("This curator searches design inspirations on hi photo.")}>more</strong></span>
+            )}
+          </div>
+
+          {/* Action trigger: Edit profile */}
+          {!viewingUserProfile && (
+            <button
+              onClick={onEditProfileTrigger}
+              className={`px-6 py-2.5 text-xs font-bold rounded-full transition-transform active:scale-95 cursor-pointer mb-8 relative ${
+                currentTheme === "cosmic"
+                  ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
+                  : "bg-gray-100 hover:bg-gray-150 text-gray-800 border border-gray-150"
+              }`}
+            >
+              Edit profile
+            </button>
+          )}
+        </div>
+
+        {/* TABS SELECTOR SYSTEM (Screenshot 3 Created / Saved tabs) */}
+        <div className="pb-10">
+          <div className={`flex justify-center border-b mb-6 focus:outline-hidden ${
+            currentTheme === "cosmic" ? "border-neutral-850" : "border-gray-100"
+          }`}>
+            <div className="flex gap-8 relative">
+              <button
+                onClick={() => setProfileSubTab("created")}
+                className={`pb-3 text-xs font-bold transition-all relative cursor-pointer ${
+                  profileSubTab === "created" 
+                    ? "text-red-650" 
+                    : "text-gray-400 hover:text-gray-600"
+                }`}
+              >
+                Created
+                {profileSubTab === "created" && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-red-650 rounded-full animate-pulse" />
+                )}
+              </button>
+
+              <button
+                onClick={() => setProfileSubTab("saved")}
+                className={`pb-3 text-xs font-bold transition-all relative cursor-pointer ${
+                  profileSubTab === "saved" 
+                    ? "text-red-650" 
+                    : "text-gray-400 hover:text-gray-600"
+                }`}
+              >
+                Saved
+                {profileSubTab === "saved" && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-red-650 rounded-full animate-pulse" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* SUB-TABS VIEWER AREA */}
+          <div className="animate-fade-in">
+            {profileSubTab === "created" && (
+              <div>
+                {createdPins.length === 0 ? (
+                  <div className="text-center py-12 bg-gray-500/5 rounded-2xl border border-dashed border-gray-100/5 px-4">
+                    <p className="text-xs text-gray-400 italic">No custom pin uploads yet.</p>
+                    <p className="text-[10px] text-gray-500 mt-1">Pins you create/upload on the app appear here under your portfolio.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    {createdPins.map(pin => (
+                      <div 
+                        id={`p-created-${pin.id}`}
+                        key={pin.id} 
+                        onClick={() => onSelectPin(pin.id)}
+                        className={`group cursor-zoom-in text-left p-2 rounded-2xl border hover:shadow-2xs transition-all relative ${
+                          currentTheme === "cosmic" 
+                            ? "bg-neutral-900 border-neutral-800"
+                            : "bg-gray-50 border-gray-150"
+                        }`}
+                      >
+                        <div className="aspect-[4/5] rounded-xl overflow-hidden bg-gray-200 mb-1.5">
+                          <img src={pin.imageUrl} alt={pin.title} className="w-full h-full object-cover group-hover:scale-103 duration-300 transition-transform" />
+                        </div>
+                        <h4 className="text-[11px] font-bold truncate leading-none">{pin.title}</h4>
+                        <span className="text-[8px] text-gray-400 block mt-0.5 truncate uppercase tracking-widest font-mono">{pin.category}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {profileSubTab === "saved" && (
+              <div>
+                <BoardView
+                  boards={boards}
+                  pinsCatalog={pinsCatalog}
+                  onCreateBoard={onCreateBoard}
+                  onDeleteBoard={onDeleteBoard}
+                  onSelectPin={onSelectPin}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}

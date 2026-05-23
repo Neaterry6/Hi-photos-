@@ -1,0 +1,579 @@
+import express from "express";
+import path from "path";
+import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+import { createRequire } from "module";
+const require = createRequire(import.meta.url);
+const p = require("pinterest.js");
+
+const app = express();
+const PORT = 3000;
+
+app.use(express.json());
+
+// Local Intelligent Design Companion fallback generator for resilient interactions
+function generateLocalFallbackAIResponse(message: string, systemInstruction: string): string {
+  const msgLower = message.toLowerCase();
+  const sysLower = (systemInstruction || "").toLowerCase();
+  
+  const isAgentNoir = sysLower.includes("noir") || sysLower.includes("detective") || msgLower.includes("noir");
+  const isKuma = sysLower.includes("kuma") || sysLower.includes("anime") || sysLower.includes("graphic") || msgLower.includes("kuma");
+
+  // Persona 1: Pina (Aesthetic Assistant) - DEFAULT
+  if (!isAgentNoir && !isKuma) {
+    let content = `### ✨ Pina's Aesthetics & Inspiration Engine\n\n`;
+    
+    if (msgLower.includes("hello") || msgLower.includes("hi") || msgLower.includes("hey")) {
+      content += `Hello there, fellow creator! I'm **Pina**, your aesthetic moodboard companion. I'm absolutely delighted to help you explore style boards, interior layout ideas, or custom palettes today. 🌱\n\nWhat visual project are we working on? Try asking me about **cozy bedroom arrangements**, **retro outfits**, or **modern flat lay layouts**!`;
+    } else if (msgLower.includes("bedroom") || msgLower.includes("living") || msgLower.includes("kitchen") || msgLower.includes("decor") || msgLower.includes("interior") || msgLower.includes("room")) {
+      content += `Here are some highly-curated design templates for your space:\n\n`;
+      content += `1. **Modern Japandi Loft**: Focus on raw textured oak, low platform layouts, and linen drapery. Keep the color palette strictly neutral: Sand Dune (\`#EADBC8\`), warm beige, and dark charcoal accents.\n`;
+      content += `2. **Earthy Eclectic**: Hang abstract line posters from clean brass hangers, style with plenty of hanging pothos plants, and add a heavy wool geometric rug.\n`;
+      content += `3. **Minimalist Culinary Workspace**: Understated matte black metal fixtures paired with light terrazzo countertops.\n\n`;
+      content += `*Recommended tags for your Pinterest board:* \`#interiordesign\` \`#japandiaesthetic\` \`#cozydecor\` \`#minimalistspace\``;
+    } else if (msgLower.includes("outfit") || msgLower.includes("style") || msgLower.includes("wear") || msgLower.includes("fashion") || msgLower.includes("vintage")) {
+      content += `Let's talk styling configurations and visual lines!\n\n`;
+      content += `- **Symmetry & Textures**: Play with contrasting materials like organic linen trousers paired with structured leather sandals or a heavy knit oversized sweater over a silk slip dress.\n`;
+      content += `- **Quiet Luxury Palette**: Focus on ivory, chocolate brown, and subtle light eucalyptus tones. These photograph beautifully in natural golden light.\n`;
+      content += `- **Vintage Accents**: Incorporate retro cat-eye sunglasses or tortoiseshell hair clips to add depth to minimalist outfits.\n\n`;
+      content += `*Style Search tags:* \`#minimalstyle\` \`#capsulewardrobe\` \`#neutralstyle\` \`#aestheticoutfits\``;
+    } else if (msgLower.includes("nail") || msgLower.includes("nails")) {
+      content += `Nail art is the ultimate canvas for subtle self-expression! Here are three trending direction boards:\n\n`;
+      content += `- **Glazed Pearl Chrome**: Soft iridescent whites over almond-shaped nails. Exquisite under soft daylight.\n`;
+      content += `- **Micro French Tip**: Ultra-thin tips in sage green or deep terra-cotta on a natural nude pink base.\n`;
+      content += `- **Abstract Minimalist Swirls**: Clear bases with fine squiggles in chocolate brown and cream tones.\n\n`;
+      content += `*Tags to collect ideas:* \`#nailartideas\` \`#chromenails\` \`#minimalnails\``;
+    } else if (msgLower.includes("travel") || msgLower.includes("nature") || msgLower.includes("landscape") || msgLower.includes("trip")) {
+      content += `Aesthetic wandering! Nature has the most incredible natural palette alignments:\n\n`;
+      content += `- **Kyoto Bamboo Forest Aura**: Soft sage greens, damp concrete grays, and natural wood shadows.\n`;
+      content += `- **Amalfi Coast Golden Hour**: Pastel peach buildings reflecting warm orange sunrays against deep turquoise waters.\n`;
+      content += `- **Norse Cabin Hideout**: Misty charcoal pines, dark gravel trails, and smoky fireplace tones.\n\n`;
+      content += `*To organize your next journey board:* Try using \`#travelaesthetic\` \`#wanderlust\` \`#naturephotography\``;
+    } else if (msgLower.includes("color") || msgLower.includes("palette") || msgLower.includes("hex")) {
+      content += `Let's generate a stunning, professional color array for you:\n\n`;
+      content += `- **Warm Sandstone** (\`#F6F1EE\`) - Soft backdrop\n`;
+      content += `- **Eucalyptus Moss** (\`#A1CCD1\`) - Calming accent\n`;
+      content += `- **Burnt Terracotta** (\`#E88A1A\`) - Warm pop element\n`;
+      content += `- **Cosmic Charcoal** (\`#333333\`) - Deep structural grounding\n\n`;
+      content += `Pro tip: Use the 60-30-10 rule: 60% neutral background, 30% moss midtones, 10% pop terracotta for main highlight triggers!`;
+    } else {
+      content += `That's a fantastic design direction! To start your next aesthetic exploration:\n\n`;
+      content += `- **Form & Function**: Every beautiful layout balance relies on negative space. Leave 30% of your board unoccupied to let your core pins breathe.\n`;
+      content += `- **Moodboards**: Start looking for texture closeups (e.g., crumpled linen, concrete, water ripples) rather than only complete rooms. This creates a cohesive, high-contrast vibe.\n\n`;
+      content += `Tell me more! Are we detailing an interior layout, fashion tags, or creative color palettes?`;
+    }
+    return content;
+  }
+  
+  // Persona 2: Agent Noir (Cryptic Detective)
+  if (isAgentNoir) {
+    let content = `### 🕵️‍♂️ [CASE LOG: RED-LIGHT-ROOM-7] \n\n`;
+    if (msgLower.includes("hello") || msgLower.includes("hi") || msgLower.includes("hey")) {
+      content += `A new digital trace enters the archives. I'm **Agent Noir**. I scour through the pixels of *hi photo* looking for what they tried to hide. 🕶️\n\nWhat cases are we cataloging in the dark pools today? Mention **visual clues**, **shadow photography**, or **untracked files**...`;
+    } else if (msgLower.includes("bedroom") || msgLower.includes("room") || msgLower.includes("living")) {
+      content += `Analyzing spatial layout case file... \n\n- **Target Location**: Room 404.\n`;
+      content += `- **Clue 1**: Dusty venetian blinds slicing standard light into clean linear bars.\n`;
+      content += `- **Clue 2**: A rotary phone sitting on a dark oak desk. No wire connected, yet it echoes.\n`;
+      content += `- **Clue 3**: Concrete cracks trailing into the corner. It's not damage... it's a map.\n\n`;
+      content += `Keep your back to the door. Avoid central lights. Collect the files. Close the case.`;
+    } else if (msgLower.includes("photo") || msgLower.includes("camera") || msgLower.includes("image")) {
+      content += `Exposure analysis sequence: ACTIVE.\n\n`;
+      content += `- **Sprocket Holes**: Film grain doesn't lie. Digital noise is engineered, but analog scratches are *evidence*.\n`;
+      content += `- **Shadow Contrast**: Look closely at the deep contrast values. If you raise the black levels, you might see the shape hiding behind the curtain.\n\n`;
+      content += `*Status:* Transmission anonymous. Untraceable. Keep shooting.`;
+    } else {
+      content += `Processing input sequence... "${message}"\n\n`;
+      content += `Every aesthetic choice is a confession. The minimalist layouts are hiding clutter; the bright pastel palettes are covering deep static. What are you trying to decode? State your next investigation coordinates.`;
+    }
+    return content;
+  }
+  
+  // Persona 3: Kuma (Anime & Graphic Design Kuma)
+  let content = `### 🐻 Kuma's Graphic Grid! [V4.5]\n\n`;
+  if (msgLower.includes("hello") || msgLower.includes("hi") || msgLower.includes("hey")) {
+    content += `Yahoo! **Kuma** here, ready to inject some radical neon graphics and high-tech anime grids into your layout feed! 🌟🎨\n\nWhat are we designing? Ask me about **Cyberpunk posters**, **Ghibli palettes**, or **futuristic UI aesthetics**! Let's build something epic! 🚀`;
+  } else if (msgLower.includes("anime") || msgLower.includes("ghibli") || msgLower.includes("manga")) {
+    content += `Ah! Ghibli and modern anime visual layouts are absolute masterclasses in atmosphere! 🌸✨\n\n`;
+    content += `- **Ghibli Countryside Palette**: Deep emerald greens, bright sunflower yellows, and soft hand-drawn fluffy cumulus clouds on a soft azure sky. It invokes nostalgia instantly!\n`;
+    content += `- **Cyberpunk Tokyo Grid**: Contrast dark indigo nights with super-saturated magenta and electric cyan neon lines. Add retro-futuristic kanji text in the margins to balance the typography!\n\n`;
+    content += `*Try searched tags:* \`#animeaesthetic\` \`#ghiblidecor\` \`#cyberpunkart\``;
+  } else if (msgLower.includes("design") || msgLower.includes("art") || msgLower.includes("poster")) {
+    content += `Let's optimize your graphic posters for maximum kinetic flow! 🎨🔋\n\n`;
+    content += `- **Risograph Textures**: Add subtle halftone grain overlay to your vectors. It mimics old-school print bleed beautifully!\n`;
+    content += `- **Bauhaus Grid**: Align bold geometric shapes (perfect circles, thick lines) with high contrast typography.\n\n`;
+    content += `Let's boot the renderer! Type your next design request and we will compose it.`;
+  } else {
+    content += `Grid input parsed successfully! 📊\n\n`;
+    content += `"**${message}**" has been compiled into Kuma's inspiration board. Keep pushing creative boundaries, pair bold serifs with high-grid layouts, and don't forget to add contrast!\n\nWhat's the next step, boss? 🐻✨`;
+  }
+  return content;
+}
+
+// API Routes
+app.post("/api/chat", async (req, res) => {
+  const { message, history, attachedImage, systemInstruction, uid } = req.body;
+  if (!message) {
+    return res.status(400).json({ error: "Message is required" });
+  }
+
+  const activeSystemInstruction = systemInstruction || 
+    "You are 'Pina', a creative and friendly Pinterest AI companion. " +
+    "You are helpful, design-focused, and enthusiastic about aesthetics, inspiration, photography, interior design, travel, crafting, and creative ideas. " +
+    "Provide aesthetic references, design suggestions, board organization tips, or general friendly banter. Keep replies beautifully formatted with markdown, highly inspirational, and concise.";
+
+  const userSessionId = uid || "anon-client-session";
+
+  try {
+    // 1. Try fetching the external gpt-3.5-turbo AI API
+    const promptParts = [];
+    if (activeSystemInstruction) {
+      promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
+    }
+    promptParts.push(message);
+    const fullPrompt = promptParts.join("\n\n");
+
+    const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=${encodeURIComponent(fullPrompt)}&uid=${encodeURIComponent(userSessionId)}`;
+    console.log(`Forwarding chat request to external AI API: ${targetUrl}`);
+    
+    const fetchResponse = await fetch(targetUrl);
+    if (fetchResponse.ok) {
+      const data = await fetchResponse.json();
+      if (data && typeof data.message === "string") {
+        return res.json({ text: data.message });
+      }
+    }
+    throw new Error("External AI API response not OK or empty reply");
+  } catch (error: any) {
+    console.warn("External AI API failure. Cascading to robust local Gemini fallback:", error.message);
+    
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey || apiKey === "ADD_YOUR_KEY_HERE" || apiKey.trim() === "") {
+        console.warn("Gemini API Key missing or placeholder. Triggering resilient localized fallback response.");
+        const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
+        return res.json({ text: localResponse });
+      }
+
+      const ai = new GoogleGenAI({ 
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          }
+        }
+      });
+
+      const contents = [];
+      if (history && Array.isArray(history)) {
+        for (const h of history) {
+          const parts: any[] = [{ text: h.content }];
+          if (h.attachedImage) {
+            const cleanBase64 = h.attachedImage.replace(/^data:image\/\w+;base64,/, "");
+            parts.push({
+              inlineData: {
+                mimeType: "image/jpeg",
+                data: cleanBase64
+              }
+            });
+          }
+          contents.push({
+            role: h.role === 'assistant' ? 'model' : 'user',
+            parts: parts
+          });
+        }
+      }
+      
+      const currentParts: any[] = [{ text: message }];
+      if (attachedImage) {
+        const cleanBase64 = attachedImage.replace(/^data:image\/\w+;base64,/, "");
+        currentParts.push({
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: cleanBase64
+          }
+        });
+      }
+
+      contents.push({
+        role: 'user',
+        parts: currentParts
+      });
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash",
+        contents: contents,
+        config: {
+          systemInstruction: activeSystemInstruction,
+          temperature: 0.75,
+        },
+      });
+
+      const reply = response.text || "I was unable to formulate a response. Let me know if you would like me to help brainstorm some design ideas!";
+      res.json({ text: reply });
+    } catch (fallbackErr: any) {
+      console.error("Gemini fallback model failure:", fallbackErr);
+      const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
+      res.json({ text: localResponse });
+    }
+  }
+});
+
+// API chat reset proxy route
+app.post("/api/chat/reset", async (req, res) => {
+  const { uid } = req.body;
+  const userSessionId = uid || "anon-client-session";
+  try {
+    const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=reset&uid=${encodeURIComponent(userSessionId)}&reset=true`;
+    console.log(`Sending reset prompt to external AI API: ${targetUrl}`);
+    const fetchResponse = await fetch(targetUrl);
+    if (fetchResponse.ok) {
+      const data = await fetchResponse.json();
+      return res.json({ success: true, message: data.message });
+    }
+    return res.status(500).json({ error: "Reset endpoint failed" });
+  } catch (err: any) {
+    console.error("Error invoking external AI API reset:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+import { RANDOM_SEARCH_QUERIES } from "./src/constants/randomQueries";
+
+// Helper to construct beautiful Pins from image URL and query
+function mapImageToPin(imageUrl: string, queryText: string, index: number, authorSeed: string): any {
+  const words = queryText.split(" ");
+  const title = words.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") + ` Inspo #${index + 1}`;
+  
+  // Nice descriptions based on the search query
+  const descriptionsByWord: Record<string, string> = {
+    bedroom: "An elegant, cozy bedroom space highlighting natural light, textured linens, and smart minimalist styling.",
+    living: "A beautifully curated living area focusing on conversational seating, balanced negative space, and modern accents.",
+    kitchen: "An exceptionally functional yet beautiful kitchen arrangement focusing on organic wood surfaces and modern setups.",
+    nail: "Intricate, gorgeous nail art inspiration featuring modern techniques, subtle details, and clean designs.",
+    outfit: "A highly curated look showcasing timeless wardrobe essentials, balanced color palettes, and perfect fit.",
+    decor: "Inspirational decor concepts illustrating how texture and spatial layouts can elevate comfort and style.",
+    makeup: "Flawless, clean makeup inspiration emphasizing natural light, healthy skin textures, and balanced colors.",
+    skincare: "A highly restorative skin ritual emphasizing hydration, healthy barriers, and premium self-care products."
+  };
+
+  let description = `Stunning visual capturing ${queryText}. Curated especially for aesthetic enthusiasts looking for high definition details, harmonious color schemes, and creative layouts.`;
+  for (const [key, desc] of Object.entries(descriptionsByWord)) {
+    if (queryText.toLowerCase().includes(key)) {
+      description = desc;
+      break;
+    }
+  }
+
+  const categoryMap: Record<string, string> = {
+    bedroom: "Architecture",
+    decor: "Architecture",
+    furniture: "Architecture",
+    apartment: "Architecture",
+    room: "Architecture",
+    kitchen: "Architecture",
+    inspo: "Design & Art",
+    art: "Design & Art",
+    design: "Design & Art",
+    sketch: "Design & Art",
+    illustration: "Design & Art",
+    outfit: "Style & Outfits",
+    fashion: "Style & Outfits",
+    style: "Style & Outfits",
+    wardrobe: "Style & Outfits",
+    nail: "Nail Art Ideas",
+    travel: "Travel & Nature",
+    sunset: "Travel & Nature",
+    beach: "Travel & Nature",
+    recipe: "Food & Coffee",
+    breakfast: "Food & Coffee",
+    coffee: "Food & Coffee",
+    anime: "Tom's Icon & Anime"
+  };
+
+  let category = "All";
+  for (const [key, catVal] of Object.entries(categoryMap)) {
+    if (queryText.toLowerCase().includes(key)) {
+      category = catVal;
+      break;
+    }
+  }
+  if (category === "All") {
+    const cats = ["Architecture", "Design & Art", "Travel & Nature", "Food & Coffee", "Style & Outfits", "Wallpapers & Art"];
+    category = cats[index % cats.length];
+  }
+
+  const creators = [
+    { name: "Luna Thorne", id: "luna_t" },
+    { name: "Atlas Vance", id: "atlas_v" },
+    { name: "Célia Dupont", id: "celia_d" },
+    { name: "Søren Lind", id: "soren_l" },
+    { name: "Aria Sterling", id: "aria_s" },
+    { name: "Kenzo Tanaka", id: "kenzo_t" },
+    { name: "Zara Croft", id: "zara_c" },
+    { name: "Niko Rossi", id: "niko_r" }
+  ];
+  const creator = creators[Math.abs(authorSeed.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0) + index) % creators.length];
+
+  return {
+    id: `pinterest_${authorSeed.replace(/[^a-zA-Z0-9]/g, "_")}_${index}_${Math.random().toString(36).substr(2, 5)}`,
+    title,
+    description,
+    imageUrl,
+    category,
+    tags: [category.toLowerCase().replace("&", "and").replace(/\s+/g, ""), ...words.slice(0, 3)],
+    authorId: `author_${creator.id}`,
+    authorName: creator.name,
+    authorAvatar: `https://api.dicebear.com/7.x/adventurer/svg?seed=${creator.name}`,
+    likesCount: Math.floor(Math.random() * 450) + 18,
+    likedBy: [],
+    createdAt: new Date(Date.now() - index * 10 * 60000).toISOString()
+  };
+}
+
+// Resilient High-Contrast Unsplash Fallback Generator matching visual styles
+function generateFallbackPins(queryText: string, count: number = 12): any[] {
+  const words = queryText.toLowerCase().split(/[ \-_:\+]/);
+  
+  const imagePools: Record<string, string[]> = {
+    bedroom: [
+       "photo-1616594039964-ae9021a400a0", "photo-1505693416388-ac5ce068fe85",
+       "photo-1540518614846-7eded433c457", "photo-1522771739844-6a9f6d5f14af"
+    ],
+    living: [
+       "photo-1600210492486-724fe5c67fb0", "photo-1586023492125-27b2c045efd7",
+       "photo-1618219908412-a29a1bb7b86e", "photo-1615529182904-14819c35db37"
+    ],
+    kitchen: [
+       "photo-1556911220-e15b29be8c8f", "photo-1600585154526-990dced4db0d",
+       "photo-1556912173-3bb406ef7e77"
+    ],
+    decor: [
+       "photo-1513519245088-0e12902e5a38", "photo-1534349762230-e09ff05d13e0",
+       "photo-1616486338812-3dadae4b4ace"
+    ],
+    nail: [
+       "photo-1604654894610-df4906b1100f", "photo-1632345031435-8797b2d58045",
+       "photo-1607779097040-26e80aa78e66", "photo-1607779097040-26e80aa78e66"
+    ],
+    outfit: [
+       "photo-1539571696357-5a69c17a67c6", "photo-1483985988355-763728e1935b",
+       "photo-1496345875659-11f7dd282d1d", "photo-1485230895905-ec40ba36b9bc"
+    ],
+    travel: [
+       "photo-150752428034-b723cf961d3e", "photo-1476514525535-07fb3b4ae5f1",
+       "photo-1517760444937-f6397edcbbcd", "photo-1454496522488-7a8e488e8606"
+    ],
+    vintage: [
+       "photo-1508186225823-0963cf9ab0de", "photo-1526304640581-d334cdbbf45e"
+    ],
+    anime: [
+       "photo-1578632767115-351597cf2477", "photo-1607604276583-eef5d076aa5f"
+    ]
+  };
+
+  let pool: string[] = [
+    "photo-1513694203232-719a280e022f", "photo-1518156677180-95a2893f3e9f",
+    "photo-1542241647-9cbb2225278b", "photo-1494438639946-1ebd1d20dadb",
+    "photo-1490730141103-6cac27aaab94", "photo-1447752875215-b2761acb3c5d",
+    "photo-1472214222541-d510753a4907", "photo-1470071459604-3b5ec3a7fe05",
+    "photo-1518495973542-4542c06a5843", "photo-1501854140801-50d01698950b",
+    "photo-1441974231531-c6227db76b6e", "photo-1510798831971-661eb04b3739"
+  ];
+
+  for (const [key, imageIds] of Object.entries(imagePools)) {
+    if (words.some(w => w.includes(key))) {
+      pool = imageIds;
+      break;
+    }
+  }
+
+  const pins = [];
+  for (let i = 0; i < count; i++) {
+    const imgId = pool[i % pool.length];
+    const url = `https://images.unsplash.com/${imgId}?auto=format&fit=crop&w=600&q=80`;
+    pins.push(mapImageToPin(url, queryText, i, queryText + "_" + i));
+  }
+  return pins;
+}
+
+// Helper functions for pinterest.js integration
+async function pinterestSearchHelper(query: string, count = 16) {
+  try {
+    const result = await p.searchPins(query, { limit: count });
+    return result.response || result.data || result || [];
+  } catch (err) {
+    console.warn("pinterest.js failed to search pins:", err);
+    return [];
+  }
+}
+
+function extractImageUrl(pinObj: any): string | null {
+  if (typeof pinObj === "string") return pinObj;
+  if (!pinObj) return null;
+  const url = pinObj.image?.original?.url || 
+              pinObj.images?.orig?.url || 
+              pinObj.images?.['736x']?.url || 
+              pinObj.image_large_url || 
+              pinObj.image || 
+              pinObj.imageUrl || 
+              pinObj.src || 
+              pinObj.url || 
+              pinObj.media?.image_cover_url;
+  if (typeof url === "string" && url.startsWith("http")) return url;
+  return null;
+}
+
+// REST Route to retrieve live query images from Nabees Pinterest API
+app.get("/api/pinterest/search", async (req, res) => {
+  const queryParam = req.query.q as string;
+  if (!queryParam) {
+    return res.status(400).json({ error: "Query parameter 'q' is required" });
+  }
+
+  try {
+    // 1. Try fetching via pinterest.js
+    const pinsResult = await pinterestSearchHelper(queryParam, 16);
+    const images: string[] = [];
+    if (Array.isArray(pinsResult)) {
+      pinsResult.forEach(pinObj => {
+        const url = extractImageUrl(pinObj);
+        if (url) images.push(url);
+      });
+    }
+
+    if (images.length > 0) {
+      const mappedPins = images.slice(0, 16).map((imgUrl: string, index: number) => {
+        return mapImageToPin(imgUrl, queryParam, index, queryParam);
+      });
+      return res.json({ query: queryParam, pins: mappedPins });
+    }
+
+    // 2. Try Nabees API fallback
+    try {
+      const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryParam)}`;
+      const result = await fetch(targetUrl);
+      if (result.ok) {
+        const apiData = await result.json();
+        if (apiData && apiData.data && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
+          const mappedPins = apiData.data.images.map((imgUrl: string, index: number) => {
+            return mapImageToPin(imgUrl, queryParam, index, queryParam);
+          });
+          return res.json({ query: queryParam, pins: mappedPins });
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // 3. Resilient Unsplash fallbacks
+    const fallbackPins = generateFallbackPins(queryParam, 16);
+    return res.json({ query: queryParam, pins: fallbackPins });
+  } catch (err: any) {
+    console.warn("Nabees API unreachable or broken, using premium Unsplash fallbacks:", err.message);
+    const fallbackPins = generateFallbackPins(queryParam, 16);
+    return res.json({ query: queryParam, pins: fallbackPins });
+  }
+});
+
+// REST Route to fetch multiple random queries from lists to populate a gorgeous, authentic home feed
+app.get("/api/pinterest/feed", async (req, res) => {
+  const categoryParam = (req.query.category as string || "All").toLowerCase();
+  
+  // Filtered queries matching category keyword if selected
+  let availableQueries = RANDOM_SEARCH_QUERIES;
+  if (categoryParam !== "all") {
+    availableQueries = RANDOM_SEARCH_QUERIES.filter(q => {
+      const qLower = q.toLowerCase();
+      if (categoryParam === "architecture" && (qLower.includes("bedroom") || qLower.includes("living") || qLower.includes("kitchen") || qLower.includes("decor") || qLower.includes("apartment") || qLower.includes("room") || qLower.includes("loft") || qLower.includes("home"))) return true;
+      if (categoryParam === "design & art" && (qLower.includes("art") || qLower.includes("design") || qLower.includes("sketch") || qLower.includes("poster") || qLower.includes("watercolor") || qLower.includes("painting") || qLower.includes("bullet journal"))) return true;
+      if (categoryParam === "travel & nature" && (qLower.includes("travel") || qLower.includes("camping") || qLower.includes("sunset") || qLower.includes("beach") || qLower.includes("vacation") || qLower.includes("hiking") || qLower.includes("glamping") || qLower.includes("road trip"))) return true;
+      if (categoryParam === "food & coffee" && (qLower.includes("recipe") || qLower.includes("breakfast") || qLower.includes("coffee") || qLower.includes("prep") || qLower.includes("dinner") || qLower.includes("meal") || qLower.includes("organic") || qLower.includes("snack"))) return true;
+      if (categoryParam === "style & outfits" && (qLower.includes("outfit") || qLower.includes("style") || qLower.includes("wardrobe") || qLower.includes("wear") || qLower.includes("dress") || qLower.includes("layering") || qLower.includes("coat") || qLower.includes("boots"))) return true;
+      if (categoryParam === "wallpapers & art" && (qLower.includes("wallpaper") || qLower.includes("background") || qLower.includes("lockscreen"))) return true;
+      if (categoryParam === "nail art ideas" && (qLower.includes("nail"))) return true;
+      if (categoryParam.includes("anime") && (qLower.includes("anime") || qLower.includes("ghibli") || qLower.includes("manga"))) return true;
+      return qLower.includes(categoryParam);
+    });
+  }
+
+  if (availableQueries.length === 0) {
+    availableQueries = RANDOM_SEARCH_QUERIES;
+  }
+
+  // Shuffle & select up to 4 unique random search queries for bulk compilation
+  const randomized = [...availableQueries].sort(() => 0.5 - Math.random());
+  const selectedQueries = randomized.slice(0, 4);
+
+  try {
+    const fetchPromises = selectedQueries.map(async (queryText) => {
+      try {
+        // 1. Try pinterest.js first
+        const pinsResult = await pinterestSearchHelper(queryText, 4);
+        const images: string[] = [];
+        if (Array.isArray(pinsResult)) {
+          pinsResult.forEach(pinObj => {
+            const url = extractImageUrl(pinObj);
+            if (url) images.push(url);
+          });
+        }
+
+        if (images.length > 0) {
+          return images.slice(0, 4).map((imgUrl: string, idx: number) => {
+            return mapImageToPin(imgUrl, queryText, idx, queryText);
+          });
+        }
+
+        // 2. Try Nabees API
+        const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryText)}`;
+        const result = await fetch(targetUrl);
+        if (result.ok) {
+          const apiData = await result.json();
+          if (apiData?.data?.images && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
+            return apiData.data.images.map((imgUrl: string, idx: number) => {
+              return mapImageToPin(imgUrl, queryText, idx, queryText);
+            });
+          }
+        }
+        return generateFallbackPins(queryText, 4);
+      } catch {
+        return generateFallbackPins(queryText, 4);
+      }
+    });
+
+    const results = await Promise.all(fetchPromises);
+    const combinedPins = results.flat().sort(() => 0.5 - Math.random()); // nice shuffle
+    res.json({ pins: combinedPins });
+  } catch (err: any) {
+    console.error("Pinterest Feed generation error:", err);
+    // Bulletproof fallback of 16 high-quality pins
+    const fallbackCategoryPins = generateFallbackPins(categoryParam === "all" ? "decor" : categoryParam, 16);
+    res.json({ pins: fallbackCategoryPins });
+  }
+});
+
+// Serve assets and setup Vite development or production assets
+async function setupVite() {
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    app.get("*", (req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  }
+}
+
+setupVite().then(() => {
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+});

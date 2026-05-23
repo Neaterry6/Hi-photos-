@@ -1,0 +1,11 @@
+{
+  "name": "hi photo",
+  "description": "An unending high-definition visual search engine featuring similar image continuous scrolling, direct message chats, community design lounges, custom-trained Gemini AI companion personas with media analysis, and granular layout customization settings.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

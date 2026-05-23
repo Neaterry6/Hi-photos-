@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User's public profile elements",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bio": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "displayName", "createdAt"]
+    },
+    "PrivateUserInfo": {
+      "title": "Private User Info",
+      "description": "User's private profile and sensitive parameters",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "emailVerified": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email"]
+    },
+    "Pin": {
+      "title": "Pin",
+      "description": "A high-quality image pin uploaded or saved by a user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "category": { "type": "string" },
+        "tags": { "type": "array" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatar": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "likedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "imageUrl", "authorId", "authorName", "createdAt"]
+    },
+    "PinComment": {
+      "title": "Pin Comment",
+      "description": "A comment left by a user on a given pin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userAvatar": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "text", "createdAt"]
+    },
+    "Board": {
+      "title": "Board",
+      "description": "A custom user board where pins are cataloged",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "pinCount": { "type": "integer" },
+        "pinIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerId", "pinIds", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "A real-time community chat message",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderAvatar": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "text", "senderId", "senderName", "createdAt"]
+    },
+    "PinReport": {
+      "title": "Pin Report",
+      "description": "A safety violation report filed against a pin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "pinId": { "type": "string" },
+        "pinTitle": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "pinId", "reporterId", "reason", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Public developer and designer profiles"
+    },
+    "/users/{userId}/private/info": {
+      "schema": "PrivateUserInfo",
+      "description": "Isolated private user profile and details"
+    },
+    "/pins/{pinId}": {
+      "schema": "Pin",
+      "description": "Image database or saved pins"
+    },
+    "/pins/{pinId}/comments/{commentId}": {
+      "schema": "PinComment",
+      "description": "Comments attached to each photo pin"
+    },
+    "/boards/{boardId}": {
+      "schema": "Board",
+      "description": "User custom image collections"
+    },
+    "/chatroom/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "Group chat messages for real-time discussion"
+    },
+    "/reports/{reportId}": {
+      "schema": "PinReport",
+      "description": "Content policy violation logs"
+    }
+  }
+}
