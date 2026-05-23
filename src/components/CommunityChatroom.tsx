@@ -141,32 +141,7 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
         console.warn("Failed parsing saved lounge messages: ", err);
       }
     }
-    return [
-      {
-        id: "lounge_init_1",
-        text: "Hey everyone! Check out the new mid-century room layouts I just tagged! The teak texture is exceptionally beautiful.",
-        senderId: "atlas_vance",
-        senderName: "Atlas Vance",
-        senderAvatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Atlas Vance",
-        createdAt: new Date(Date.now() - 3600000 * 4).toISOString()
-      },
-      {
-        id: "lounge_init_2",
-        text: "Wow Atlas! The warm sandalwood color tone coordinates flawlessly with damp plaster styles.",
-        senderId: "luna_thorne",
-        senderName: "Luna Thorne",
-        senderAvatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Luna Thorne",
-        createdAt: new Date(Date.now() - 3600000 * 3.8).toISOString()
-      },
-      {
-        id: "lounge_init_3",
-        text: "Just shared a thumbnail for some organic japandi kitchen spaces. Tell me what you think of the hanging pothos vibes!",
-        senderId: "celia_dupont",
-        senderName: "Célia Dupont",
-        senderAvatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Celia Dupont",
-        createdAt: new Date(Date.now() - 3600000 * 2).toISOString()
-      }
-    ];
+    return [];
   });
   const [newMessageText, setNewMessageText] = useState("");
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
@@ -352,8 +327,8 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
       setSubmitting(false);
     }
 
-    // Interactive Designer Real-time Response
-    setTimeout(() => {
+    // Disabled auto-generated replies to keep chat fully real-time/user-generated
+    /* setTimeout(() => {
       const designPartners = [
         { name: "Luna Thorne", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Luna Thorne" },
         { name: "Atlas Vance", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Atlas Vance" },
@@ -386,7 +361,7 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
         localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
         return combined;
       });
-    }, 1200);
+    }, 1200); */
   };
 
   // Ticket submission action

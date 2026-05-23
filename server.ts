@@ -1,14 +1,12 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 dotenv.config();
 
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const p = require("pinterest.js");
 
 const app = express();
 const PORT = 3000;
@@ -150,75 +148,8 @@ app.post("/api/chat", async (req, res) => {
   } catch (error: any) {
     console.warn("External AI API failure. Cascading to robust local Gemini fallback:", error.message);
     
-    try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey || apiKey === "ADD_YOUR_KEY_HERE" || apiKey.trim() === "") {
-        console.warn("Gemini API Key missing or placeholder. Triggering resilient localized fallback response.");
-        const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
-        return res.json({ text: localResponse });
-      }
-
-      const ai = new GoogleGenAI({ 
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          }
-        }
-      });
-
-      const contents = [];
-      if (history && Array.isArray(history)) {
-        for (const h of history) {
-          const parts: any[] = [{ text: h.content }];
-          if (h.attachedImage) {
-            const cleanBase64 = h.attachedImage.replace(/^data:image\/\w+;base64,/, "");
-            parts.push({
-              inlineData: {
-                mimeType: "image/jpeg",
-                data: cleanBase64
-              }
-            });
-          }
-          contents.push({
-            role: h.role === 'assistant' ? 'model' : 'user',
-            parts: parts
-          });
-        }
-      }
-      
-      const currentParts: any[] = [{ text: message }];
-      if (attachedImage) {
-        const cleanBase64 = attachedImage.replace(/^data:image\/\w+;base64,/, "");
-        currentParts.push({
-          inlineData: {
-            mimeType: "image/jpeg",
-            data: cleanBase64
-          }
-        });
-      }
-
-      contents.push({
-        role: 'user',
-        parts: currentParts
-      });
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: contents,
-        config: {
-          systemInstruction: activeSystemInstruction,
-          temperature: 0.75,
-        },
-      });
-
-      const reply = response.text || "I was unable to formulate a response. Let me know if you would like me to help brainstorm some design ideas!";
-      res.json({ text: reply });
-    } catch (fallbackErr: any) {
-      console.error("Gemini fallback model failure:", fallbackErr);
-      const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
-      res.json({ text: localResponse });
-    }
+    const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
+    res.json({ text: localResponse });
   }
 });
 
@@ -401,16 +332,6 @@ function generateFallbackPins(queryText: string, count: number = 12): any[] {
 }
 
 // Helper functions for pinterest.js integration
-async function pinterestSearchHelper(query: string, count = 16) {
-  try {
-    const result = await p.searchPins(query, { limit: count });
-    return result.response || result.data || result || [];
-  } catch (err) {
-    console.warn("pinterest.js failed to search pins:", err);
-    return [];
-  }
-}
-
 function extractImageUrl(pinObj: any): string | null {
   if (typeof pinObj === "string") return pinObj;
   if (!pinObj) return null;
@@ -435,31 +356,14 @@ app.get("/api/pinterest/search", async (req, res) => {
   }
 
   try {
-    // 1. Try fetching via pinterest.js
-    const pinsResult = await pinterestSearchHelper(queryParam, 16);
-    const images: string[] = [];
-    if (Array.isArray(pinsResult)) {
-      pinsResult.forEach(pinObj => {
-        const url = extractImageUrl(pinObj);
-        if (url) images.push(url);
-      });
-    }
-
-    if (images.length > 0) {
-      const mappedPins = images.slice(0, 16).map((imgUrl: string, index: number) => {
-        return mapImageToPin(imgUrl, queryParam, index, queryParam);
-      });
-      return res.json({ query: queryParam, pins: mappedPins });
-    }
-
-    // 2. Try Nabees API fallback
+    // 1. Primary source: Nabees Pinterest Search API
     try {
       const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryParam)}`;
       const result = await fetch(targetUrl);
       if (result.ok) {
         const apiData = await result.json();
         if (apiData && apiData.data && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
-          const mappedPins = apiData.data.images.map((imgUrl: string, index: number) => {
+          const mappedPins = apiData.data.images.slice(0, 30).map((imgUrl: string, index: number) => {
             return mapImageToPin(imgUrl, queryParam, index, queryParam);
           });
           return res.json({ query: queryParam, pins: mappedPins });
@@ -470,11 +374,11 @@ app.get("/api/pinterest/search", async (req, res) => {
     }
 
     // 3. Resilient Unsplash fallbacks
-    const fallbackPins = generateFallbackPins(queryParam, 16);
+    const fallbackPins = generateFallbackPins(queryParam, 24);
     return res.json({ query: queryParam, pins: fallbackPins });
   } catch (err: any) {
     console.warn("Nabees API unreachable or broken, using premium Unsplash fallbacks:", err.message);
-    const fallbackPins = generateFallbackPins(queryParam, 16);
+    const fallbackPins = generateFallbackPins(queryParam, 24);
     return res.json({ query: queryParam, pins: fallbackPins });
   }
 });
@@ -506,41 +410,26 @@ app.get("/api/pinterest/feed", async (req, res) => {
 
   // Shuffle & select up to 4 unique random search queries for bulk compilation
   const randomized = [...availableQueries].sort(() => 0.5 - Math.random());
-  const selectedQueries = randomized.slice(0, 4);
+  const selectedQueries = randomized.slice(0, 5);
 
   try {
     const fetchPromises = selectedQueries.map(async (queryText) => {
       try {
         // 1. Try pinterest.js first
-        const pinsResult = await pinterestSearchHelper(queryText, 4);
-        const images: string[] = [];
-        if (Array.isArray(pinsResult)) {
-          pinsResult.forEach(pinObj => {
-            const url = extractImageUrl(pinObj);
-            if (url) images.push(url);
-          });
-        }
-
-        if (images.length > 0) {
-          return images.slice(0, 4).map((imgUrl: string, idx: number) => {
-            return mapImageToPin(imgUrl, queryText, idx, queryText);
-          });
-        }
-
-        // 2. Try Nabees API
+        // 1. Try Nabees API
         const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryText)}`;
         const result = await fetch(targetUrl);
         if (result.ok) {
           const apiData = await result.json();
           if (apiData?.data?.images && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
-            return apiData.data.images.map((imgUrl: string, idx: number) => {
+            return apiData.data.images.slice(0, 8).map((imgUrl: string, idx: number) => {
               return mapImageToPin(imgUrl, queryText, idx, queryText);
             });
           }
         }
-        return generateFallbackPins(queryText, 4);
+        return generateFallbackPins(queryText, 8);
       } catch {
-        return generateFallbackPins(queryText, 4);
+        return generateFallbackPins(queryText, 8);
       }
     });
 
@@ -550,7 +439,7 @@ app.get("/api/pinterest/feed", async (req, res) => {
   } catch (err: any) {
     console.error("Pinterest Feed generation error:", err);
     // Bulletproof fallback of 16 high-quality pins
-    const fallbackCategoryPins = generateFallbackPins(categoryParam === "all" ? "decor" : categoryParam, 16);
+    const fallbackCategoryPins = generateFallbackPins(categoryParam === "all" ? "decor" : categoryParam, 24);
     res.json({ pins: fallbackCategoryPins });
   }
 });
