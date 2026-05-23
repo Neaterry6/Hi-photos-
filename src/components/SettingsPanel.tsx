@@ -42,6 +42,7 @@ export type SettingsView =
 
 interface SettingsPanelProps {
   user: UserProfile | null;
+  userEmail: string;
   currentTheme: "standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest";
   setCurrentTheme: (theme: "standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest") => void;
   gridDensity: "comfort" | "cozy";
@@ -60,6 +61,7 @@ interface SettingsPanelProps {
 
 export default function SettingsPanel({
   user,
+  userEmail,
   currentTheme,
   setCurrentTheme,
   gridDensity,
@@ -105,7 +107,7 @@ export default function SettingsPanel({
     setView("main");
   };
 
-  const currentEmail = user?.id ? `${user.id.substring(0, 8)}@gmail.com` : "akewusholaabdulbakri101@gmail.com";
+  const currentEmail = userEmail || user?.email || "No email available";
   const userHandle = user?.displayName ? user.displayName.toLowerCase().replace(/\s+/g, "") : "akewusholaabdulbakri";
 
   const renderHeader = (title: string, onBack: () => void, subtitle?: string) => (

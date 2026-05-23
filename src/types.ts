@@ -6,6 +6,7 @@ export interface UserProfile {
   createdAt: string; // ISO String
   isVerified?: boolean;
   isAdmin?: boolean;
+  email?: string;
 }
 
 export interface PrivateUserInfo {
