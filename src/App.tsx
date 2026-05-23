@@ -22,6 +22,7 @@ import AuthModal from "./components/AuthModal";
 import BoardView from "./components/BoardView";
 import CreatePinView from "./components/CreatePinView";
 import CommunityChatroom from "./components/CommunityChatroom";
+import DirectMessages from "./components/DirectMessages";
 import AIChatroom from "./components/AIChatroom";
 import SettingsPanel from "./components/SettingsPanel";
 import ProfileLayout from "./components/ProfileLayout";
@@ -974,6 +975,24 @@ export default function App() {
         )}
 
         {/* Inspirational AI Assistant "Pina" */}
+        {activeTab === Tab.DMS && (
+          <div className="w-full max-w-6xl mx-auto py-4 px-3 md:px-6 grow">
+            <DirectMessages
+              onViewUserProfile={async (userId, userName, userAvatar) => {
+                const p = {
+                  id: userId,
+                  displayName: userName || "Creator",
+                  photoURL: userAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${userId}`,
+                  bio: "Profile preview",
+                  createdAt: new Date().toISOString()
+                };
+                setViewingUserProfile(p as any);
+                setActiveTab(Tab.PROFILE);
+              }}
+            />
+          </div>
+        )}
+
         {activeTab === Tab.AI_INSPIRE && (
           <div className="w-full h-full flex flex-col">
             <div className="w-full max-w-4xl mx-auto px-4 pt-4 shrink-0 font-sans bg-transparent">
@@ -1101,6 +1120,7 @@ export default function App() {
             { id: "boards", label: "Boards", icon: FolderHeart, tab: Tab.BOARDS },
             { id: "create", label: "Create", icon: PlusCircle, tab: Tab.CREATE },
             { id: "chat", label: "Chats", icon: MessageSquare, tab: Tab.CHATROOM },
+            { id: "dms", label: "DMs", icon: MessageSquare, tab: Tab.DMS },
             { id: "ai", label: "AI", icon: Bot, tab: Tab.AI_INSPIRE },
             { id: "settings", label: "Settings", icon: Settings, tab: Tab.SETTINGS }
           ].map((item) => (
