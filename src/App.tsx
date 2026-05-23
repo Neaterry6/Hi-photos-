@@ -136,6 +136,17 @@ export default function App() {
           }
         } catch (err) {
           console.error("Error fetching user profile:", err);
+          // Fallback to auth provider data so UI still routes to homepage when Firestore is temporarily unavailable.
+          const fallbackProfile: UserProfile = {
+            id: fbUser.uid,
+            displayName: fbUser.displayName || "Creations Explorer",
+            photoURL: fbUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${fbUser.uid}`,
+            bio: "Just exploring beautiful inspirations on hi photo.",
+            createdAt: new Date().toISOString()
+          };
+          setUser(fallbackProfile);
+          setBioInput(fallbackProfile.bio || "");
+          setDisplayNameInput(fallbackProfile.displayName || "");
         }
       } else {
         setUser(null);
