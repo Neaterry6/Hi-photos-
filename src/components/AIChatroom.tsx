@@ -278,7 +278,7 @@ export default function AIChatroom() {
       const errorMsg: AIChatMessage = {
         id: "err_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
-        content: `**Connection Interrupted:** We couldn't fetch a reply. Ensure your **GEMINI_API_KEY** is configured in AI Studio secrets.`,
+        content: `**Connection Interrupted:** We couldn't fetch a reply. Please check API connectivity and try again.`,
         createdAt: new Date().toISOString()
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -338,7 +338,7 @@ export default function AIChatroom() {
   };
 
   return (
-    <div id="ai-inspire-screen" className="w-full max-w-4xl mx-auto py-4 px-4 select-none flex flex-col h-[calc(110vh-270px)] md:h-[calc(100vh-140px)] min-h-[550px]">
+    <div id="ai-inspire-screen" className="w-full max-w-5xl mx-auto py-4 px-4 select-none flex flex-col h-[calc(110vh-270px)] md:h-[calc(100vh-140px)] min-h-[550px]">
       
       {/* Persona Header Switcher */}
       <div className="bg-white border border-gray-150 rounded-t-3xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs shrink-0">
@@ -352,7 +352,7 @@ export default function AIChatroom() {
                 {activePersona.name}
               </span>
               <span className="bg-red-50 text-red-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-red-100 uppercase tracking-widest font-mono">
-                Gemini 3.5 Core
+                OpenAI API Core
               </span>
             </div>
             <p className="text-[10px] text-gray-400 mt-1 font-sans">
