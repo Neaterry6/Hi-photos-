@@ -1,0 +1,82 @@
+export interface UserProfile {
+  id: string; // matches Firebase auth UID
+  displayName: string;
+  photoURL?: string;
+  bio?: string;
+  createdAt: string; // ISO String
+  isVerified?: boolean;
+  isAdmin?: boolean;
+}
+
+export interface PrivateUserInfo {
+  email: string;
+  emailVerified?: boolean;
+  updatedAt: string; // ISO String
+}
+
+export interface Pin {
+  id: string;
+  title: string;
+  description?: string;
+  imageUrl: string;
+  category?: string;
+  tags?: string[];
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  likesCount: number;
+  likedBy: string[]; // array of user UIDs
+  createdAt: string; // ISO String
+  videoUrl?: string;
+  mediaType?: "image" | "video";
+}
+
+export interface PinComment {
+  id: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  text: string;
+  createdAt: string; // ISO String
+}
+
+export interface Board {
+  id: string;
+  name: string;
+  description?: string;
+  ownerId: string;
+  pinCount: number;
+  pinIds: string[]; // array of saved pin IDs
+  createdAt: string; // ISO String
+}
+
+export interface ChatMessage {
+  id: string;
+  text: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar?: string;
+  createdAt: string; // ISO String
+  attachedImage?: string; // Base64 or Unsplash media attachments
+  voiceDuration?: string; // e.g. "0:14" to render voice tracks
+}
+
+export interface AIChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string; // ISO String
+  attachedImage?: string; // Supporting imagery in AI Chat
+  voiceDuration?: string; 
+}
+
+export enum Tab {
+  EXPLORE = "explore",
+  BOARDS = "boards",
+  CREATE = "create",
+  CHATROOM = "chatroom",
+  AI_INSPIRE = "ai_inspire",
+  PROFILE = "profile",
+  SETTINGS = "settings",
+  ADMIN_DASHBOARD = "admin_dashboard"
+}
