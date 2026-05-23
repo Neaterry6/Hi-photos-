@@ -52,6 +52,7 @@ interface SettingsPanelProps {
   setBioInput: (bio: string) => void;
   updatingProfile: boolean;
   onUpdateProfile: (e: React.FormEvent) => Promise<void>;
+  onProfileImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   onSignOut: () => Promise<void>;
   onClearCachedSettings: () => void;
   onBackToFeed: () => void;
@@ -69,6 +70,7 @@ export default function SettingsPanel({
   setBioInput,
   updatingProfile,
   onUpdateProfile,
+  onProfileImageUpload,
   onSignOut,
   onClearCachedSettings,
   onBackToFeed
@@ -455,6 +457,28 @@ export default function SettingsPanel({
             }} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
+                  Profile Picture
+                </label>
+                <div className="flex items-center gap-3">
+                  <img
+                    src={user?.photoURL || "https://api.dicebear.com/7.x/adventurer/svg?seed=profile"}
+                    alt="Profile"
+                    className="w-14 h-14 rounded-full object-cover border border-gray-200"
+                  />
+                  <label className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-xs font-semibold cursor-pointer">
+                    Upload Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => void onProfileImageUpload(e)}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
                   Display Name
                 </label>
                 <input
@@ -559,6 +583,32 @@ export default function SettingsPanel({
             {renderHeader("Display settings", () => setView("main"), "Aesthetic feed spacing overrides")}
 
             <div className="space-y-6">
+              <div>
+                <span className="font-semibold text-sm block mb-2">App Theme</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setCurrentTheme("standard")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "standard"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    White Mode
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("cosmic")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "cosmic"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Dark Mode
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <span className="font-semibold text-sm block mb-2">Display Density</span>
                 <div className="grid grid-cols-2 gap-2">
