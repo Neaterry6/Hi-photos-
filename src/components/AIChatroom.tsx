@@ -199,22 +199,13 @@ export default function AIChatroom() {
         finalPrompt += ` Additionally, follow this prompt closely: "${customPrompt}"`;
       }
 
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: "The user has sent a voice note asking for a brilliant design summary. Generate a creative visual suggestion summarizing design trends, and start by welcoming the user's voice message nicely.",
-          history: messages.filter(m => m.id !== "ai_init").slice(-6),
-          systemInstruction: finalPrompt,
-          uid: auth.currentUser?.uid || "anon-client-session"
-        })
-      });
-
+      const response = await fetch(`https://omegatech-api.dixonomega.tech/api/ai/Claude?text=${encodeURIComponent("The user sent a voice note. Reply with a warm welcome and a short design summary.")}`);
+      if (!response.ok) throw new Error("Unable to connect to AI API");
       const result = await response.json();
       const aiResponse: AIChatMessage = {
         id: "aimsg_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
-        content: result.text || "I processed your audio track! Excellent concept.",
+        content: result.text || result.response || result.message || "I processed your audio track! Excellent concept.",
         createdAt: new Date().toISOString()
       };
       setMessages((prev) => [...prev, aiResponse]);
@@ -250,17 +241,10 @@ export default function AIChatroom() {
         finalPrompt = customPrompt;
       }
 
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: userMsg.content,
-          history: messages.filter(m => m.id !== "ai_init").slice(-6), // Keep context short & relevant
-          attachedImage: userMsg.attachedImage,
-          systemInstruction: finalPrompt,
-          uid: auth.currentUser?.uid || "anon-client-session"
-        })
-      });
+      const promptText = `${finalPrompt}
+
+User: ${userMsg.content}`;
+      const response = await fetch(`https://omegatech-api.dixonomega.tech/api/ai/Claude?text=${encodeURIComponent(promptText)}`);
 
       if (!response.ok) {
         throw new Error("Unable to connect to model");
@@ -270,7 +254,7 @@ export default function AIChatroom() {
       const aiResponse: AIChatMessage = {
         id: "aimsg_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
-        content: result.text,
+        content: result.text || result.response || result.message || "I'm here and ready to help with your ideas.",
         createdAt: new Date().toISOString()
       };
       setMessages((prev) => [...prev, aiResponse]);
