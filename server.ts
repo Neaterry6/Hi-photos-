@@ -333,7 +333,7 @@ function generateFallbackPins(queryText: string, count: number = 12): any[] {
 
 // Helper functions for pinterest.js integration
 function extractImageUrl(pinObj: any): string | null {
-  if (typeof pinObj === "string") return pinObj;
+  if (typeof pinObj === "string") return pinObj.replace("/236x/", "/originals/");
   if (!pinObj) return null;
   const url = pinObj.image?.original?.url || 
               pinObj.images?.orig?.url || 
@@ -344,7 +344,7 @@ function extractImageUrl(pinObj: any): string | null {
               pinObj.src || 
               pinObj.url || 
               pinObj.media?.image_cover_url;
-  if (typeof url === "string" && url.startsWith("http")) return url;
+  if (typeof url === "string" && url.startsWith("http")) return url.replace("/236x/", "/originals/");
   return null;
 }
 

@@ -107,8 +107,28 @@ export default function App() {
   const [gridDensity, setGridDensity] = useState<"comfort" | "cozy">(() => {
     return (localStorage.getItem("hi_photo_grid_density") as any) || "comfort";
   });
+  const [installEvent, setInstallEvent] = useState<any>(null);
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
 
-  // Sync auth state
+  
+  useEffect(() => {
+    const handler = (e: any) => {
+      e.preventDefault();
+      setInstallEvent(e);
+      setShowInstallPrompt(true);
+    };
+    window.addEventListener("beforeinstallprompt", handler as EventListener);
+    return () => window.removeEventListener("beforeinstallprompt", handler as EventListener);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    await installEvent.userChoice;
+    setShowInstallPrompt(false);
+    setInstallEvent(null);
+  };
+// Sync auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setAuthChecking(true);
@@ -610,7 +630,7 @@ export default function App() {
 
   return (
     <div 
-      id="pinterest-root" 
+      id="hi-photos-root" 
       className={`min-h-screen flex flex-col font-sans transition-colors duration-300 antialiased ${getThemeClass()}`}
     >
       
@@ -721,6 +741,15 @@ export default function App() {
 
       </header>
 
+      {showInstallPrompt && (
+        <div className="px-3 pt-3">
+          <div className="mx-auto max-w-7xl rounded-xl bg-red-50 border border-red-100 p-3 flex items-center justify-between gap-3">
+            <p className="text-xs text-red-700 font-semibold">Install Hi Photos on your phone for faster access.</p>
+            <button onClick={handleInstallApp} className="px-3 py-1.5 bg-red-600 text-white text-xs rounded-full font-bold">Install</button>
+          </div>
+        </div>
+      )}
+
       {/* MOBILE ONLY SEARCH BAR */}
       <div className="p-3 border-b border-gray-150 block lg:hidden bg-gray-50/50">
         <div className="relative">
@@ -779,7 +808,7 @@ export default function App() {
             {apiLoading && (
               <div id="live-pinterest-loader" className="w-full flex items-center justify-center gap-2 mb-5 py-2 bg-red-50 text-red-700 text-[10px] font-semibold font-mono rounded-full border border-red-100/40 animate-pulse tracking-wide select-none">
                 <RefreshCw size={11} className="animate-spin" />
-                <span>RETRIEVING LIVE PINTEREST AESTHETICS ENGINE RESOURCE...</span>
+                <span>RETRIEVING LIVE HI PHOTOS AESTHETICS ENGINE RESOURCE...</span>
               </div>
             )}
 

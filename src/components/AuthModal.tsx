@@ -39,7 +39,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       // Always upsert profile so Google sign-in users never get stuck without profile data.
       await setDoc(userDocRef, {
         id: user.uid,
-        displayName: user.displayName || "Pinterest Explorer",
+        displayName: user.displayName || "Hi Photos Explorer",
         photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
         bio: "Just exploring beautiful inspirations.",
         createdAt: now,
@@ -101,7 +101,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           id: user.uid,
           displayName: name,
           photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-          bio: "Just exploring beautiful inspirations on Pin.",
+          bio: "Just exploring beautiful inspirations on Hi Photos.",
           createdAt: new Date().toISOString()
         });
 
@@ -145,7 +145,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             <span className="text-white font-display text-2xl font-bold italic tracking-tighter">P</span>
           </div>
           <h2 className="text-2xl font-display font-bold text-gray-900 mt-3 tracking-tight">
-            Welcome to Pinterest
+            Welcome to Hi Photos
           </h2>
           <p className="text-sm text-gray-500 mt-1 text-center font-sans">
             Find and collect ideas to create custom visual boards
@@ -296,7 +296,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           {isSignUp ? (
             <span>Already a member? <strong className="text-red-500">Log In</strong></span>
           ) : (
-            <span>Not on Pinterest yet? <strong className="text-red-500">Sign Up</strong></span>
+            <span>Not on Hi Photos yet? <strong className="text-red-500">Sign Up</strong></span>
           )}
         </button>
 
