@@ -75,7 +75,6 @@ export enum Tab {
   BOARDS = "boards",
   CREATE = "create",
   CHATROOM = "chatroom",
-  DMS = "dms",
   AI_INSPIRE = "ai_inspire",
   PROFILE = "profile",
   SETTINGS = "settings",
