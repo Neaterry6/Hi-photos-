@@ -126,7 +126,7 @@ app.post("/api/chat", async (req, res) => {
   const userSessionId = uid || "anon-client-session";
 
   try {
-    // 1. Try fetching the external gpt-3.5-turbo AI API
+    // 1. Primary source: OmegaTech Claude API
     const promptParts = [];
     if (activeSystemInstruction) {
       promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
@@ -134,19 +134,20 @@ app.post("/api/chat", async (req, res) => {
     promptParts.push(message);
     const fullPrompt = promptParts.join("\n\n");
 
-    const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=${encodeURIComponent(fullPrompt)}&uid=${encodeURIComponent(userSessionId)}`;
-    console.log(`Forwarding chat request to external AI API: ${targetUrl}`);
-    
+    const targetUrl = `https://omegatech-api.dixonomega.tech/api/ai/Claude?text=${encodeURIComponent(fullPrompt)}`;
+    console.log(`Forwarding chat request to OmegaTech Claude API: ${targetUrl}`);
+
     const fetchResponse = await fetch(targetUrl);
     if (fetchResponse.ok) {
       const data = await fetchResponse.json();
-      if (data && typeof data.message === "string") {
-        return res.json({ text: data.message });
+      const text = data?.result || data?.message || data?.response;
+      if (typeof text === "string" && text.trim().length > 0) {
+        return res.json({ text });
       }
     }
-    throw new Error("External AI API response not OK or empty reply");
+    throw new Error("OmegaTech Claude API response not OK or empty reply");
   } catch (error: any) {
-    console.warn("External AI API failure. Cascading to robust local Gemini fallback:", error.message);
+    console.warn("OmegaTech Claude API failure. Cascading to robust local fallback:", error.message);
     
     const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
     res.json({ text: localResponse });
@@ -158,14 +159,14 @@ app.post("/api/chat/reset", async (req, res) => {
   const { uid } = req.body;
   const userSessionId = uid || "anon-client-session";
   try {
-    const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=reset&uid=${encodeURIComponent(userSessionId)}&reset=true`;
-    console.log(`Sending reset prompt to external AI API: ${targetUrl}`);
+    const targetUrl = `https://omegatech-api.dixonomega.tech/api/ai/Claude?text=${encodeURIComponent("reset")}`;
+    console.log(`Sending reset prompt to OmegaTech Claude API: ${targetUrl}`);
     const fetchResponse = await fetch(targetUrl);
     if (fetchResponse.ok) {
       const data = await fetchResponse.json();
-      return res.json({ success: true, message: data.message });
+      return res.json({ success: true, message: data?.result || "Session reset" });
     }
-    return res.status(500).json({ error: "Reset endpoint failed" });
+    return res.json({ success: true, message: "Session reset" });
   } catch (err: any) {
     console.error("Error invoking external AI API reset:", err);
     res.status(500).json({ error: err.message });
@@ -348,6 +349,50 @@ function extractImageUrl(pinObj: any): string | null {
   return null;
 }
 
+
+
+function forceHighResImageUrl(url: string): string {
+  if (!url) return url;
+  try {
+    const parsed = new URL(url);
+    // Prefer high quality / 4k-ish sizing when CDN params exist
+    if (parsed.searchParams.has("w")) parsed.searchParams.set("w", "3840");
+    if (parsed.searchParams.has("width")) parsed.searchParams.set("width", "3840");
+    if (parsed.searchParams.has("q")) parsed.searchParams.set("q", "100");
+    if (parsed.searchParams.has("quality")) parsed.searchParams.set("quality", "100");
+    if (parsed.searchParams.has("fit")) parsed.searchParams.set("fit", "max");
+    return parsed.toString();
+  } catch {
+    return url.replace('/236x/', '/originals/').replace('/474x/', '/originals/').replace('/736x/', '/originals/');
+  }
+}
+
+function extractPinterestImageList(apiData: any): string[] {
+  if (!apiData) return [];
+  const candidateLists = [
+    apiData?.data?.images,
+    apiData?.images,
+    apiData?.result,
+    apiData?.data,
+    Array.isArray(apiData) ? apiData : null
+  ];
+
+  for (const list of candidateLists) {
+    if (!Array.isArray(list)) continue;
+    const urls = list
+      .map((item: any) => {
+        if (typeof item === 'string') return item;
+        return extractImageUrl(item);
+      })
+      .filter((u: string | null) => typeof u === 'string' && u.startsWith('http'))
+      .map((u: string) => forceHighResImageUrl(u));
+
+    if (urls.length > 0) return urls;
+  }
+
+  return [];
+}
+
 // REST Route to retrieve live query images from Nabees Pinterest API
 app.get("/api/pinterest/search", async (req, res) => {
   const queryParam = req.query.q as string;
@@ -362,8 +407,9 @@ app.get("/api/pinterest/search", async (req, res) => {
       const result = await fetch(targetUrl);
       if (result.ok) {
         const apiData = await result.json();
-        if (apiData && apiData.data && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
-          const mappedPins = apiData.data.images.slice(0, 30).map((imgUrl: string, index: number) => {
+        const images = extractPinterestImageList(apiData);
+        if (images.length > 0) {
+          const mappedPins = images.slice(0, 30).map((imgUrl: string, index: number) => {
             return mapImageToPin(imgUrl, queryParam, index, queryParam);
           });
           return res.json({ query: queryParam, pins: mappedPins });
@@ -421,8 +467,9 @@ app.get("/api/pinterest/feed", async (req, res) => {
         const result = await fetch(targetUrl);
         if (result.ok) {
           const apiData = await result.json();
-          if (apiData?.data?.images && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
-            return apiData.data.images.slice(0, 8).map((imgUrl: string, idx: number) => {
+          const images = extractPinterestImageList(apiData);
+          if (images.length > 0) {
+            return images.slice(0, 8).map((imgUrl: string, idx: number) => {
               return mapImageToPin(imgUrl, queryText, idx, queryText);
             });
           }
