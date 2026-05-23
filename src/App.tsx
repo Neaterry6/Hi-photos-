@@ -147,7 +147,8 @@ export default function App() {
               displayName: fbUser.displayName || "Creations Explorer",
               photoURL: fbUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${fbUser.uid}`,
               bio: "Just exploring beautiful inspirations on hi photo.",
-              createdAt: new Date().toISOString()
+              createdAt: new Date().toISOString(),
+              email: fbUser.email || ""
             };
             await setDoc(userDocRef, defaultProfile);
             setUser(defaultProfile);
@@ -162,7 +163,8 @@ export default function App() {
             displayName: fbUser.displayName || "Creations Explorer",
             photoURL: fbUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${fbUser.uid}`,
             bio: "Just exploring beautiful inspirations on hi photo.",
-            createdAt: new Date().toISOString()
+            createdAt: new Date().toISOString(),
+            email: fbUser.email || ""
           };
           setUser(fallbackProfile);
           setBioInput(fallbackProfile.bio || "");
@@ -473,8 +475,12 @@ export default function App() {
       createdAt: new Date().toISOString()
     };
 
+    const sanitizedPin = Object.fromEntries(
+      Object.entries(newPin).filter(([, value]) => value !== undefined)
+    );
+
     try {
-      await setDoc(doc(db, "pins", pinId), newPin);
+      await setDoc(doc(db, "pins", pinId), sanitizedPin);
       if (boardId) {
         await handleSaveToBoard(pinId, boardId);
       }
@@ -547,13 +553,15 @@ export default function App() {
     const updatedProfile = {
       ...user,
       displayName: displayNameInput.trim() || user.displayName,
-      bio: bioInput.trim()
+      bio: bioInput.trim(),
+      email: user.email || auth.currentUser?.email || ""
     };
 
     try {
       await updateDoc(userDocRef, {
         displayName: updatedProfile.displayName,
-        bio: updatedProfile.bio
+        bio: updatedProfile.bio,
+        email: updatedProfile.email
       });
       setUser(updatedProfile);
       alert("Bio parameters stored successfully!");
@@ -998,6 +1006,7 @@ export default function App() {
         {activeTab === Tab.SETTINGS && (
           <SettingsPanel
             user={user}
+            userEmail={auth.currentUser?.email || user?.email || ""}
             currentTheme={currentTheme}
             setCurrentTheme={setCurrentTheme}
             gridDensity={gridDensity}

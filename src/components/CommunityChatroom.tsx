@@ -348,10 +348,10 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
       setSubmitting(false);
     }
 
-    if (shouldTagAi && aiPrompt) {
+    if (shouldTagAi) {
       setAiReplying(true);
       try {
-        const aiText = await getAiReply(aiPrompt);
+        const aiText = await getAiReply(aiPrompt || "Say hello to the group and ask how you can help.");
         const aiMessage: ChatMessage = {
           id: "ai_group_" + Math.random().toString(36).substr(2, 9),
           text: aiText,
@@ -438,10 +438,10 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
 
     setNewDmText("");
 
-    if (shouldTagAi && aiPrompt) {
+    if (shouldTagAi) {
       setAiReplying(true);
       try {
-        const aiText = await getAiReply(aiPrompt);
+        const aiText = await getAiReply(aiPrompt || "Say hello to the group and ask how you can help.");
         const aiReply = {
           id: "dm_ai_" + Math.random().toString(36).substr(2, 9),
           sender: "admin" as const,
