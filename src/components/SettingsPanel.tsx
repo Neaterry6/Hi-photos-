@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { 
   ChevronRight, 
   ArrowLeft, 
@@ -42,8 +42,8 @@ export type SettingsView =
 
 interface SettingsPanelProps {
   user: UserProfile | null;
-  currentTheme: "standard" | "cosmic" | "warm";
-  setCurrentTheme: (theme: "standard" | "cosmic" | "warm") => void;
+  currentTheme: "standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest";
+  setCurrentTheme: (theme: "standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest") => void;
   gridDensity: "comfort" | "cozy";
   setGridDensity: (density: "comfort" | "cozy") => void;
   displayNameInput: string;
@@ -82,12 +82,21 @@ export default function SettingsPanel({
   });
   
   // Custom states for interactive simulation
-  const [commentsToggle, setCommentsToggle] = useState(true);
-  const [dmsToggle, setDmsToggle] = useState(true);
-  const [emailNotifToggle, setEmailNotifToggle] = useState(true);
-  const [pushNotifToggle, setPushNotifToggle] = useState(true);
-  const [searchIndexToggle, setSearchIndexToggle] = useState(true);
-  const [twoFactorToggle, setTwoFactorToggle] = useState(false);
+  const [commentsToggle, setCommentsToggle] = useState(() => localStorage.getItem("hi_photo_comments_toggle") !== "false");
+  const [dmsToggle, setDmsToggle] = useState(() => localStorage.getItem("hi_photo_dms_toggle") !== "false");
+  const [emailNotifToggle, setEmailNotifToggle] = useState(() => localStorage.getItem("hi_photo_email_notif") !== "false");
+  const [pushNotifToggle, setPushNotifToggle] = useState(() => localStorage.getItem("hi_photo_push_notif") !== "false");
+  const [searchIndexToggle, setSearchIndexToggle] = useState(() => localStorage.getItem("hi_photo_search_index") !== "false");
+  const [twoFactorToggle, setTwoFactorToggle] = useState(() => localStorage.getItem("hi_photo_2fa") === "true");
+
+
+
+  useEffect(() => { localStorage.setItem("hi_photo_comments_toggle", String(commentsToggle)); }, [commentsToggle]);
+  useEffect(() => { localStorage.setItem("hi_photo_dms_toggle", String(dmsToggle)); }, [dmsToggle]);
+  useEffect(() => { localStorage.setItem("hi_photo_email_notif", String(emailNotifToggle)); }, [emailNotifToggle]);
+  useEffect(() => { localStorage.setItem("hi_photo_push_notif", String(pushNotifToggle)); }, [pushNotifToggle]);
+  useEffect(() => { localStorage.setItem("hi_photo_search_index", String(searchIndexToggle)); }, [searchIndexToggle]);
+  useEffect(() => { localStorage.setItem("hi_photo_2fa", String(twoFactorToggle)); }, [twoFactorToggle]);
 
   const handleSavePinterest = (e: React.FormEvent) => {
     e.preventDefault();
@@ -242,6 +251,46 @@ export default function SettingsPanel({
                   >
                     <span className="font-medium text-sm">Reports and violations center</span>
                     <ChevronRight size={16} className="text-gray-400" />
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("warm")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "warm"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Warm Beige
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("ocean")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "ocean"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Ocean Blue
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("sunset")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "sunset"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Sunset Rose
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("forest")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "forest"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Forest Mint
                   </button>
                 </div>
               </div>
@@ -570,7 +619,7 @@ export default function SettingsPanel({
                 hi photo leverages real-time local search counts to personalize your feed. Toggle your core categories interests:
               </p>
               
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                 {["Architecture", "Style & Outfits", "Japandi Interiors", "Japandi Gardens", "Sports & Neymar", "Anime Art"].map((topic) => (
                   <button
                     key={topic}
@@ -594,7 +643,7 @@ export default function SettingsPanel({
             <div className="space-y-6">
               <div>
                 <span className="font-semibold text-sm block mb-2">App Theme</span>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                   <button
                     onClick={() => setCurrentTheme("standard")}
                     className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
@@ -614,6 +663,46 @@ export default function SettingsPanel({
                     }`}
                   >
                     Dark Mode
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("warm")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "warm"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Warm Beige
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("ocean")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "ocean"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Ocean Blue
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("sunset")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "sunset"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Sunset Rose
+                  </button>
+                  <button
+                    onClick={() => setCurrentTheme("forest")}
+                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
+                      currentTheme === "forest"
+                        ? "bg-red-600 border-red-600 text-white"
+                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
+                    }`}
+                  >
+                    Forest Mint
                   </button>
                 </div>
               </div>

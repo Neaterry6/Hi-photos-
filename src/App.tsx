@@ -22,7 +22,6 @@ import AuthModal from "./components/AuthModal";
 import BoardView from "./components/BoardView";
 import CreatePinView from "./components/CreatePinView";
 import CommunityChatroom from "./components/CommunityChatroom";
-import DirectMessages from "./components/DirectMessages";
 import AIChatroom from "./components/AIChatroom";
 import SettingsPanel from "./components/SettingsPanel";
 import ProfileLayout from "./components/ProfileLayout";
@@ -102,7 +101,7 @@ export default function App() {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
 
   // Custom Settings configuration states (Screenshot 5 / 7 details)
-  const [currentTheme, setCurrentTheme] = useState<"standard" | "cosmic" | "warm">(() => {
+  const [currentTheme, setCurrentTheme] = useState<"standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest">(() => {
     return (localStorage.getItem("hi_photo_theme") as any) || "standard";
   });
   const [gridDensity, setGridDensity] = useState<"comfort" | "cozy">(() => {
@@ -620,12 +619,18 @@ export default function App() {
   const getThemeClass = () => {
     if (currentTheme === "cosmic") return "bg-neutral-900 text-gray-100 theme-dark";
     if (currentTheme === "warm") return "bg-[#faf8f5] text-amber-950 theme-warm";
+    if (currentTheme === "ocean") return "bg-sky-50 text-sky-950";
+    if (currentTheme === "sunset") return "bg-rose-50 text-rose-950";
+    if (currentTheme === "forest") return "bg-emerald-50 text-emerald-950";
     return "bg-white text-gray-900";
   };
 
   const getHeaderClass = () => {
     if (currentTheme === "cosmic") return "bg-neutral-950/95 border-neutral-800 text-white";
     if (currentTheme === "warm") return "bg-[#f4efe8]/95 border-amber-200/50 text-amber-950";
+    if (currentTheme === "ocean") return "bg-sky-100/90 border-sky-200 text-sky-950";
+    if (currentTheme === "sunset") return "bg-rose-100/90 border-rose-200 text-rose-950";
+    if (currentTheme === "forest") return "bg-emerald-100/90 border-emerald-200 text-emerald-950";
     return "bg-white/95 border-gray-150 text-gray-950";
   };
 
@@ -974,26 +979,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Inspirational AI Assistant "Pina" */}
-        {activeTab === Tab.DMS && (
-          <div className="w-full max-w-6xl mx-auto py-4 px-3 md:px-6 grow">
-            <DirectMessages
-              onViewUserProfile={async (userId, userName, userAvatar) => {
-                const p = {
-                  id: userId,
-                  displayName: userName || "Creator",
-                  photoURL: userAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${userId}`,
-                  bio: "Profile preview",
-                  createdAt: new Date().toISOString()
-                };
-                setViewingUserProfile(p as any);
-                setActiveTab(Tab.PROFILE);
-              }}
-            />
-          </div>
-        )}
-
-        {activeTab === Tab.AI_INSPIRE && (
+                {activeTab === Tab.AI_INSPIRE && (
           <div className="w-full h-full flex flex-col">
             <div className="w-full max-w-4xl mx-auto px-4 pt-4 shrink-0 font-sans bg-transparent">
               <button
@@ -1120,7 +1106,6 @@ export default function App() {
             { id: "boards", label: "Boards", icon: FolderHeart, tab: Tab.BOARDS },
             { id: "create", label: "Create", icon: PlusCircle, tab: Tab.CREATE },
             { id: "chat", label: "Chats", icon: MessageSquare, tab: Tab.CHATROOM },
-            { id: "dms", label: "DMs", icon: MessageSquare, tab: Tab.DMS },
             { id: "ai", label: "AI", icon: Bot, tab: Tab.AI_INSPIRE },
             { id: "settings", label: "Settings", icon: Settings, tab: Tab.SETTINGS }
           ].map((item) => (
