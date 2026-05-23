@@ -6,7 +6,7 @@ import {
   createUserWithEmailAndPassword,
   updateProfile
 } from "firebase/auth";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { LogIn, Mail, Lock, User, HelpCircle } from "lucide-react";
 
@@ -33,19 +33,27 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
       
-      // Check if user document already exists in firestore public profiles
       const userDocRef = doc(db, "users", user.uid);
-      const userDocSnap = await getDoc(userDocRef);
-      
-      if (!userDocSnap.exists()) {
-        await setDoc(userDocRef, {
-          id: user.uid,
-          displayName: user.displayName || "Pinterest Explorer",
-          photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-          bio: "Just exploring beautiful inspirations.",
-          createdAt: new Date().toISOString()
-        });
-      }
+      const now = new Date().toISOString();
+
+      // Always upsert profile so Google sign-in users never get stuck without profile data.
+      await setDoc(userDocRef, {
+        id: user.uid,
+        displayName: user.displayName || "Pinterest Explorer",
+        photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+        bio: "Just exploring beautiful inspirations.",
+        createdAt: now,
+        updatedAt: now
+      }, { merge: true });
+
+      // Save private account details for future account management screens.
+      await setDoc(doc(db, "users", user.uid, "private", "info"), {
+        email: user.email || "",
+        emailVerified: user.emailVerified,
+        provider: "google.com",
+        updatedAt: now
+      }, { merge: true });
+
       onClose();
     } catch (err: any) {
       console.error("Google Auth Error:", err);
