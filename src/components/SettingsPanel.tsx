@@ -92,7 +92,7 @@ export default function SettingsPanel({
   const handleSavePinterest = (e: React.FormEvent) => {
     e.preventDefault();
     localStorage.setItem("hi_photo_pinterest_acc", pinterestAccount);
-    alert("Linked with Pinterest handle successfully!");
+    alert("Linked with Hi Photos source successfully!");
     setView("main");
   };
 
@@ -204,7 +204,7 @@ export default function SettingsPanel({
                     className="w-full py-3.5 flex items-center justify-between text-left group hover:opacity-85"
                   >
                     <div className="flex flex-col">
-                      <span className="font-medium text-sm">Link to Pinterest</span>
+                      <span className="font-medium text-sm">Link to Hi Photos Source</span>
                       {pinterestAccount && (
                         <span className="text-[10px] text-red-500 font-bold mt-0.5">@{pinterestAccount} linked</span>
                       )}
@@ -243,6 +243,15 @@ export default function SettingsPanel({
                     <span className="font-medium text-sm">Reports and violations center</span>
                     <ChevronRight size={16} className="text-gray-400" />
                   </button>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2.5">Contact Developer</h3>
+                <div className="rounded-2xl border border-gray-200/70 p-3 space-y-1.5 text-xs">
+                  <p>Portfolio: <a className="text-red-600 font-semibold" href="https://portfolio-neaterry6s-projects.vercel.app/" target="_blank" rel="noreferrer">portfolio-neaterry6s-projects.vercel.app</a></p>
+                  <p>Email: <a className="text-red-600 font-semibold" href="mailto:Akewusholaabdulbakri101@gmail.com">Akewusholaabdulbakri101@gmail.com</a></p>
+                  <p>WhatsApp: <a className="text-red-600 font-semibold" href="https://wa.me/2348120478393" target="_blank" rel="noreferrer">+234 812 047 8393</a></p>
                 </div>
               </div>
 
@@ -641,12 +650,12 @@ export default function SettingsPanel({
         {/* VIEW 7: LINK TO PINTEREST */}
         {view === "link_pinterest" && (
           <div>
-            {renderHeader("Link to Pinterest", () => setView("main"), "Sync assets from your real-world Pinterest curation board")}
+            {renderHeader("Link to Hi Photos Source", () => setView("main"), "Sync assets from your real-world Pinterest curation board")}
 
             <form onSubmit={handleSavePinterest} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
-                  Pinterest Username or Board URL
+                  Hi Photos source username or board URL
                 </label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-sm select-none">
@@ -671,7 +680,7 @@ export default function SettingsPanel({
                 type="submit"
                 className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer transition-colors"
               >
-                Connect Pinterest Account
+                Connect Hi Photos Source
               </button>
             </form>
           </div>
