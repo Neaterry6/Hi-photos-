@@ -8,6 +8,8 @@ dotenv.config();
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 
+const pinterest = require("pinterest.js");
+
 const app = express();
 const PORT = 3000;
 
@@ -401,29 +403,16 @@ app.get("/api/pinterest/search", async (req, res) => {
   }
 
   try {
-    // 1. Primary source: Nabees Pinterest Search API
-    try {
-      const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryParam)}`;
-      const result = await fetch(targetUrl);
-      if (result.ok) {
-        const apiData = await result.json();
-        const images = extractPinterestImageList(apiData);
-        if (images.length > 0) {
-          const mappedPins = images.slice(0, 30).map((imgUrl: string, index: number) => {
-            return mapImageToPin(imgUrl, queryParam, index, queryParam);
-          });
-          return res.json({ query: queryParam, pins: mappedPins });
-        }
-      }
-    } catch {
-      // ignore
+    const result = await pinterest.searchPins(queryParam, { limit: 30 });
+    const images = extractPinterestImageList(result);
+    if (images.length > 0) {
+      const mappedPins = images.slice(0, 30).map((imgUrl: string, index: number) => mapImageToPin(imgUrl, queryParam, index, queryParam));
+      return res.json({ query: queryParam, pins: mappedPins });
     }
-
-    // 3. Resilient Unsplash fallbacks
     const fallbackPins = generateFallbackPins(queryParam, 24);
     return res.json({ query: queryParam, pins: fallbackPins });
   } catch (err: any) {
-    console.warn("Nabees API unreachable or broken, using premium Unsplash fallbacks:", err.message);
+    console.warn("Pinterest.js search failed, using Unsplash fallback:", err.message);
     const fallbackPins = generateFallbackPins(queryParam, 24);
     return res.json({ query: queryParam, pins: fallbackPins });
   }
@@ -461,18 +450,12 @@ app.get("/api/pinterest/feed", async (req, res) => {
   try {
     const fetchPromises = selectedQueries.map(async (queryText) => {
       try {
-        // 1. Try pinterest.js first
-        // 1. Try Nabees API
-        const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryText)}`;
-        const result = await fetch(targetUrl);
-        if (result.ok) {
-          const apiData = await result.json();
-          const images = extractPinterestImageList(apiData);
-          if (images.length > 0) {
-            return images.slice(0, 8).map((imgUrl: string, idx: number) => {
-              return mapImageToPin(imgUrl, queryText, idx, queryText);
-            });
-          }
+        const result = await pinterest.searchPins(queryText, { limit: 8 });
+        const images = extractPinterestImageList(result);
+        if (images.length > 0) {
+          return images.slice(0, 8).map((imgUrl: string, idx: number) => {
+            return mapImageToPin(imgUrl, queryText, idx, queryText);
+          });
         }
         return generateFallbackPins(queryText, 8);
       } catch {
