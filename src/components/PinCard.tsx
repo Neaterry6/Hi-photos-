@@ -9,9 +9,10 @@ interface PinCardProps {
   boards: Board[];
   onSaveToBoard: (pinId: string, boardId: string) => Promise<void>;
   onLikeToggle?: (pinId: string) => Promise<void>;
+  onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
 }
 
-export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeToggle }: PinCardProps) {
+export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeToggle, onViewUserProfile }: PinCardProps) {
   const [showBoardDropdown, setShowBoardDropdown] = useState(false);
   const [hovered, setHovered] = useState(false);
   const user = auth.currentUser;
@@ -41,12 +42,23 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
   return (
     <div
       id={`pin-${pin.id}`}
-      className="masonry-grid-item w-full relative group cursor-zoom-in animate-fade-in break-inside-avoid"
+      className="masonry-grid-item w-full relative group cursor-pointer animate-fade-in break-inside-avoid focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-650 focus-visible:ring-offset-2 rounded-3xl"
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => {
         setHovered(false);
         setShowBoardDropdown(false);
+      }}
+      tabIndex={0}
+      role="button"
+      aria-label={`Visual item: ${pin.title}`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          const target = e.target as HTMLElement;
+          if (target.closest("button") || target.closest("a") || target.closest("input")) return;
+          e.preventDefault();
+          onClick();
+        }
       }}
     >
       {/* Absolute image container */}
@@ -88,8 +100,21 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
           />
         )}
 
+        {/* Real-time Likes and Saves Counters (Persistent badge over image, hides on hover) */}
+        <div className="absolute bottom-3 right-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-sans font-bold px-2.5 py-1 rounded-full flex items-center gap-2 z-20 shadow-xs select-none pointer-events-none transition-all duration-350 group-hover:scale-90 group-hover:opacity-0 group-focus-within:scale-90 group-focus-within:opacity-0">
+          <span className="flex items-center gap-1">
+            <Heart size={10} className="text-red-500" fill="currentColor" />
+            {pin.likedBy?.length !== undefined ? pin.likedBy.length : (pin.likesCount || 0)}
+          </span>
+          <span className="w-px h-2.5 bg-white/20"></span>
+          <span className="flex items-center gap-1">
+            <Check size={10} className="text-emerald-400" />
+            {savedBoards.length}
+          </span>
+        </div>
+
         {/* Hover / Overlay Sheet */}
-        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 duration-250 flex flex-col justify-between p-4 z-10 transition-opacity">
+        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 duration-250 flex flex-col justify-between p-4 z-10 transition-all">
           
           {/* Top Actions: Board Selection and Save */}
           <div className="flex items-center justify-between gap-1 relative">
@@ -171,7 +196,15 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
           {/* Bottom Actions: Like count and Creator info */}
           <div className="flex items-center justify-between text-white mt-auto">
             {/* Creator info */}
-            <div className="flex items-center gap-2 max-w-[70%]">
+            <div 
+              className="flex items-center gap-2 max-w-[70%] cursor-pointer hover:opacity-85"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onViewUserProfile) {
+                  onViewUserProfile(pin.authorId, pin.authorName, pin.authorAvatar);
+                }
+              }}
+            >
               {pin.authorAvatar ? (
                 <img
                   src={pin.authorAvatar}
@@ -208,7 +241,7 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
         </div>
       </div>
 
-      {/* Under-Card static description (Visible at all times like pinterest layout) */}
+      {/* Under-Card static description (Visible at all times like hi photos layout) */}
       <div className="mt-2 px-1 pb-1">
         <h3 className="text-xs font-semibold text-gray-800 line-clamp-1 leading-tight">
           {pin.title}

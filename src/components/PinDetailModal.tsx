@@ -23,6 +23,7 @@ interface PinDetailModalProps {
   onLikeToggle: (pinId: string) => Promise<void>;
   onSelectPin: (pinId: string) => void;
   onSelectTag?: (tag: string) => void;
+  onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
 }
 
 export default function PinDetailModal({
@@ -33,7 +34,8 @@ export default function PinDetailModal({
   onSaveToBoard,
   onLikeToggle,
   onSelectPin,
-  onSelectTag
+  onSelectTag,
+  onViewUserProfile
 }: PinDetailModalProps) {
   const [comments, setComments] = useState<PinComment[]>([]);
   const [newCommentText, setNewCommentText] = useState("");
@@ -400,7 +402,14 @@ export default function PinDetailModal({
 
               {/* Author Row */}
               <div className="flex items-center justify-between gap-4 py-4 my-4 border-y border-gray-100">
-                <div className="flex items-center gap-3">
+                <div 
+                  className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+                  onClick={() => {
+                    if (onViewUserProfile) {
+                      onViewUserProfile(pin.authorId, pin.authorName, pin.authorAvatar);
+                    }
+                  }}
+                >
                   {pin.authorAvatar ? (
                     <img
                       src={pin.authorAvatar}
@@ -554,17 +563,26 @@ export default function PinDetailModal({
                           <img
                             src={comment.userAvatar}
                             alt={comment.userName}
-                            className="w-7 h-7 rounded-full object-cover shrink-0"
+                            className="w-7 h-7 rounded-full object-cover shrink-0 cursor-pointer hover:opacity-80"
                             referrerPolicy="no-referrer"
+                            onClick={() => onViewUserProfile?.(comment.userId, comment.userName, comment.userAvatar)}
                           />
                         ) : (
-                          <div className="w-7 h-7 rounded-full bg-red-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 uppercase">
+                          <div 
+                            className="w-7 h-7 rounded-full bg-red-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 uppercase cursor-pointer hover:opacity-80"
+                            onClick={() => onViewUserProfile?.(comment.userId, comment.userName)}
+                          >
                             {comment.userName[0]}
                           </div>
                         )}
                         <div className="grow pr-6">
                           <p className="font-semibold text-gray-950 flex items-center gap-1">
-                            <span>{comment.userName}</span>
+                            <span 
+                              className="cursor-pointer hover:underline"
+                              onClick={() => onViewUserProfile?.(comment.userId, comment.userName, comment.userAvatar)}
+                            >
+                              {comment.userName}
+                            </span>
                             <span className="text-[9px] text-gray-400 font-normal">
                               • {new Date(comment.createdAt).toLocaleDateString()}
                             </span>

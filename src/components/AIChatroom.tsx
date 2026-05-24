@@ -34,7 +34,7 @@ const PRESET_PERSONAS: Persona[] = [
     avatar: "🎨",
     subtitle: "Aesthetic master & moodboard planner",
     systemInstruction: 
-      "You are 'Pina', a creative and friendly Pinterest AI companion. " +
+      "You are 'Pina', a creative and friendly Hi Photos AI companion. " +
       "You are helpful, design-focused, and enthusiastic about aesthetics, inspiration, photography, interior design, travel, crafting, and creative ideas. " +
       "Provide aesthetic references, design suggestions, board organization tips, or general friendly banter. Keep replies beautifully formatted with markdown, highly inspirational, and concise.",
     greeting: "Hello, creative! I'm **Pina**, your aesthetic assistant. Want to generate custom layout patterns, organize vintage clothing tags, or brainstorm interior ideas? Ask away!"
@@ -203,17 +203,18 @@ export default function AIChatroom() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: "The user sent a voice note. Reply with a warm welcome and a short design summary.",
+          message: "The user has sent a voice note asking for a brilliant design summary. Generate a creative visual suggestion summarizing design trends, and start by welcoming the user's voice message nicely.",
+          history: messages.filter(m => m.id !== "ai_init").slice(-6),
           systemInstruction: finalPrompt,
           uid: auth.currentUser?.uid || "anon-client-session"
         })
       });
-      if (!response.ok) throw new Error("Unable to connect to AI API");
+
       const result = await response.json();
       const aiResponse: AIChatMessage = {
         id: "aimsg_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
-        content: result.text || result.response || result.message || "I processed your audio track! Excellent concept.",
+        content: result.text || "I processed your audio track! Excellent concept.",
         createdAt: new Date().toISOString()
       };
       setMessages((prev) => [...prev, aiResponse]);
@@ -254,7 +255,7 @@ export default function AIChatroom() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: userMsg.content,
-          history: messages,
+          history: messages.filter(m => m.id !== "ai_init").slice(-6), // Keep context short & relevant
           attachedImage: userMsg.attachedImage,
           systemInstruction: finalPrompt,
           uid: auth.currentUser?.uid || "anon-client-session"
@@ -269,7 +270,7 @@ export default function AIChatroom() {
       const aiResponse: AIChatMessage = {
         id: "aimsg_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
-        content: result.text || result.response || result.message || "I'm here and ready to help with your ideas.",
+        content: result.text,
         createdAt: new Date().toISOString()
       };
       setMessages((prev) => [...prev, aiResponse]);
@@ -277,7 +278,7 @@ export default function AIChatroom() {
       const errorMsg: AIChatMessage = {
         id: "err_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
-        content: `**Connection Interrupted:** We couldn't fetch a reply. Please check API connectivity and try again.`,
+        content: `**Connection Interrupted:** We couldn't fetch a reply. Ensure your **GEMINI_API_KEY** is configured in AI Studio secrets.`,
         createdAt: new Date().toISOString()
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -337,7 +338,7 @@ export default function AIChatroom() {
   };
 
   return (
-    <div id="ai-inspire-screen" className="w-full max-w-5xl mx-auto py-4 px-4 select-none flex flex-col h-[calc(110vh-270px)] md:h-[calc(100vh-140px)] min-h-[550px]">
+    <div id="ai-inspire-screen" className="w-full max-w-4xl mx-auto py-4 px-4 select-none flex flex-col h-[calc(110vh-270px)] md:h-[calc(100vh-140px)] min-h-[550px]">
       
       {/* Persona Header Switcher */}
       <div className="bg-white border border-gray-150 rounded-t-3xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs shrink-0">
@@ -351,7 +352,7 @@ export default function AIChatroom() {
                 {activePersona.name}
               </span>
               <span className="bg-red-50 text-red-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-red-100 uppercase tracking-widest font-mono">
-                OpenAI API Core
+                Gemini 3.5 Core
               </span>
             </div>
             <p className="text-[10px] text-gray-400 mt-1 font-sans">

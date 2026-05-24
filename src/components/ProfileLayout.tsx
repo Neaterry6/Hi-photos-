@@ -7,7 +7,10 @@ import {
   Check, 
   FolderHeart, 
   FileText, 
-  Grid 
+  Grid,
+  MessageCircle,
+  UserPlus,
+  UserCheck
 } from "lucide-react";
 import { UserProfile, Board, Pin } from "../types";
 import BoardView from "./BoardView";
@@ -25,6 +28,13 @@ interface ProfileLayoutProps {
   updatingProfile: boolean;
   onCreateBoard: (name: string, description: string) => Promise<void>;
   onDeleteBoard: (boardId: string) => Promise<void>;
+  
+  // Follow and Direct Messaging props
+  isFollowing?: boolean;
+  onFollowToggle?: () => Promise<void>;
+  onStartDirectChat?: (targetUser: UserProfile) => void;
+  followerCount?: number;
+  followingCount?: number;
 }
 
 export default function ProfileLayout({
@@ -39,7 +49,13 @@ export default function ProfileLayout({
   handleProfileImageUpload,
   updatingProfile,
   onCreateBoard,
-  onDeleteBoard
+  onDeleteBoard,
+  
+  isFollowing = false,
+  onFollowToggle,
+  onStartDirectChat,
+  followerCount = 0,
+  followingCount = 0
 }: ProfileLayoutProps) {
   const [profileSubTab, setProfileSubTab] = useState<"created" | "saved">("created");
   const [bioExpanded, setBioExpanded] = useState(false);
@@ -177,7 +193,7 @@ export default function ProfileLayout({
 
           {/* Stats count row from Pinterest ui */}
           <div className="text-xs text-gray-400 font-semibold mb-4 select-none">
-            0 followers · 0 following
+            {followerCount} {followerCount === 1 ? "follower" : "followers"} · {followingCount} following
           </div>
 
           {/* Bio line with expander */}
@@ -201,9 +217,10 @@ export default function ProfileLayout({
             )}
           </div>
 
-          {/* Action trigger: Edit profile */}
-          {!viewingUserProfile && (
+          {/* Action trigger: Edit profile OR Follow + Message */}
+          {!viewingUserProfile ? (
             <button
+              id="profile-edit-btn"
               onClick={onEditProfileTrigger}
               className={`px-6 py-2.5 text-xs font-bold rounded-full transition-transform active:scale-95 cursor-pointer mb-8 relative ${
                 currentTheme === "cosmic"
@@ -213,6 +230,45 @@ export default function ProfileLayout({
             >
               Edit profile
             </button>
+          ) : (
+            <div className="flex gap-3 mb-8">
+              {/* Follow Button */}
+              <button
+                id="profile-follow-btn"
+                onClick={onFollowToggle}
+                className={`px-6 py-2.5 text-xs font-bold rounded-full transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                  isFollowing
+                    ? "bg-gray-200 text-gray-800 hover:bg-gray-300"
+                    : "bg-red-600 text-white hover:bg-red-700 shadow-sm"
+                }`}
+              >
+                {isFollowing ? (
+                  <>
+                    <UserCheck size={14} />
+                    <span>Following</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus size={14} />
+                    <span>Follow</span>
+                  </>
+                )}
+              </button>
+
+              {/* Message Button */}
+              <button
+                id="profile-message-btn"
+                onClick={() => onStartDirectChat?.(viewingUserProfile)}
+                className={`px-6 py-2.5 text-xs font-bold rounded-full transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5 ${
+                  currentTheme === "cosmic"
+                    ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
+                    : "bg-gray-100 hover:bg-gray-150 text-gray-800 border border-gray-150"
+                }`}
+              >
+                <MessageCircle size={14} />
+                <span>Message</span>
+              </button>
+            </div>
           )}
         </div>
 

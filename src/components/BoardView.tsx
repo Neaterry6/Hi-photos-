@@ -101,7 +101,7 @@ export default function BoardView({
             </p>
           </div>
         ) : (
-          <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-4">
+          <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 xl:columns-6 2xl:columns-7 gap-4">
             {savedPins.map((pin) => (
               <div
                 id={`grid-pin-${pin.id}`}

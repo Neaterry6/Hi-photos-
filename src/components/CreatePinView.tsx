@@ -73,7 +73,7 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
     setTagsInput(preset.tags);
     setMediaType("image");
     setVideoUrl("");
-    setUploadMethod("file");
+    setUploadMethod("url");
     setStatusMsg({
       type: "success",
       text: "Preset applied! You can customize the description before saving."
@@ -170,7 +170,7 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
           Create New Pin
         </h1>
         <p className="text-xs text-gray-400 mt-1 font-sans">
-          Upload high-resolution photography and video collections from your device
+          Upload or reference high-resolution photography and video collections
         </p>
       </div>
 
@@ -197,7 +197,22 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
             >
               Upload Local File (Photo/Video)
             </button>
-            {/* URL-based pin creation intentionally disabled: device upload only */}
+            <button
+              type="button"
+              onClick={() => {
+                setUploadMethod("url");
+                setImageUrl("");
+                setVideoUrl("");
+                setMediaType("image");
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                uploadMethod === "url"
+                  ? "bg-red-600 text-white shadow-xs"
+                  : "bg-gray-100 hover:bg-gray-150 text-gray-650"
+              }`}
+            >
+              Use External URL Link
+            </button>
           </div>
 
           {statusMsg && (

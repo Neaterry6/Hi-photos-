@@ -1,14 +1,12 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 dotenv.config();
 
-import { createRequire } from "module";
-const require = createRequire(import.meta.url);
-
-const pinterest = require("pinterest.js");
+import { searchPins } from "./pinterest_module";
 
 const app = express();
 const PORT = 3000;
@@ -128,7 +126,7 @@ app.post("/api/chat", async (req, res) => {
   const userSessionId = uid || "anon-client-session";
 
   try {
-    // 1. Primary source: OmegaTech Claude API
+    // 1. Try fetching the external gpt-3.5-turbo AI API
     const promptParts = [];
     if (activeSystemInstruction) {
       promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
@@ -136,23 +134,89 @@ app.post("/api/chat", async (req, res) => {
     promptParts.push(message);
     const fullPrompt = promptParts.join("\n\n");
 
-    const targetUrl = `https://omegatech-api.dixonomega.tech/api/ai/Claude?text=${encodeURIComponent(fullPrompt)}`;
-    console.log(`Forwarding chat request to OmegaTech Claude API: ${targetUrl}`);
-
+    const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=${encodeURIComponent(fullPrompt)}&uid=${encodeURIComponent(userSessionId)}`;
+    console.log(`Forwarding chat request to external AI API: ${targetUrl}`);
+    
     const fetchResponse = await fetch(targetUrl);
     if (fetchResponse.ok) {
       const data = await fetchResponse.json();
-      const text = data?.result || data?.message || data?.response;
-      if (typeof text === "string" && text.trim().length > 0) {
-        return res.json({ text });
+      if (data && typeof data.message === "string") {
+        return res.json({ text: data.message });
       }
     }
-    throw new Error("OmegaTech Claude API response not OK or empty reply");
+    throw new Error("External AI API response not OK or empty reply");
   } catch (error: any) {
-    console.warn("OmegaTech Claude API failure. Cascading to robust local fallback:", error.message);
+    console.warn("External AI API failure. Cascading to robust local Gemini fallback:", error.message);
     
-    const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
-    res.json({ text: localResponse });
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey || apiKey === "ADD_YOUR_KEY_HERE" || apiKey.trim() === "") {
+        console.warn("Gemini API Key missing or placeholder. Triggering resilient localized fallback response.");
+        const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
+        return res.json({ text: localResponse });
+      }
+
+      const ai = new GoogleGenAI({ 
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          }
+        }
+      });
+
+      const contents = [];
+      if (history && Array.isArray(history)) {
+        for (const h of history) {
+          const parts: any[] = [{ text: h.content }];
+          if (h.attachedImage) {
+            const cleanBase64 = h.attachedImage.replace(/^data:image\/\w+;base64,/, "");
+            parts.push({
+              inlineData: {
+                mimeType: "image/jpeg",
+                data: cleanBase64
+              }
+            });
+          }
+          contents.push({
+            role: h.role === 'assistant' ? 'model' : 'user',
+            parts: parts
+          });
+        }
+      }
+      
+      const currentParts: any[] = [{ text: message }];
+      if (attachedImage) {
+        const cleanBase64 = attachedImage.replace(/^data:image\/\w+;base64,/, "");
+        currentParts.push({
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: cleanBase64
+          }
+        });
+      }
+
+      contents.push({
+        role: 'user',
+        parts: currentParts
+      });
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash",
+        contents: contents,
+        config: {
+          systemInstruction: activeSystemInstruction,
+          temperature: 0.75,
+        },
+      });
+
+      const reply = response.text || "I was unable to formulate a response. Let me know if you would like me to help brainstorm some design ideas!";
+      res.json({ text: reply });
+    } catch (fallbackErr: any) {
+      console.error("Gemini fallback model failure:", fallbackErr);
+      const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
+      res.json({ text: localResponse });
+    }
   }
 });
 
@@ -161,14 +225,14 @@ app.post("/api/chat/reset", async (req, res) => {
   const { uid } = req.body;
   const userSessionId = uid || "anon-client-session";
   try {
-    const targetUrl = `https://omegatech-api.dixonomega.tech/api/ai/Claude?text=${encodeURIComponent("reset")}`;
-    console.log(`Sending reset prompt to OmegaTech Claude API: ${targetUrl}`);
+    const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=reset&uid=${encodeURIComponent(userSessionId)}&reset=true`;
+    console.log(`Sending reset prompt to external AI API: ${targetUrl}`);
     const fetchResponse = await fetch(targetUrl);
     if (fetchResponse.ok) {
       const data = await fetchResponse.json();
-      return res.json({ success: true, message: data?.result || "Session reset" });
+      return res.json({ success: true, message: data.message });
     }
-    return res.json({ success: true, message: "Session reset" });
+    return res.status(500).json({ error: "Reset endpoint failed" });
   } catch (err: any) {
     console.error("Error invoking external AI API reset:", err);
     res.status(500).json({ error: err.message });
@@ -335,10 +399,21 @@ function generateFallbackPins(queryText: string, count: number = 12): any[] {
 }
 
 // Helper functions for pinterest.js integration
+async function pinterestSearchHelper(query: string, count = 16) {
+  try {
+    const result = await searchPins(query, { limit: count });
+    return result.response || [];
+  } catch (err) {
+    console.warn("pinterest.js failed to search pins:", err);
+    return [];
+  }
+}
+
 function extractImageUrl(pinObj: any): string | null {
-  if (typeof pinObj === "string") return pinObj.replace("/236x/", "/originals/");
+  if (typeof pinObj === "string") return pinObj;
   if (!pinObj) return null;
-  const url = pinObj.image?.original?.url || 
+  const url = pinObj.imageURL ||
+              pinObj.image?.original?.url || 
               pinObj.images?.orig?.url || 
               pinObj.images?.['736x']?.url || 
               pinObj.image_large_url || 
@@ -347,52 +422,8 @@ function extractImageUrl(pinObj: any): string | null {
               pinObj.src || 
               pinObj.url || 
               pinObj.media?.image_cover_url;
-  if (typeof url === "string" && url.startsWith("http")) return url.replace("/236x/", "/originals/");
+  if (typeof url === "string" && url.startsWith("http")) return url;
   return null;
-}
-
-
-
-function forceHighResImageUrl(url: string): string {
-  if (!url) return url;
-  try {
-    const parsed = new URL(url);
-    // Prefer high quality / 4k-ish sizing when CDN params exist
-    if (parsed.searchParams.has("w")) parsed.searchParams.set("w", "3840");
-    if (parsed.searchParams.has("width")) parsed.searchParams.set("width", "3840");
-    if (parsed.searchParams.has("q")) parsed.searchParams.set("q", "100");
-    if (parsed.searchParams.has("quality")) parsed.searchParams.set("quality", "100");
-    if (parsed.searchParams.has("fit")) parsed.searchParams.set("fit", "max");
-    return parsed.toString();
-  } catch {
-    return url.replace('/236x/', '/originals/').replace('/474x/', '/originals/').replace('/736x/', '/originals/');
-  }
-}
-
-function extractPinterestImageList(apiData: any): string[] {
-  if (!apiData) return [];
-  const candidateLists = [
-    apiData?.data?.images,
-    apiData?.images,
-    apiData?.result,
-    apiData?.data,
-    Array.isArray(apiData) ? apiData : null
-  ];
-
-  for (const list of candidateLists) {
-    if (!Array.isArray(list)) continue;
-    const urls = list
-      .map((item: any) => {
-        if (typeof item === 'string') return item;
-        return extractImageUrl(item);
-      })
-      .filter((u: string | null) => typeof u === 'string' && u.startsWith('http'))
-      .map((u: string) => forceHighResImageUrl(u));
-
-    if (urls.length > 0) return urls;
-  }
-
-  return [];
 }
 
 // REST Route to retrieve live query images from Nabees Pinterest API
@@ -403,17 +434,46 @@ app.get("/api/pinterest/search", async (req, res) => {
   }
 
   try {
-    const result = await pinterest.searchPins(queryParam, { limit: 30 });
-    const images = extractPinterestImageList(result);
+    // 1. Try fetching via pinterest.js
+    const pinsResult = await pinterestSearchHelper(queryParam, 16);
+    const images: string[] = [];
+    if (Array.isArray(pinsResult)) {
+      pinsResult.forEach(pinObj => {
+        const url = extractImageUrl(pinObj);
+        if (url) images.push(url);
+      });
+    }
+
     if (images.length > 0) {
-      const mappedPins = images.slice(0, 30).map((imgUrl: string, index: number) => mapImageToPin(imgUrl, queryParam, index, queryParam));
+      const mappedPins = images.slice(0, 16).map((imgUrl: string, index: number) => {
+        return mapImageToPin(imgUrl, queryParam, index, queryParam);
+      });
       return res.json({ query: queryParam, pins: mappedPins });
     }
-    const fallbackPins = generateFallbackPins(queryParam, 24);
+
+    // 2. Try Nabees API fallback
+    try {
+      const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryParam)}`;
+      const result = await fetch(targetUrl);
+      if (result.ok) {
+        const apiData = await result.json();
+        if (apiData && apiData.data && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
+          const mappedPins = apiData.data.images.map((imgUrl: string, index: number) => {
+            return mapImageToPin(imgUrl, queryParam, index, queryParam);
+          });
+          return res.json({ query: queryParam, pins: mappedPins });
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // 3. Resilient Unsplash fallbacks
+    const fallbackPins = generateFallbackPins(queryParam, 16);
     return res.json({ query: queryParam, pins: fallbackPins });
   } catch (err: any) {
-    console.warn("Pinterest.js search failed, using Unsplash fallback:", err.message);
-    const fallbackPins = generateFallbackPins(queryParam, 24);
+    console.warn("Nabees API unreachable or broken, using premium Unsplash fallbacks:", err.message);
+    const fallbackPins = generateFallbackPins(queryParam, 16);
     return res.json({ query: queryParam, pins: fallbackPins });
   }
 });
@@ -445,21 +505,41 @@ app.get("/api/pinterest/feed", async (req, res) => {
 
   // Shuffle & select up to 4 unique random search queries for bulk compilation
   const randomized = [...availableQueries].sort(() => 0.5 - Math.random());
-  const selectedQueries = randomized.slice(0, 5);
+  const selectedQueries = randomized.slice(0, 4);
 
   try {
     const fetchPromises = selectedQueries.map(async (queryText) => {
       try {
-        const result = await pinterest.searchPins(queryText, { limit: 8 });
-        const images = extractPinterestImageList(result);
+        // 1. Try pinterest.js first
+        const pinsResult = await pinterestSearchHelper(queryText, 4);
+        const images: string[] = [];
+        if (Array.isArray(pinsResult)) {
+          pinsResult.forEach(pinObj => {
+            const url = extractImageUrl(pinObj);
+            if (url) images.push(url);
+          });
+        }
+
         if (images.length > 0) {
-          return images.slice(0, 8).map((imgUrl: string, idx: number) => {
+          return images.slice(0, 4).map((imgUrl: string, idx: number) => {
             return mapImageToPin(imgUrl, queryText, idx, queryText);
           });
         }
-        return generateFallbackPins(queryText, 8);
+
+        // 2. Try Nabees API
+        const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryText)}`;
+        const result = await fetch(targetUrl);
+        if (result.ok) {
+          const apiData = await result.json();
+          if (apiData?.data?.images && Array.isArray(apiData.data.images) && apiData.data.images.length > 0) {
+            return apiData.data.images.map((imgUrl: string, idx: number) => {
+              return mapImageToPin(imgUrl, queryText, idx, queryText);
+            });
+          }
+        }
+        return generateFallbackPins(queryText, 4);
       } catch {
-        return generateFallbackPins(queryText, 8);
+        return generateFallbackPins(queryText, 4);
       }
     });
 
@@ -469,7 +549,7 @@ app.get("/api/pinterest/feed", async (req, res) => {
   } catch (err: any) {
     console.error("Pinterest Feed generation error:", err);
     // Bulletproof fallback of 16 high-quality pins
-    const fallbackCategoryPins = generateFallbackPins(categoryParam === "all" ? "decor" : categoryParam, 24);
+    const fallbackCategoryPins = generateFallbackPins(categoryParam === "all" ? "decor" : categoryParam, 16);
     res.json({ pins: fallbackCategoryPins });
   }
 });

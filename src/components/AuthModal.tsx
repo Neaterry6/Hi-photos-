@@ -6,7 +6,7 @@ import {
   createUserWithEmailAndPassword,
   updateProfile
 } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { LogIn, Mail, Lock, User, HelpCircle } from "lucide-react";
 
@@ -32,37 +32,21 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     try {
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
-      const now = new Date().toISOString();
-
-      // Close immediately so successful Google auth routes to home without needing a refresh.
-      onClose();
-
-      // Firestore profile writes should never block successful auth navigation.
-      try {
-        const userDocRef = doc(db, "users", user.uid);
+      
+      // Check if user document already exists in firestore public profiles
+      const userDocRef = doc(db, "users", user.uid);
+      const userDocSnap = await getDoc(userDocRef);
+      
+      if (!userDocSnap.exists()) {
         await setDoc(userDocRef, {
           id: user.uid,
           displayName: user.displayName || "Hi Photos Explorer",
           photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
           bio: "Just exploring beautiful inspirations.",
-          createdAt: now,
-          updatedAt: now
-        }, { merge: true });
-      } catch (profileErr) {
-        console.warn("Google sign-in succeeded but profile sync failed:", profileErr);
+          createdAt: new Date().toISOString()
+        });
       }
-
-      // Private info write can be blocked by Firestore rules in some environments; ignore safely.
-      try {
-        await setDoc(doc(db, "users", user.uid, "private", "info"), {
-          email: user.email || "",
-          emailVerified: user.emailVerified,
-          provider: "google.com",
-          updatedAt: now
-        }, { merge: true });
-      } catch (privateErr) {
-        console.warn("Google sign-in succeeded but private info sync failed:", privateErr);
-      }
+      onClose();
     } catch (err: any) {
       console.error("Google Auth Error:", err);
       // Fallback hint for iframes
@@ -109,7 +93,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           id: user.uid,
           displayName: name,
           photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-          bio: "Just exploring beautiful inspirations on Hi Photos.",
+          bio: "Just exploring beautiful inspirations on Pin.",
           createdAt: new Date().toISOString()
         });
 
@@ -150,7 +134,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         {/* Banner with Logo */}
         <div className="flex flex-col items-center mb-6">
           <div className="w-12 h-12 bg-red-600 rounded-full flex items-center justify-center shadow-md shadow-red-200">
-            <span className="text-white font-display text-2xl font-bold italic tracking-tighter">P</span>
+            <span className="text-white font-display text-2xl font-bold italic tracking-tighter">H</span>
           </div>
           <h2 className="text-2xl font-display font-bold text-gray-900 mt-3 tracking-tight">
             Welcome to Hi Photos
