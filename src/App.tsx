@@ -760,7 +760,7 @@ export default function App() {
         </div>
 
         {/* Tab Menu Options */}
-        <nav className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+        <nav className="hidden md:flex items-center gap-0.5 sm:gap-1 shrink-0">
           <button
             id="tab-explore-btn"
             onClick={() => {
@@ -1003,7 +1003,7 @@ export default function App() {
       </div>
 
       {/* 2. CORE ROUTER CANVAS */}
-      <main className="grow flex flex-col">
+      <main className="grow flex flex-col pb-20 md:pb-0">
         {activeTab === Tab.EXPLORE && (
           <div className="w-full max-w-7xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in flex flex-col">
             
@@ -1492,9 +1492,76 @@ export default function App() {
         )}
       </main>
 
+      {/* MOBILE BOTTOM TAB BAR */}
+      <nav className="fixed md:hidden bottom-0 left-0 right-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur-md px-2 py-1.5">
+        <div className="flex items-center justify-between gap-1 overflow-x-auto scrollbar-none">
+          <button
+            onClick={() => {
+              setViewingUserProfile(null);
+              setActiveTab(Tab.EXPLORE);
+              setActiveCategory("All");
+            }}
+            className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${
+              activeTab === Tab.EXPLORE ? "text-red-600 bg-red-50" : "text-gray-500"
+            }`}
+          >
+            <Compass size={14} />
+            <span>Feed</span>
+          </button>
+
+          {user && (
+            <button
+              onClick={() => {
+                setViewingUserProfile(null);
+                setActiveTab(Tab.BOARDS);
+              }}
+              className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${
+                activeTab === Tab.BOARDS ? "text-red-600 bg-red-50" : "text-gray-500"
+              }`}
+            >
+              <FolderHeart size={14} />
+              <span>Boards</span>
+            </button>
+          )}
+
+          <button onClick={() => setActiveTab(Tab.CHATROOM)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.CHATROOM ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
+            <MessageSquare size={14} />
+            <span>Chats</span>
+          </button>
+          <button onClick={() => setActiveTab(Tab.AI_INSPIRE)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.AI_INSPIRE ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
+            <Bot size={14} />
+            <span>AI</span>
+          </button>
+          <button onClick={() => setActiveTab(Tab.CREATE)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.CREATE ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
+            <PlusCircle size={14} />
+            <span>Create</span>
+          </button>
+          <button onClick={() => setActiveTab(Tab.SETTINGS)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.SETTINGS ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
+            <Settings size={14} />
+            <span>Settings</span>
+          </button>
+          <button onClick={() => setActiveTab(Tab.ABOUT)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.ABOUT ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
+            <Info size={14} />
+            <span>About</span>
+          </button>
+          {user && (
+            <button onClick={() => setActiveTab(Tab.PROFILE)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.PROFILE ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
+              <User size={14} />
+              <span>Profile</span>
+            </button>
+          )}
+          {isUserAdmin && (
+            <button onClick={() => setActiveTab(Tab.ADMIN_DASHBOARD)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.ADMIN_DASHBOARD ? "text-blue-600 bg-blue-50" : "text-blue-500"}`}>
+              <ShieldAlert size={14} />
+              <span>Admin</span>
+            </button>
+          )}
+        </div>
+      </nav>
+
       {/* --- ADD FLOATING ACTION OVERLAY (Screenshot 2: Add a Pin or board) --- */}
       {user && (
-        <div className="fixed bottom-6 right-6 z-35 font-sans">
+        <div className="fixed bottom-20 md:bottom-6 right-6 z-35 font-sans">
           <button
             id="floating-drawer-toggle-btn"
             onClick={() => setAddDrawerOpen(!addDrawerOpen)}
