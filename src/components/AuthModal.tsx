@@ -32,29 +32,37 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     try {
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
-      
-      const userDocRef = doc(db, "users", user.uid);
       const now = new Date().toISOString();
 
-      // Always upsert profile so Google sign-in users never get stuck without profile data.
-      await setDoc(userDocRef, {
-        id: user.uid,
-        displayName: user.displayName || "Hi Photos Explorer",
-        photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-        bio: "Just exploring beautiful inspirations.",
-        createdAt: now,
-        updatedAt: now
-      }, { merge: true });
-
-      // Save private account details for future account management screens.
-      await setDoc(doc(db, "users", user.uid, "private", "info"), {
-        email: user.email || "",
-        emailVerified: user.emailVerified,
-        provider: "google.com",
-        updatedAt: now
-      }, { merge: true });
-
+      // Close immediately so successful Google auth routes to home without needing a refresh.
       onClose();
+
+      // Firestore profile writes should never block successful auth navigation.
+      try {
+        const userDocRef = doc(db, "users", user.uid);
+        await setDoc(userDocRef, {
+          id: user.uid,
+          displayName: user.displayName || "Hi Photos Explorer",
+          photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+          bio: "Just exploring beautiful inspirations.",
+          createdAt: now,
+          updatedAt: now
+        }, { merge: true });
+      } catch (profileErr) {
+        console.warn("Google sign-in succeeded but profile sync failed:", profileErr);
+      }
+
+      // Private info write can be blocked by Firestore rules in some environments; ignore safely.
+      try {
+        await setDoc(doc(db, "users", user.uid, "private", "info"), {
+          email: user.email || "",
+          emailVerified: user.emailVerified,
+          provider: "google.com",
+          updatedAt: now
+        }, { merge: true });
+      } catch (privateErr) {
+        console.warn("Google sign-in succeeded but private info sync failed:", privateErr);
+      }
     } catch (err: any) {
       console.error("Google Auth Error:", err);
       // Fallback hint for iframes
