@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { 
   ChevronRight, 
   ArrowLeft, 
@@ -21,7 +21,9 @@ import {
   FileText, 
   ShieldAlert,
   Info,
-  Laptop
+  Laptop,
+  Camera,
+  Upload
 } from "lucide-react";
 import { UserProfile } from "../types";
 
@@ -42,9 +44,8 @@ export type SettingsView =
 
 interface SettingsPanelProps {
   user: UserProfile | null;
-  userEmail: string;
-  currentTheme: "standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest";
-  setCurrentTheme: (theme: "standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest") => void;
+  currentTheme: "standard" | "cosmic" | "warm";
+  setCurrentTheme: (theme: "standard" | "cosmic" | "warm") => void;
   gridDensity: "comfort" | "cozy";
   setGridDensity: (density: "comfort" | "cozy") => void;
   displayNameInput: string;
@@ -53,15 +54,14 @@ interface SettingsPanelProps {
   setBioInput: (bio: string) => void;
   updatingProfile: boolean;
   onUpdateProfile: (e: React.FormEvent) => Promise<void>;
-  onProfileImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   onSignOut: () => Promise<void>;
   onClearCachedSettings: () => void;
   onBackToFeed: () => void;
+  onProfileImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
 }
 
 export default function SettingsPanel({
   user,
-  userEmail,
   currentTheme,
   setCurrentTheme,
   gridDensity,
@@ -72,10 +72,10 @@ export default function SettingsPanel({
   setBioInput,
   updatingProfile,
   onUpdateProfile,
-  onProfileImageUpload,
   onSignOut,
   onClearCachedSettings,
-  onBackToFeed
+  onBackToFeed,
+  onProfileImageUpload
 }: SettingsPanelProps) {
   const [view, setView] = useState<SettingsView>("main");
   const [publicProfile, setPublicProfile] = useState(true);
@@ -84,30 +84,21 @@ export default function SettingsPanel({
   });
   
   // Custom states for interactive simulation
-  const [commentsToggle, setCommentsToggle] = useState(() => localStorage.getItem("hi_photo_comments_toggle") !== "false");
-  const [dmsToggle, setDmsToggle] = useState(() => localStorage.getItem("hi_photo_dms_toggle") !== "false");
-  const [emailNotifToggle, setEmailNotifToggle] = useState(() => localStorage.getItem("hi_photo_email_notif") !== "false");
-  const [pushNotifToggle, setPushNotifToggle] = useState(() => localStorage.getItem("hi_photo_push_notif") !== "false");
-  const [searchIndexToggle, setSearchIndexToggle] = useState(() => localStorage.getItem("hi_photo_search_index") !== "false");
-  const [twoFactorToggle, setTwoFactorToggle] = useState(() => localStorage.getItem("hi_photo_2fa") === "true");
-
-
-
-  useEffect(() => { localStorage.setItem("hi_photo_comments_toggle", String(commentsToggle)); }, [commentsToggle]);
-  useEffect(() => { localStorage.setItem("hi_photo_dms_toggle", String(dmsToggle)); }, [dmsToggle]);
-  useEffect(() => { localStorage.setItem("hi_photo_email_notif", String(emailNotifToggle)); }, [emailNotifToggle]);
-  useEffect(() => { localStorage.setItem("hi_photo_push_notif", String(pushNotifToggle)); }, [pushNotifToggle]);
-  useEffect(() => { localStorage.setItem("hi_photo_search_index", String(searchIndexToggle)); }, [searchIndexToggle]);
-  useEffect(() => { localStorage.setItem("hi_photo_2fa", String(twoFactorToggle)); }, [twoFactorToggle]);
+  const [commentsToggle, setCommentsToggle] = useState(true);
+  const [dmsToggle, setDmsToggle] = useState(true);
+  const [emailNotifToggle, setEmailNotifToggle] = useState(true);
+  const [pushNotifToggle, setPushNotifToggle] = useState(true);
+  const [searchIndexToggle, setSearchIndexToggle] = useState(true);
+  const [twoFactorToggle, setTwoFactorToggle] = useState(false);
 
   const handleSavePinterest = (e: React.FormEvent) => {
     e.preventDefault();
     localStorage.setItem("hi_photo_pinterest_acc", pinterestAccount);
-    alert("Linked with Hi Photos source successfully!");
+    alert("Linked with Hi Photos handle successfully!");
     setView("main");
   };
 
-  const currentEmail = userEmail || user?.email || "No email available";
+  const currentEmail = user?.id ? `${user.id.substring(0, 8)}@gmail.com` : "akewusholaabdulbakri101@gmail.com";
   const userHandle = user?.displayName ? user.displayName.toLowerCase().replace(/\s+/g, "") : "akewusholaabdulbakri";
 
   const renderHeader = (title: string, onBack: () => void, subtitle?: string) => (
@@ -215,7 +206,7 @@ export default function SettingsPanel({
                     className="w-full py-3.5 flex items-center justify-between text-left group hover:opacity-85"
                   >
                     <div className="flex flex-col">
-                      <span className="font-medium text-sm">Link to Hi Photos Source</span>
+                      <span className="font-medium text-sm">Link to Hi Photos</span>
                       {pinterestAccount && (
                         <span className="text-[10px] text-red-500 font-bold mt-0.5">@{pinterestAccount} linked</span>
                       )}
@@ -254,55 +245,6 @@ export default function SettingsPanel({
                     <span className="font-medium text-sm">Reports and violations center</span>
                     <ChevronRight size={16} className="text-gray-400" />
                   </button>
-                  <button
-                    onClick={() => setCurrentTheme("warm")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "warm"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Warm Beige
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("ocean")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "ocean"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Ocean Blue
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("sunset")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "sunset"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Sunset Rose
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("forest")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "forest"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Forest Mint
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2.5">Contact Developer</h3>
-                <div className="rounded-2xl border border-gray-200/70 p-3 space-y-1.5 text-xs">
-                  <p>Portfolio: <a className="text-red-600 font-semibold" href="https://portfolio-neaterry6s-projects.vercel.app/" target="_blank" rel="noreferrer">portfolio-neaterry6s-projects.vercel.app</a></p>
-                  <p>Email: <a className="text-red-600 font-semibold" href="mailto:Akewusholaabdulbakri101@gmail.com">Akewusholaabdulbakri101@gmail.com</a></p>
-                  <p>WhatsApp: <a className="text-red-600 font-semibold" href="https://wa.me/2348120478393" target="_blank" rel="noreferrer">+234 812 047 8393</a></p>
                 </div>
               </div>
 
@@ -511,32 +453,49 @@ export default function SettingsPanel({
           <div>
             {renderHeader("Edit profile", () => setView("main"), "Manage your public facing builder attributes")}
 
+            {/* Profile Avatar Photo File Loader (saves permanently) */}
+            <div className="flex flex-col items-center mb-6 p-4 rounded-2xl bg-gray-500/5 select-none border border-gray-150/5 text-center">
+              <div className="relative group/avatar mb-3.5">
+                <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-red-500/10 relative shadow-sm shrink-0">
+                  <img
+                    src={user?.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.id || "anon"}`}
+                    alt={user?.displayName}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <label 
+                  htmlFor="settings-avatar-uploader"
+                  className="absolute inset-0 bg-black/60 rounded-full opacity-0 group-hover/avatar:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold cursor-pointer"
+                >
+                  <Camera size={16} className="mb-0.5" />
+                  <span>Upload File</span>
+                </label>
+              </div>
+              <input 
+                id="settings-avatar-uploader" 
+                type="file" 
+                accept="image/*"
+                onChange={onProfileImageUpload}
+                className="hidden" 
+              />
+              <button 
+                type="button" 
+                onClick={() => document.getElementById("settings-avatar-uploader")?.click()}
+                className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold rounded-full cursor-pointer flex items-center gap-1 transition-transform active:scale-95 duration-150"
+              >
+                <Upload size={11} />
+                <span>Choose Profile Photo</span>
+              </button>
+              <span className="text-[9px] text-gray-400 mt-1.5 leading-none block">
+                Local JPG, PNG or GIF file. Saved permanently to database.
+              </span>
+            </div>
+
             <form onSubmit={async (e) => {
               await onUpdateProfile(e);
               setView("main");
             }} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
-                  Profile Picture
-                </label>
-                <div className="flex items-center gap-3">
-                  <img
-                    src={user?.photoURL || "https://api.dicebear.com/7.x/adventurer/svg?seed=profile"}
-                    alt="Profile"
-                    className="w-14 h-14 rounded-full object-cover border border-gray-200"
-                  />
-                  <label className="px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-xs font-semibold cursor-pointer">
-                    Upload Photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => void onProfileImageUpload(e)}
-                    />
-                  </label>
-                </div>
-              </div>
-
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
                   Display Name
@@ -621,7 +580,7 @@ export default function SettingsPanel({
                 hi photo leverages real-time local search counts to personalize your feed. Toggle your core categories interests:
               </p>
               
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {["Architecture", "Style & Outfits", "Japandi Interiors", "Japandi Gardens", "Sports & Neymar", "Anime Art"].map((topic) => (
                   <button
                     key={topic}
@@ -643,72 +602,6 @@ export default function SettingsPanel({
             {renderHeader("Display settings", () => setView("main"), "Aesthetic feed spacing overrides")}
 
             <div className="space-y-6">
-              <div>
-                <span className="font-semibold text-sm block mb-2">App Theme</span>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  <button
-                    onClick={() => setCurrentTheme("standard")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "standard"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    White Mode
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("cosmic")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "cosmic"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Dark Mode
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("warm")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "warm"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Warm Beige
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("ocean")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "ocean"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Ocean Blue
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("sunset")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "sunset"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Sunset Rose
-                  </button>
-                  <button
-                    onClick={() => setCurrentTheme("forest")}
-                    className={`p-3 text-left rounded-xl border text-xs font-bold transition-all ${
-                      currentTheme === "forest"
-                        ? "bg-red-600 border-red-600 text-white"
-                        : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
-                    }`}
-                  >
-                    Forest Mint
-                  </button>
-                </div>
-              </div>
-
               <div>
                 <span className="font-semibold text-sm block mb-2">Display Density</span>
                 <div className="grid grid-cols-2 gap-2">
@@ -738,19 +631,19 @@ export default function SettingsPanel({
           </div>
         )}
 
-        {/* VIEW 7: LINK TO PINTEREST */}
+        {/* VIEW 7: LINK TO HI PHOTOS */}
         {view === "link_pinterest" && (
           <div>
-            {renderHeader("Link to Hi Photos Source", () => setView("main"), "Sync assets from your real-world Pinterest curation board")}
+            {renderHeader("Link to Hi Photos", () => setView("main"), "Sync assets from your real-world Hi Photos curation board")}
 
             <form onSubmit={handleSavePinterest} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
-                  Hi Photos source username or board URL
+                  Hi Photos Username or Board URL
                 </label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-sm select-none">
-                    pinterest.com/
+                    hiphotos.com/
                   </span>
                   <input
                     type="text"
@@ -771,7 +664,7 @@ export default function SettingsPanel({
                 type="submit"
                 className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer transition-colors"
               >
-                Connect Hi Photos Source
+                Connect Hi Photos Account
               </button>
             </form>
           </div>

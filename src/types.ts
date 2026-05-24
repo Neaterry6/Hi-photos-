@@ -6,7 +6,6 @@ export interface UserProfile {
   createdAt: string; // ISO String
   isVerified?: boolean;
   isAdmin?: boolean;
-  email?: string;
 }
 
 export interface PrivateUserInfo {
@@ -79,5 +78,6 @@ export enum Tab {
   AI_INSPIRE = "ai_inspire",
   PROFILE = "profile",
   SETTINGS = "settings",
+  ABOUT = "about",
   ADMIN_DASHBOARD = "admin_dashboard"
 }

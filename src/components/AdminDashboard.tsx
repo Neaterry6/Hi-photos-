@@ -59,7 +59,7 @@ export default function AdminDashboard({
       setUsersList([
         {
           id: "admin",
-          displayName: "Abdulbakri Admin (Pinterest)",
+          displayName: "Abdulbakri Admin (Hi Photos)",
           bio: "Platform Administrator and visual director.",
           photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=admin",
           createdAt: new Date().toISOString(),

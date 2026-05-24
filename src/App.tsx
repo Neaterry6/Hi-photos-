@@ -38,11 +38,21 @@ import {
   User, 
   LogOut, 
   LogIn, 
+  Sparkles,
   RefreshCw,
   Plus,
   Settings,
+  Grid,
+  FileText,
+  Bookmark,
+  ChevronRight,
+  ShieldCheck,
   ShieldAlert,
-  X
+  Check,
+  Image as ImageIcon,
+  ArrowLeft,
+  X,
+  Info
 } from "lucide-react";
 
 const EXTENDED_CATEGORIES = [
@@ -78,8 +88,22 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
 
+  // Subtle toast notification state
+  const [toast, setToast] = useState<{ message: string; show: boolean }>({ message: "", show: false });
+  const showToast = (message: string) => {
+    setToast({ message, show: true });
+    setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
+  };
+
   // Detailed Modal pinpoint
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+
+  // Direct Messaging target user state
+  const [dmTargetUser, setDmTargetUser] = useState<UserProfile | null>(null);
+
+  // Follow states and tallies
+  const [followsCatalog, setFollowsCatalog] = useState<any[]>([]);
+  const [followingIds, setFollowingIds] = useState<string[]>([]);
 
   // Profile Edit fields
   const [bioInput, setBioInput] = useState("");
@@ -101,83 +125,90 @@ export default function App() {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
 
   // Custom Settings configuration states (Screenshot 5 / 7 details)
-  const [currentTheme, setCurrentTheme] = useState<"standard" | "cosmic" | "warm" | "ocean" | "sunset" | "forest">(() => {
+  const [currentTheme, setCurrentTheme] = useState<"standard" | "cosmic" | "warm">(() => {
     return (localStorage.getItem("hi_photo_theme") as any) || "standard";
   });
   const [gridDensity, setGridDensity] = useState<"comfort" | "cozy">(() => {
     return (localStorage.getItem("hi_photo_grid_density") as any) || "comfort";
   });
-  const [installEvent, setInstallEvent] = useState<any>(null);
-  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
 
-  
+  // Sync auth state & direct user to homepage upon login/signup
   useEffect(() => {
-    const handler = (e: any) => {
-      e.preventDefault();
-      setInstallEvent(e);
-      setShowInstallPrompt(true);
-    };
-    window.addEventListener("beforeinstallprompt", handler as EventListener);
-    return () => window.removeEventListener("beforeinstallprompt", handler as EventListener);
-  }, []);
-
-  const handleInstallApp = async () => {
-    if (!installEvent) return;
-    installEvent.prompt();
-    await installEvent.userChoice;
-    setShowInstallPrompt(false);
-    setInstallEvent(null);
-  };
-// Sync auth state
-  useEffect(() => {
+    let initialAuth = true;
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setAuthChecking(true);
       if (fbUser) {
         const userDocRef = doc(db, "users", fbUser.uid);
         try {
           const docSnap = await getDoc(userDocRef);
+          let currentUserProfile: UserProfile;
           if (docSnap.exists()) {
-            const p = docSnap.data() as UserProfile;
-            setUser(p);
-            setBioInput(p.bio || "");
-            setDisplayNameInput(p.displayName || "");
+            currentUserProfile = docSnap.data() as UserProfile;
           } else {
-            const defaultProfile = {
+            currentUserProfile = {
               id: fbUser.uid,
               displayName: fbUser.displayName || "Creations Explorer",
               photoURL: fbUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${fbUser.uid}`,
               bio: "Just exploring beautiful inspirations on hi photo.",
-              createdAt: new Date().toISOString(),
-              email: fbUser.email || ""
+              createdAt: new Date().toISOString()
             };
-            await setDoc(userDocRef, defaultProfile);
-            setUser(defaultProfile);
-            setBioInput(defaultProfile.bio || "");
-            setDisplayNameInput(defaultProfile.displayName || "");
+            await setDoc(userDocRef, currentUserProfile);
           }
+          
+          // Auto-escalate the platform admin email
+          const isAdminEmail = fbUser.email === "akewusholaabdulbakri101@gmail.com";
+          if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isVerified)) {
+            currentUserProfile = {
+              ...currentUserProfile,
+              isAdmin: true,
+              isVerified: true
+            };
+            await setDoc(userDocRef, currentUserProfile, { merge: true });
+          }
+          
+          setUser(currentUserProfile);
+          setBioInput(currentUserProfile.bio || "");
+          setDisplayNameInput(currentUserProfile.displayName || "");
+          
+          // Redirect user to homepage (Tab.EXPLORE) after login/signup
+          setActiveTab(Tab.EXPLORE);
         } catch (err) {
           console.error("Error fetching user profile:", err);
-          // Fallback to auth provider data so UI still routes to homepage when Firestore is temporarily unavailable.
-          const fallbackProfile: UserProfile = {
-            id: fbUser.uid,
-            displayName: fbUser.displayName || "Creations Explorer",
-            photoURL: fbUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${fbUser.uid}`,
-            bio: "Just exploring beautiful inspirations on hi photo.",
-            createdAt: new Date().toISOString(),
-            email: fbUser.email || ""
-          };
-          setUser(fallbackProfile);
-          setBioInput(fallbackProfile.bio || "");
-          setDisplayNameInput(fallbackProfile.displayName || "");
         }
       } else {
         setUser(null);
       }
       setAuthChecking(false);
+      initialAuth = false;
     });
 
     return () => unsubscribe();
   }, []);
+
+  // Sync follows relationships in real-time
+  useEffect(() => {
+    if (!user) {
+      setFollowingIds([]);
+      setFollowsCatalog([]);
+      return;
+    }
+    const unsubscribe = onSnapshot(collection(db, "follows"), (snapshot) => {
+      const items: any[] = [];
+      const myFollowing: string[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        items.push({ id: doc.id, ...data });
+        if (data.followerId === user.id && data.followingId) {
+          myFollowing.push(data.followingId);
+        }
+      });
+      setFollowsCatalog(items);
+      setFollowingIds(myFollowing);
+    }, (err) => {
+      console.warn("Follows listener offline/blocked:", err);
+    });
+    return () => unsubscribe();
+  }, [user]);
 
   // Sync image theme & layout persistence
   useEffect(() => {
@@ -283,7 +314,29 @@ export default function App() {
           }
         }
       } catch (err) {
-        console.warn("Failed to retrieve live Pinterest imagery feeds:", err);
+        console.warn("Express server offline, fallback to client-side filters:", err);
+        if (active) {
+          if (cleanQuery) {
+            // Local client-side search filtering over initial pins catalog
+            const filtered = INITIAL_PINS.filter(p => 
+              (p.title || "").toLowerCase().includes(cleanQuery.toLowerCase()) ||
+              (p.description || "").toLowerCase().includes(cleanQuery.toLowerCase()) ||
+              (p.category || "").toLowerCase().includes(cleanQuery.toLowerCase()) ||
+              p.tags?.some(t => t.toLowerCase().includes(cleanQuery.toLowerCase()))
+            );
+            setApiPins(filtered);
+          } else {
+            // Local client-side category filtering
+            if (activeCategory === "All") {
+              setApiPins(INITIAL_PINS);
+            } else {
+              const filtered = INITIAL_PINS.filter(p => 
+                (p.category || "").toLowerCase() === activeCategory.toLowerCase()
+              );
+              setApiPins(filtered);
+            }
+          }
+        }
       } finally {
         if (active) setApiLoading(false);
       }
@@ -366,16 +419,17 @@ export default function App() {
 
   // Search & Filtration
   const filteredPins = pinsCatalog.filter((pin) => {
-    const matchesCategory = activeCategory === "All" || pin.category === activeCategory;
     const cleanQuery = searchQuery.toLowerCase().trim();
-    if (!cleanQuery) return matchesCategory;
+    if (!cleanQuery) {
+      return activeCategory === "All" || pin.category === activeCategory;
+    }
 
     const matchesTitle = pin.title?.toLowerCase().includes(cleanQuery);
     const matchesDesc = pin.description?.toLowerCase().includes(cleanQuery);
     const matchesCategoryName = pin.category?.toLowerCase().includes(cleanQuery);
     const matchesTags = pin.tags?.some((t) => t.toLowerCase().includes(cleanQuery));
 
-    return matchesCategory && (matchesTitle || matchesDesc || matchesCategoryName || matchesTags);
+    return matchesTitle || matchesDesc || matchesCategoryName || matchesTags;
   });
 
   // Action: Toggle likes
@@ -438,6 +492,13 @@ export default function App() {
         pinCount: updatedPinIds.length
       });
 
+      // Show dynamic user-curated toast
+      if (!exists) {
+        showToast(`Successfully saved to board "${board.name}"!`);
+      } else {
+        showToast(`Removed from board "${board.name}".`);
+      }
+
       // satisfying security rule structure of authorId == user.id
       const pinRef = doc(db, "pins", pinId);
       const pinSnap = await getDoc(pinRef);
@@ -475,12 +536,8 @@ export default function App() {
       createdAt: new Date().toISOString()
     };
 
-    const sanitizedPin = Object.fromEntries(
-      Object.entries(newPin).filter(([, value]) => value !== undefined)
-    );
-
     try {
-      await setDoc(doc(db, "pins", pinId), sanitizedPin);
+      await setDoc(doc(db, "pins", pinId), newPin);
       if (boardId) {
         await handleSaveToBoard(pinId, boardId);
       }
@@ -543,6 +600,38 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
+  // Action: Toggle follow relationship in Firestore
+  const handleFollowToggle = async (targetId: string) => {
+    if (!user) {
+      alert("Please sign in or create an account to follow creators!");
+      return;
+    }
+    const docId = `follow_${user.id}_${targetId}`;
+    const followDocRef = doc(db, "follows", docId);
+    const currentlyFollowing = followingIds.includes(targetId);
+
+    try {
+      if (currentlyFollowing) {
+        await deleteDoc(followDocRef);
+      } else {
+        await setDoc(followDocRef, {
+          id: docId,
+          followerId: user.id,
+          followingId: targetId,
+          createdAt: new Date().toISOString()
+        });
+      }
+    } catch (err) {
+      console.error("Error toggling follow:", err);
+    }
+  };
+
+  // Action: Launch user direct chat messaging
+  const handleStartDirectChat = (targetUser: UserProfile) => {
+    setDmTargetUser(targetUser);
+    setActiveTab(Tab.CHATROOM);
+  };
+
   // Action: Update Bio text
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -553,15 +642,13 @@ export default function App() {
     const updatedProfile = {
       ...user,
       displayName: displayNameInput.trim() || user.displayName,
-      bio: bioInput.trim(),
-      email: user.email || auth.currentUser?.email || ""
+      bio: bioInput.trim()
     };
 
     try {
       await updateDoc(userDocRef, {
         displayName: updatedProfile.displayName,
-        bio: updatedProfile.bio,
-        email: updatedProfile.email
+        bio: updatedProfile.bio
       });
       setUser(updatedProfile);
       alert("Bio parameters stored successfully!");
@@ -627,24 +714,18 @@ export default function App() {
   const getThemeClass = () => {
     if (currentTheme === "cosmic") return "bg-neutral-900 text-gray-100 theme-dark";
     if (currentTheme === "warm") return "bg-[#faf8f5] text-amber-950 theme-warm";
-    if (currentTheme === "ocean") return "bg-sky-50 text-sky-950";
-    if (currentTheme === "sunset") return "bg-rose-50 text-rose-950";
-    if (currentTheme === "forest") return "bg-emerald-50 text-emerald-950";
     return "bg-white text-gray-900";
   };
 
   const getHeaderClass = () => {
     if (currentTheme === "cosmic") return "bg-neutral-950/95 border-neutral-800 text-white";
     if (currentTheme === "warm") return "bg-[#f4efe8]/95 border-amber-200/50 text-amber-950";
-    if (currentTheme === "ocean") return "bg-sky-100/90 border-sky-200 text-sky-950";
-    if (currentTheme === "sunset") return "bg-rose-100/90 border-rose-200 text-rose-950";
-    if (currentTheme === "forest") return "bg-emerald-100/90 border-emerald-200 text-emerald-950";
     return "bg-white/95 border-gray-150 text-gray-950";
   };
 
   return (
     <div 
-      id="hi-photos-root" 
+      id="pinterest-root" 
       className={`min-h-screen flex flex-col font-sans transition-colors duration-300 antialiased ${getThemeClass()}`}
     >
       
@@ -677,6 +758,144 @@ export default function App() {
             hi photo
           </span>
         </div>
+
+        {/* Tab Menu Options */}
+        <nav className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+          <button
+            id="tab-explore-btn"
+            onClick={() => {
+              setViewingUserProfile(null);
+              setActiveTab(Tab.EXPLORE);
+              setActiveCategory("All");
+            }}
+            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === Tab.EXPLORE 
+                ? "bg-red-600 text-white shadow-xs" 
+                : "text-gray-500 hover:text-red-500"
+            }`}
+          >
+            <Compass size={13} />
+            <span className="hidden md:inline">Feed</span>
+          </button>
+
+          {user && (
+            <>
+              <button
+                id="tab-boards-btn"
+                onClick={() => {
+                  setViewingUserProfile(null);
+                  setActiveTab(Tab.BOARDS);
+                }}
+                className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+                  activeTab === Tab.BOARDS 
+                    ? "bg-red-600 text-white shadow-xs" 
+                    : "text-gray-500 hover:text-red-500"
+                }`}
+              >
+                <FolderHeart size={13} />
+                <span className="hidden md:inline">Boards</span>
+              </button>
+            </>
+          )}
+
+          <button
+            id="tab-chatroom-btn"
+            onClick={() => {
+              setViewingUserProfile(null);
+              setActiveTab(Tab.CHATROOM);
+            }}
+            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === Tab.CHATROOM 
+                ? "bg-red-600 text-white shadow-xs" 
+                : "text-gray-500 hover:text-red-500"
+            }`}
+          >
+            <MessageSquare size={13} />
+            <span className="hidden md:inline">Chats</span>
+          </button>
+
+          <button
+            id="tab-ai-btn"
+            onClick={() => {
+              setViewingUserProfile(null);
+              setActiveTab(Tab.AI_INSPIRE);
+            }}
+            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === Tab.AI_INSPIRE 
+                ? "bg-red-600 text-white shadow-xs" 
+                : "text-gray-500 hover:text-red-500"
+            }`}
+          >
+            <Bot size={13} />
+            <span className="hidden md:inline">Pina AI</span>
+          </button>
+
+          <button
+            id="tab-create-photo-btn"
+            onClick={() => {
+              setViewingUserProfile(null);
+              setActiveTab(Tab.CREATE);
+            }}
+            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === Tab.CREATE 
+                ? "bg-red-600 text-white shadow-xs" 
+                : "text-gray-500 hover:text-red-500"
+            }`}
+          >
+            <PlusCircle size={13} />
+            <span className="hidden md:inline">Create Hi Photo</span>
+          </button>
+
+          <button
+            id="tab-settings-btn"
+            onClick={() => {
+              setViewingUserProfile(null);
+              setActiveTab(Tab.SETTINGS);
+            }}
+            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === Tab.SETTINGS 
+                ? "bg-red-600 text-white shadow-xs" 
+                : "text-gray-500 hover:text-red-500"
+            }`}
+          >
+            <Settings size={13} />
+            <span className="hidden md:inline">Settings</span>
+          </button>
+
+          <button
+            id="tab-about-btn"
+            onClick={() => {
+              setViewingUserProfile(null);
+              setActiveTab(Tab.ABOUT);
+            }}
+            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === Tab.ABOUT 
+                ? "bg-red-600 text-white shadow-xs" 
+                : "text-gray-500 hover:text-red-500"
+            }`}
+          >
+            <Info size={13} />
+            <span className="hidden md:inline">About</span>
+          </button>
+
+          {isUserAdmin && (
+            <button
+              id="tab-admin-dashboard-btn"
+              onClick={() => {
+                setViewingUserProfile(null);
+                setActiveTab(Tab.ADMIN_DASHBOARD);
+              }}
+              className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === Tab.ADMIN_DASHBOARD 
+                  ? "bg-blue-600 text-white shadow-xs animate-pulse" 
+                  : "text-blue-500 hover:text-blue-600 hover:bg-blue-50"
+              }`}
+            >
+              <ShieldAlert size={13} />
+              <span className="hidden md:inline">Admin Dash</span>
+            </button>
+          )}
+        </nav>
 
         {/* Global Search Box desktop */}
         <div className="grow max-w-sm relative hidden lg:block">
@@ -755,15 +974,6 @@ export default function App() {
 
       </header>
 
-      {showInstallPrompt && (
-        <div className="px-3 pt-3">
-          <div className="mx-auto max-w-7xl rounded-xl bg-red-50 border border-red-100 p-3 flex items-center justify-between gap-3">
-            <p className="text-xs text-red-700 font-semibold">Install Hi Photos on your phone for faster access.</p>
-            <button onClick={handleInstallApp} className="px-3 py-1.5 bg-red-600 text-white text-xs rounded-full font-bold">Install</button>
-          </div>
-        </div>
-      )}
-
       {/* MOBILE ONLY SEARCH BAR */}
       <div className="p-3 border-b border-gray-150 block lg:hidden bg-gray-50/50">
         <div className="relative">
@@ -793,7 +1003,7 @@ export default function App() {
       </div>
 
       {/* 2. CORE ROUTER CANVAS */}
-      <main className="grow flex flex-col pb-24">
+      <main className="grow flex flex-col">
         {activeTab === Tab.EXPLORE && (
           <div className="w-full max-w-7xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in flex flex-col">
             
@@ -846,20 +1056,19 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              /* Pinterest Responsive Grid system (Custom comfort / cozy setting) */
+              /* Hi Photos Responsive Grid system (Custom comfort / cozy setting supporting ultra-wide) */
               <div className="grow">
                 <div 
                   className={`gap-4 ${
                     gridDensity === "cozy"
-                      ? "columns-3 sm:columns-4 md:columns-5 lg:columns-6"
-                      : "columns-2 sm:columns-3 md:columns-4 lg:columns-5"
+                      ? "columns-3 sm:columns-4 md:columns-5 lg:columns-6 xl:columns-7 2xl:columns-8"
+                      : "columns-2 sm:columns-3 md:columns-4 lg:columns-5 xl:columns-6 2xl:columns-7"
                   }`}
                 >
                   {filteredPins.map((pin) => (
                     <div 
                       key={pin.id} 
                       className="break-inside-avoid mb-4"
-                      onClick={() => handleViewUserProfile(pin.authorId, pin.authorName, pin.authorAvatar)}
                     >
                       <PinCard
                         pin={pin}
@@ -867,6 +1076,7 @@ export default function App() {
                         boards={boards}
                         onSaveToBoard={handleSaveToBoard}
                         onLikeToggle={handleLikeToggle}
+                        onViewUserProfile={handleViewUserProfile}
                       />
                     </div>
                   ))}
@@ -920,6 +1130,16 @@ export default function App() {
             updatingProfile={updatingProfile}
             onCreateBoard={handleCreateBoard}
             onDeleteBoard={handleDeleteBoard}
+            
+            isFollowing={viewingUserProfile ? followingIds.includes(viewingUserProfile.id) : false}
+            onFollowToggle={async () => {
+              if (viewingUserProfile) {
+                await handleFollowToggle(viewingUserProfile.id);
+              }
+            }}
+            onStartDirectChat={handleStartDirectChat}
+            followerCount={viewingUserProfile ? followsCatalog.filter(f => f.followingId === viewingUserProfile.id).length : followsCatalog.filter(f => f.followingId === user?.id).length}
+            followingCount={viewingUserProfile ? followsCatalog.filter(f => f.followerId === viewingUserProfile.id).length : followsCatalog.filter(f => f.followerId === user?.id).length}
           />
         )}
 
@@ -932,6 +1152,7 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs"
               >
+                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
@@ -954,6 +1175,7 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs"
               >
+                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
@@ -977,17 +1199,21 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs hover:border-gray-350"
               >
+                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
             <CommunityChatroom 
               onNavigateToTab={(tab) => setActiveTab(tab)}
               onViewUserProfile={handleViewUserProfile}
+              directMessageTarget={dmTargetUser}
+              onResetDirectMessageTarget={() => setDmTargetUser(null)}
             />
           </div>
         )}
 
-                {activeTab === Tab.AI_INSPIRE && (
+        {/* Inspirational AI Assistant "Pina" */}
+        {activeTab === Tab.AI_INSPIRE && (
           <div className="w-full h-full flex flex-col">
             <div className="w-full max-w-4xl mx-auto px-4 pt-4 shrink-0 font-sans bg-transparent">
               <button
@@ -995,6 +1221,7 @@ export default function App() {
                 onClick={() => setActiveTab(Tab.EXPLORE)}
                 className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs"
               >
+                <ArrowLeft size={13} strokeWidth={2.5} />
                 <span>Back to Feed</span>
               </button>
             </div>
@@ -1006,7 +1233,6 @@ export default function App() {
         {activeTab === Tab.SETTINGS && (
           <SettingsPanel
             user={user}
-            userEmail={auth.currentUser?.email || user?.email || ""}
             currentTheme={currentTheme}
             setCurrentTheme={setCurrentTheme}
             gridDensity={gridDensity}
@@ -1017,11 +1243,242 @@ export default function App() {
             setBioInput={setBioInput}
             updatingProfile={updatingProfile}
             onUpdateProfile={handleUpdateProfile}
-            onProfileImageUpload={handleProfileImageUpload}
             onSignOut={handleSignOut}
             onClearCachedSettings={handleClearCachedSettings}
             onBackToFeed={() => setActiveTab(Tab.EXPLORE)}
+            onProfileImageUpload={handleProfileImageUpload}
           />
+        )}
+
+        {/* ABOUT & DEV PORTAL TAB PANEL */}
+        {activeTab === Tab.ABOUT && (
+          <div className="w-full max-w-6xl mx-auto px-4 py-8 font-sans">
+            {/* Action Bar Header */}
+            <div className="flex items-center justify-between pb-6 mb-8 border-b border-gray-100">
+              <div>
+                <h1 className="text-xl font-display font-extrabold tracking-tight text-gray-950">
+                  About Hi Photos
+                </h1>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  Exquisite Visual Collections & Developer Connection Portals
+                </p>
+              </div>
+
+              <button
+                id="about-back-btn"
+                onClick={() => setActiveTab(Tab.EXPLORE)}
+                className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-250 shadow-3xs"
+              >
+                <ArrowLeft size={13} strokeWidth={2.5} />
+                <span>Back to Feed</span>
+              </button>
+            </div>
+
+            {/* Grid Bento Content */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left Column: Platform info (cols-5) */}
+              <div className={`lg:col-span-5 p-6 rounded-3xl border shadow-4xs ${
+                currentTheme === "cosmic" 
+                  ? "bg-neutral-900 border-neutral-800 text-white" 
+                  : "bg-white border-gray-100 text-gray-950"
+              }`}>
+                <div className="flex items-center gap-2.5 mb-5">
+                  <div className="w-8 h-8 rounded-full bg-red-650 flex items-center justify-center text-white text-xs font-extrabold shadow-xs">
+                    HP
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-display font-black uppercase tracking-wider bg-linear-to-r from-red-600 to-orange-500 bg-clip-text text-transparent">
+                      hi photo
+                    </h2>
+                    <p className="text-[9px] text-gray-400 uppercase font-bold tracking-widest leading-none mt-0.5">
+                      Visual Curation Sandbox
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-gray-500 leading-relaxed font-sans mb-4">
+                  Hi Photos is a high-fidelity visual exploration and sandbox social platform built to discover aesthetic interior items, structural Japandi kitchen layouts, Scandinavian architectural masterpieces, and modern concept interior designs.
+                </p>
+
+                <p className="text-xs text-gray-500 leading-relaxed font-sans mb-5">
+                  Save visual items directly to personalized board folders, communicate in public lounge chatrooms or private direct channels, and run design iterations using our customized chat assistant <strong>Pina AI</strong>.
+                </p>
+
+                <div className="space-y-3 pt-3 border-t border-dashed border-gray-100">
+                  <h3 className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">
+                    Core Capabilities
+                  </h3>
+                  
+                  <div className="flex gap-2.5">
+                    <div className="w-1.5 h-1.5 rounded-full bg-red-500 mt-1.5 shrink-0"></div>
+                    <div>
+                      <span className="text-[11px] font-bold block">UHD Responsive Masonry Columns</span>
+                      <span className="text-[10px] text-gray-400">Optimized column alignments fitting from standard mobile widths to ultra-wide desktop displays cleanly.</span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2.5">
+                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0"></div>
+                    <div>
+                      <span className="text-[11px] font-bold block">Intuitive Folder Boards</span>
+                      <span className="text-[10px] text-gray-400">Quick-save indicators, real-time counters, and customizable directory folders to bookmark inspirations.</span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2.5">
+                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0"></div>
+                    <div>
+                      <span className="text-[11px] font-bold block">Interactive Real-time Chats & Pina AI</span>
+                      <span className="text-[10px] text-gray-400">Seamless communication rooms paired with server-side smart AI modeling support.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Meet the Dev Akewushola Abdulbakri Temitope (cols-7) */}
+              <div className={`lg:col-span-7 p-6 rounded-3xl border shadow-4xs ${
+                currentTheme === "cosmic" 
+                  ? "bg-neutral-900 border-neutral-800 text-white" 
+                  : "bg-white border-gray-100 text-gray-950"
+              }`}>
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 mb-5 border-b border-gray-100">
+                  <div>
+                    <span className="text-[9px] uppercase font-bold px-2 py-0.5 rounded-md bg-red-100 text-red-700 tracking-wide font-mono select-none">
+                      Lead Architect
+                    </span>
+                    <h2 className="text-base font-display font-black text-gray-950 tracking-tight mt-1">
+                      Akewushola Abdulbakri Temitope
+                    </h2>
+                    <p className="text-[11px] text-gray-400 font-mono mt-0.5">
+                      Ibadan, Nigeria • akewusholaabdulbakri101@gmail.com
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1 bg-gray-50 px-2.5 py-1.5 rounded-xl border border-gray-150 font-mono text-[9px] text-gray-500">
+                    <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-ping"></div>
+                    <span>BUILD.WRITE.SING</span>
+                  </div>
+                </div>
+
+                <div className="space-y-4 font-sans text-xs text-gray-500">
+                  <div>
+                    <h3 className="text-[11px] font-bold text-gray-900 uppercase tracking-wide flex items-center gap-1.5 mb-1">
+                      <span>The Dev Profile</span>
+                    </h3>
+                    <p className="leading-relaxed">
+                      Multi-stack Engineer with 3+ years of professional experience architecting distributed networks, computer-based testing (CBT) infrastructures serving thousands of active concurrent sessions, and AI-driven platforms. Creative developer focused on high-scale server performance (Rust, Python) as well as gorgeous product interfaces (React, Next).
+                    </p>
+                  </div>
+
+                  <div>
+                    <h3 className="text-[11px] font-bold text-gray-900 uppercase tracking-wide flex items-center gap-1.5 mb-1 font-mono text-[10px]">
+                      <span>Collective & Creative Identity</span>
+                    </h3>
+                    <p className="leading-relaxed">
+                      Beyond code, I recording rhythmic sonics and release tracks under the <strong>BNLSquad Collective</strong>. My ink work explores abstract human sentiment and philosophy in the digital modern era.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Broadcasting Matrix Portals */}
+                <div className="mt-6 pt-5 border-t border-dashed border-gray-100">
+                  <h3 className="text-[10px] uppercase font-bold text-gray-400 tracking-wider mb-3">
+                    Broadcasting Portals & Connect Matrix
+                  </h3>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Spotify/Onerpm */}
+                    <a
+                      href="https://onerpm.link/843186549150"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3 rounded-2xl bg-gray-50 hover:bg-red-50 border border-gray-150 transition-all flex flex-col justify-between group cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-gray-800 uppercase tracking-wide">Sound Catalogue</span>
+                        <span className="text-[8px] bg-red-600 text-white rounded-md px-1 ml-1 scale-95 uppercase font-mono group-hover:scale-100 transition-transform">LISTEN</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-gray-500 truncate mt-1">onerpm.link/BNLSquad</span>
+                      <span className="text-[10px] text-gray-450 mt-1 leading-tight font-sans">BNLSquad rhythmic sound narratives.</span>
+                    </a>
+
+                    {/* GitHub */}
+                    <a
+                      href="https://github.com/Neaterry6"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3 rounded-2xl bg-gray-50 hover:bg-neutral-100 border border-gray-150 transition-all flex flex-col justify-between group cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-gray-800 uppercase tracking-wide">Code Sandbox</span>
+                        <span className="text-gray-400 text-xs">🐙</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-gray-500 truncate mt-1">github.com/Neaterry6</span>
+                      <span className="text-[10px] text-gray-455 mt-1 leading-tight font-sans">Explore open source repositories on GitHub.</span>
+                    </a>
+
+                    {/* Tech Whatsapp */}
+                    <a
+                      href="https://whatsapp.com/channel/0029VbBHmTuJ3jv2aotR312I"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3 rounded-2xl bg-gray-50 hover:bg-emerald-50 border border-gray-150 transition-all flex flex-col justify-between group cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-gray-800 uppercase tracking-wide">Tech & Vision Updates</span>
+                        <span className="text-[8px] bg-emerald-600 text-white rounded-md px-1.5 font-bold scale-95 group-hover:scale-100 transition-transform font-mono">CHANNEL</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-gray-500 truncate mt-1">WhatsApp Tech Ecosystem</span>
+                      <span className="text-[10px] text-gray-455 mt-1 leading-tight font-sans">Engineering architectures and updates.</span>
+                    </a>
+
+                    {/* BNLSquad WhatsApp */}
+                    <a
+                      href="https://whatsapp.com/channel/0029Vb759ty9MF96IIUKjb1p"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3 rounded-2xl bg-gray-50 hover:bg-blue-50 border border-gray-150 transition-all flex flex-col justify-between group cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-gray-800 uppercase tracking-wide font-mono text-[9px]">BNLSquad Music Updates</span>
+                        <span className="text-[8px] bg-blue-600 text-white rounded-md px-1.5 font-bold scale-95 group-hover:scale-100 transition-transform font-mono">CHANNEL</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-gray-500 truncate mt-1">WhatsApp Music Ecosystem</span>
+                      <span className="text-[10px] text-gray-455 mt-1 leading-tight font-sans">Direct portal for news and releases.</span>
+                    </a>
+
+                    {/* The Writer's collective channel */}
+                    <a
+                      href="https://whatsapp.com/channel/0029VbC0RTJ0G0XgfMN6II41"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3 rounded-2xl bg-gray-50 hover:bg-orange-50 border border-gray-150 transition-all flex flex-col justify-between group cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-gray-800 uppercase tracking-wide">Writer's Collective</span>
+                        <span className="text-[8px] bg-orange-600 text-white rounded-md px-1.5 font-bold font-mono">COLLECTIVE</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-gray-500 truncate mt-1">The Ink Space</span>
+                      <span className="text-[10px] text-gray-455 mt-1 leading-tight font-sans">Reflections, narrative records and abstract ink.</span>
+                    </a>
+
+                    {/* Contact Mail */}
+                    <a
+                      href="mailto:akewusholaabdulbakri101@gmail.com"
+                      className="p-3 rounded-2xl bg-gray-50 hover:bg-purple-50 border border-gray-150 transition-all flex flex-col justify-between group cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-gray-800 uppercase tracking-wide">Developer Inbound</span>
+                        <span className="text-gray-400 text-[10px]">✉️</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-gray-500 truncate mt-1">akewusholaabdulbakri101</span>
+                      <span className="text-[10px] text-gray-455 mt-1 leading-tight font-sans">Hire or coordinate new concept integrations.</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* ADMIN DASHBOARD TAB PANEL */}
@@ -1106,34 +1563,6 @@ export default function App() {
       )}
 
       {/* 4. MAIN MODAL OVERLAYS */}
-      <nav className={`fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md ${
-        currentTheme === "cosmic" ? "bg-neutral-950/95 border-neutral-800" : "bg-white/95 border-gray-200"
-      }`}>
-        <div className="max-w-5xl mx-auto px-2 py-2 grid grid-cols-6 gap-1">
-          {[
-            { id: "explore", label: "Feed", icon: Compass, tab: Tab.EXPLORE },
-            { id: "boards", label: "Boards", icon: FolderHeart, tab: Tab.BOARDS },
-            { id: "create", label: "Create", icon: PlusCircle, tab: Tab.CREATE },
-            { id: "chat", label: "Chats", icon: MessageSquare, tab: Tab.CHATROOM },
-            { id: "ai", label: "AI", icon: Bot, tab: Tab.AI_INSPIRE },
-            { id: "settings", label: "Settings", icon: Settings, tab: Tab.SETTINGS }
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => {
-                setViewingUserProfile(null);
-                setActiveTab(item.tab);
-              }}
-              className={`py-2 rounded-xl text-[10px] font-semibold flex flex-col items-center justify-center gap-1 ${
-                activeTab === item.tab ? "bg-red-600 text-white" : "text-gray-500"
-              }`}
-            >
-              <item.icon size={15} />
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-      </nav>
       
       {/* Auth Panel modal */}
       <AuthModal
@@ -1160,8 +1589,25 @@ export default function App() {
             setSelectedPinId(null);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
+          onViewUserProfile={(authorId, authorName, authorAvatar) => {
+            handleViewUserProfile(authorId, authorName, authorAvatar);
+            setSelectedPinId(null);
+          }}
         />
       )}
+
+      {/* Dynamic Slide-Up Toast Notification for actions */}
+      <div 
+        id="toast-notification-banner"
+        className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-55 transform transition-all duration-300 pointer-events-none flex items-center justify-center ${
+          toast.show ? "translate-y-0 opacity-100 scale-100 font-sans" : "translate-y-4 opacity-0 scale-90"
+        }`}
+      >
+        <div className="bg-neutral-900/95 backdrop-blur-md border border-neutral-800 text-white shadow-xl rounded-full px-5 py-2.5 flex items-center gap-2.5 text-xs font-semibold tracking-wide select-none">
+          <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></div>
+          <span>{toast.message}</span>
+        </div>
+      </div>
 
       {/* Brand footer */}
       <footer className="py-4.5 text-center mt-auto border-t border-gray-150 shrink-0 text-[9px] text-gray-400 font-mono flex items-center justify-center gap-2 select-none">

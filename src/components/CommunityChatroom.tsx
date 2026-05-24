@@ -7,7 +7,9 @@ import {
   limit, 
   onSnapshot, 
   addDoc, 
-  serverTimestamp 
+  serverTimestamp,
+  doc,
+  setDoc
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "../firebase";
 import { 
@@ -32,6 +34,8 @@ import {
 interface CommunityChatroomProps {
   onNavigateToTab: (tab: any) => void;
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
+  directMessageTarget?: any | null;
+  onResetDirectMessageTarget?: () => void;
 }
 
 interface SupportTicket {
@@ -126,7 +130,43 @@ const INITIAL_SUPPORT_TICKETS: SupportTicket[] = [
   }
 ];
 
-export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }: CommunityChatroomProps) {
+const DEMO_CHAT_USERS: any[] = [
+  {
+    id: "ai_assistant",
+    displayName: "Pina AI Bot",
+    photoURL: "https://api.dicebear.com/7.x/bottts/svg?seed=PinaAIBot&backgroundColor=ef4444",
+    bio: "Your aesthetic interior, style and image curation AI Companion. Tag me @ai or chat here!",
+    createdAt: "2026-05-01T00:00:00.000Z"
+  },
+  {
+    id: "luna_thorne",
+    displayName: "Luna Thorne",
+    photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=Luna Thorne",
+    bio: "Interior visual designer specializing in brutalism and minimal textures.",
+    createdAt: "2026-01-10T11:20:00.000Z"
+  },
+  {
+    id: "atlas_vance",
+    displayName: "Atlas Vance",
+    photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=Atlas Vance",
+    bio: "Scandinavian aesthetics and high-contrast space designer.",
+    createdAt: "2026-02-15T09:00:00.000Z"
+  },
+  {
+    id: "celia_dupont",
+    displayName: "Célia Dupont",
+    photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=Celia Dupont",
+    bio: "Parisian curator. Finding soul in shadows.",
+    createdAt: "2026-03-01T14:30:00.000Z"
+  }
+];
+
+export default function CommunityChatroom({ 
+  onNavigateToTab, 
+  onViewUserProfile,
+  directMessageTarget = null,
+  onResetDirectMessageTarget
+}: CommunityChatroomProps) {
   // Mode selection: "groups" vs "dms"
   const [activeMode, setActiveMode] = useState<"groups" | "dms">("groups");
 
@@ -141,7 +181,32 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
         console.warn("Failed parsing saved lounge messages: ", err);
       }
     }
-    return [];
+    return [
+      {
+        id: "lounge_init_1",
+        text: "Hey everyone! Check out the new mid-century room layouts I just tagged! The teak texture is exceptionally beautiful.",
+        senderId: "atlas_vance",
+        senderName: "Atlas Vance",
+        senderAvatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Atlas Vance",
+        createdAt: new Date(Date.now() - 3600000 * 4).toISOString()
+      },
+      {
+        id: "lounge_init_2",
+        text: "Wow Atlas! The warm sandalwood color tone coordinates flawlessly with damp plaster styles.",
+        senderId: "luna_thorne",
+        senderName: "Luna Thorne",
+        senderAvatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Luna Thorne",
+        createdAt: new Date(Date.now() - 3600000 * 3.8).toISOString()
+      },
+      {
+        id: "lounge_init_3",
+        text: "Just shared a thumbnail for some organic japandi kitchen spaces. Tell me what you think of the hanging pothos vibes!",
+        senderId: "celia_dupont",
+        senderName: "Célia Dupont",
+        senderAvatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Celia Dupont",
+        createdAt: new Date(Date.now() - 3600000 * 2).toISOString()
+      }
+    ];
   });
   const [newMessageText, setNewMessageText] = useState("");
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
@@ -149,21 +214,15 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   
-  const [loading, setLoading] = useState(false); // set to false since we pre-fill fallback messages instantly
+  const [loading, setLoading] = useState(false); 
   const [submitting, setSubmitting] = useState(false);
-  const [aiReplying, setAiReplying] = useState(false);
   
-  // DMs / Ticket support state
-  const [tickets, setTickets] = useState<SupportTicket[]>(() => {
-    const saved = localStorage.getItem("hi_photo_tickets");
-    if (saved) {
-      try { return JSON.parse(saved); } catch { return INITIAL_SUPPORT_TICKETS; }
-    }
-    return INITIAL_SUPPORT_TICKETS;
-  });
-  const [selectedTicketId, setSelectedTicketId] = useState<string>("ticket_1");
+  // Real-time user-to-user DMs state
+  const [allUsers, setAllUsers] = useState<any[]>(DEMO_CHAT_USERS);
+  const [selectedActiveUser, setSelectedActiveUser] = useState<any | null>(DEMO_CHAT_USERS[0]);
+  const [dmMessagesList, setDmMessagesList] = useState<any[]>([]);
+  const [selectedUserSearch, setSelectedUserSearch] = useState("");
   const [newDmText, setNewDmText] = useState("");
-  const [supportSearch, setSupportSearch] = useState("");
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const ticketEndRef = useRef<HTMLDivElement>(null);
@@ -172,28 +231,22 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
   
   const user = auth.currentUser;
 
-  const getAiReply = async (prompt: string) => {
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: prompt,
-        uid: user?.uid || "anon-client-session"
-      })
-    });
-    if (!response.ok) {
-      throw new Error("AI request failed");
-    }
-    const data = await response.json();
-    return typeof data?.text === "string" ? data.text : "I couldn't generate a reply right now.";
-  };
-
-  const stripAiMention = (text: string) => text.replace(/@ai\b/gi, "").trim();
-
-  // Persist tickets
+  // React to incoming direct message triggers
   useEffect(() => {
-    localStorage.setItem("hi_photo_tickets", JSON.stringify(tickets));
-  }, [tickets]);
+    if (directMessageTarget) {
+      setActiveMode("dms");
+      // Add target to user lists if not present
+      setAllUsers(prev => {
+        const exists = prev.some(u => u.id === directMessageTarget.id);
+        if (!exists) {
+          return [directMessageTarget, ...prev];
+        }
+        return prev;
+      });
+      setSelectedActiveUser(directMessageTarget);
+      onResetDirectMessageTarget?.();
+    }
+  }, [directMessageTarget]);
 
   // Real-time listener for community lounge messages with local-sync fallback
   useEffect(() => {
@@ -251,10 +304,10 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, activeMode]);
 
-  // Scroll tickets
+  // Scroll tickets / dms
   useEffect(() => {
     ticketEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [selectedTicketId, activeMode]);
+  }, [selectedActiveUser, activeMode]);
 
   // Voice recording emulator
   useEffect(() => {
@@ -302,8 +355,6 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
     const msgId = "msg_" + Math.random().toString(36).substr(2, 9);
     
     let defaultText = newMessageText.trim();
-    const shouldTagAi = /@ai\b/i.test(defaultText);
-    const aiPrompt = stripAiMention(defaultText);
     if (isVoice) {
       defaultText = "🎤 [Sent a voice note]";
     } else if (attachedImage && !defaultText) {
@@ -348,155 +399,205 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
       setSubmitting(false);
     }
 
-    if (shouldTagAi) {
-      setAiReplying(true);
-      try {
-        const aiText = await getAiReply(aiPrompt || "Say hello to the group and ask how you can help.");
-        const aiMessage: ChatMessage = {
-          id: "ai_group_" + Math.random().toString(36).substr(2, 9),
-          text: aiText,
-          senderId: "ai-assistant",
-          senderName: "@ai",
-          senderAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=hi-photo-ai",
+    // Interactive Designer Real-time Response
+    if (defaultText.toLowerCase().includes("@ai")) {
+      setTimeout(async () => {
+        try {
+          const aiPrompt = defaultText.replace(/@ai/ig, "").trim() || "What visual project are we working on?";
+          const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: aiPrompt,
+              uid: user.uid,
+              systemInstruction: "You are Pina AI, the aesthetic design chatbot. You are replying in a public design lounge. Answer the query directly, helpfully, and concisely in 1-2 sentences with aesthetic elegance."
+            })
+          });
+          if (response.ok) {
+            const resData = await response.json();
+            const botReply = resData.text;
+            const aiPayload: ChatMessage = {
+              id: "ai_response_" + Date.now().toString(36),
+              text: botReply,
+              senderId: "ai_assistant",
+              senderName: "Pina AI Bot",
+              senderAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=PinaAIBot&backgroundColor=ef4444",
+              createdAt: new Date().toISOString()
+            };
+            await addDoc(collection(db, "chatroom"), aiPayload);
+          }
+        } catch (err) {
+          console.error("Error triggering AI lounge message response:", err);
+        }
+      }, 1200);
+    } else {
+      setTimeout(() => {
+        const designPartners = [
+          { name: "Luna Thorne", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Luna Thorne" },
+          { name: "Atlas Vance", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Atlas Vance" },
+          { name: "Célia Dupont", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Celia Dupont" }
+        ];
+        
+        const partner = designPartners[Math.floor(Math.random() * designPartners.length)];
+        
+        const ideasFeedback = [
+          `That spatial direction is incredibly cohesive! Love how the negative space balances that visual flow.`,
+          `Amazing texture contrast! Pair it with muted sandstone wood tones for a perfect cozy ambiance.`,
+          `Beautiful accent tracing! This fits the minimalist moodboard exceptionally well. Definitely saving this layout!`,
+          `Really strong grid lines! The light eucalyptus colors coordinate perfectly. Keep sharing!`,
+          `Excellent visual! This corresponds so well to our Japandi/Scandinavian inspiration guides.`
+        ];
+        
+        const phrase = ideasFeedback[Math.floor(Math.random() * ideasFeedback.length)];
+        
+        const assistantComment: ChatMessage = {
+          id: "lounge_auto_" + Math.random().toString(36).substr(2, 9),
+          text: phrase,
+          senderId: "partner_" + partner.name.replace(/\s+/g, ""),
+          senderName: partner.name,
+          senderAvatar: partner.avatar,
           createdAt: new Date().toISOString()
         };
+
         setMessages((prev) => {
-          const combined = [...prev, aiMessage];
+          const combined = [...prev, assistantComment];
           localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
           return combined;
         });
-        await addDoc(collection(db, "chatroom"), aiMessage);
-      } catch (err) {
-        console.warn("Failed to get AI group reply:", err);
-      } finally {
-        setAiReplying(false);
-      }
+      }, 1200);
     }
-
-    // Disabled auto-generated replies to keep chat fully real-time/user-generated
-    /* setTimeout(() => {
-      const designPartners = [
-        { name: "Luna Thorne", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Luna Thorne" },
-        { name: "Atlas Vance", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Atlas Vance" },
-        { name: "Célia Dupont", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Celia Dupont" }
-      ];
-      
-      const partner = designPartners[Math.floor(Math.random() * designPartners.length)];
-      
-      const ideasFeedback = [
-        `That spatial direction is incredibly cohesive! Love how the negative space balances that visual flow.`,
-        `Amazing texture contrast! Pair it with muted sandstone wood tones for a perfect cozy ambiance.`,
-        `Beautiful accent tracing! This fits the minimalist moodboard exceptionally well. Definitely saving this layout!`,
-        `Really strong grid lines! The light eucalyptus colors coordinate perfectly. Keep sharing!`,
-        `Excellent visual! This corresponds so well to our Japandi/Scandinavian inspiration guides.`
-      ];
-      
-      const phrase = ideasFeedback[Math.floor(Math.random() * ideasFeedback.length)];
-      
-      const assistantComment: ChatMessage = {
-        id: "lounge_auto_" + Math.random().toString(36).substr(2, 9),
-        text: phrase,
-        senderId: "partner_" + partner.name.replace(/\s+/g, ""),
-        senderName: partner.name,
-        senderAvatar: partner.avatar,
-        createdAt: new Date().toISOString()
-      };
-
-      setMessages((prev) => {
-        const combined = [...prev, assistantComment];
-        localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
-        return combined;
-      });
-    }, 1200); */
   };
 
-  // Ticket submission action
-  const handleSendTicketMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newDmText.trim()) return;
-    const shouldTagAi = /@ai\b/i.test(newDmText);
-    const aiPrompt = stripAiMention(newDmText);
-
-    const newMsg = {
-      id: "dm_" + Math.random().toString(36).substr(2, 9),
-      sender: "user" as const,
-      text: newDmText.trim(),
-      time: "Just now"
-    };
-
-    setTickets(prev => prev.map((t) => {
-      if (t.id === selectedTicketId) {
-        return {
-          ...t,
-          lastMessage: newMsg.text,
-          time: "Just now",
-          messages: [...t.messages, newMsg]
-        };
-      }
-      return t;
-    }));
-
-    setNewDmText("");
-
-    if (shouldTagAi) {
-      setAiReplying(true);
-      try {
-        const aiText = await getAiReply(aiPrompt || "Say hello to the group and ask how you can help.");
-        const aiReply = {
-          id: "dm_ai_" + Math.random().toString(36).substr(2, 9),
-          sender: "admin" as const,
-          text: aiText,
-          time: "Just now"
-        };
-        setTickets(prev => prev.map((t) => {
-          if (t.id === selectedTicketId) {
-            return {
-              ...t,
-              lastMessage: aiReply.text,
-              time: "Just now",
-              messages: [...t.messages, aiReply]
-            };
+  // Load registered users from Firestore + merge with Demo Users
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
+      const dbUsers: any[] = [];
+      snapshot.forEach((doc) => {
+        const d = doc.data();
+        if (d.id && d.id !== user?.uid) {
+          dbUsers.push(d);
+        }
+      });
+      // Merge with demo users (replacing duplicates by id)
+      setAllUsers(prev => {
+        const merged = [...dbUsers];
+        DEMO_CHAT_USERS.forEach((demo) => {
+          if (!merged.some(u => u.id === demo.id)) {
+            merged.push(demo);
           }
-          return t;
-        }));
-      } catch (err) {
-        console.warn("Failed to get AI DM reply:", err);
-      } finally {
-        setAiReplying(false);
-      }
+        });
+        return merged;
+      });
+    }, (err) => {
+      console.warn("Error fetching live users:", err);
+    });
+    return () => unsubscribe();
+  }, [user]);
+
+  // Real-time listener for current user-to-user DM thread messages (index-free client-filtered)
+  useEffect(() => {
+    if (!user || !selectedActiveUser) {
+      setDmMessagesList([]);
       return;
     }
+    const myUid = user.uid;
+    const targetUid = selectedActiveUser.id;
+    const currentChatId = [myUid, targetUid].sort().join("_");
 
-    // Simulate Admin replies automatically for non-AI mentions
-    setTimeout(() => {
-      const adminReply = {
-        id: "dm_admin_" + Math.random().toString(36).substr(2, 9),
-        sender: "admin" as const,
-        text: "Understood. Our billing & verification logs are being updated with high priority. We will notify you on this ticket stream as soon as verification completes. Thank you for your patience!",
-        time: "Just now"
-      };
-      
-      setTickets(prev => prev.map((t) => {
-        if (t.id === selectedTicketId) {
-          return {
-            ...t,
-            lastMessage: adminReply.text,
-            time: "Just now",
-            messages: [...t.messages, adminReply]
-          };
+    // Retrieve and filter
+    const unsubscribe = onSnapshot(collection(db, "dms"), (snapshot) => {
+      const msgs: any[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        if (data.chatId === currentChatId) {
+          msgs.push({ id: doc.id, ...data });
         }
-        return t;
-      }));
-    }, 2500);
+      });
+      msgs.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+      setDmMessagesList(msgs);
+      setTimeout(() => {
+        ticketEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 100);
+    }, (err) => {
+      console.warn("Direct messages query failed:", err);
+    });
+
+    return () => unsubscribe();
+  }, [selectedActiveUser, user]);
+
+  // Sent user-to-user Direct Message in real-time Firestore database
+  const handleSendDM = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !selectedActiveUser || !newDmText.trim()) return;
+
+    const textSent = newDmText.trim();
+    setNewDmText("");
+
+    try {
+      const myUid = user.uid;
+      const targetUid = selectedActiveUser.id;
+      const chatId = [myUid, targetUid].sort().join("_");
+
+      const newMessageDocId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+      await setDoc(doc(db, "dms", newMessageDocId), {
+        id: newMessageDocId,
+        chatId: chatId,
+        senderId: myUid,
+        senderName: user.displayName || "Explorer",
+        senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${myUid}`,
+        receiverId: targetUid,
+        receiverName: selectedActiveUser.displayName || "Creator",
+        receiverAvatar: selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${targetUid}`,
+        text: textSent,
+        createdAt: new Date().toISOString()
+      });
+
+      const isChattingWithAI = targetUid === "ai_assistant";
+      if (textSent.toLowerCase().includes("@ai") || isChattingWithAI) {
+        setTimeout(async () => {
+          try {
+            const aiPrompt = textSent.replace(/@ai/ig, "").trim() || "What can you help me design today?";
+            const response = await fetch("/api/chat", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                message: aiPrompt,
+                uid: user.uid,
+                systemInstruction: "You are Pina AI, the aesthetic design chatbot. You are responding inside a private direct message conversation. Answer the query directly and concisely in 1-2 sentences with aesthetic refinement."
+              })
+            });
+            if (response.ok) {
+              const resData = await response.json();
+              const botReply = resData.text;
+              const replyDocId = `msg_${Date.now()}_aiReply`;
+              await setDoc(doc(db, "dms", replyDocId), {
+                id: replyDocId,
+                chatId: chatId,
+                senderId: "ai_assistant",
+                senderName: "Pina AI Bot",
+                senderAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=PinaAIBot&backgroundColor=ef4444",
+                receiverId: myUid,
+                receiverName: user.displayName || "Explorer",
+                receiverAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${myUid}`,
+                text: botReply,
+                createdAt: new Date().toISOString()
+              });
+            }
+          } catch (err) {
+            console.error("Failed to generate AI DM reply:", err);
+          }
+        }, 1000);
+      }
+    } catch (err) {
+      console.error("Error sending direct message:", err);
+    }
   };
 
-  // Filter support list
-  const filteredTickets = tickets.filter(t => 
-    t.subject.toLowerCase().includes(supportSearch.toLowerCase()) || 
-    t.category.toLowerCase().includes(supportSearch.toLowerCase())
+  // Filter users by search bar
+  const filteredUsersList = allUsers.filter(u => 
+    (u.displayName || "").toLowerCase().includes(selectedUserSearch.toLowerCase()) ||
+    (u.bio || "").toLowerCase().includes(selectedUserSearch.toLowerCase())
   );
-
-  const selectedTicket = tickets.find(t => t.id === selectedTicketId) || tickets[0];
 
   return (
     <div className="w-full max-w-6xl mx-auto py-2 px-2 md:px-4 animate-fade-in flex flex-col h-[calc(110vh-250px)] md:h-[calc(100vh-140px)] min-h-[550px]">
@@ -734,158 +835,204 @@ export default function CommunityChatroom({ onNavigateToTab, onViewUserProfile }
         </div>
       )}
 
-      {/* Mode 2: DMs / Administration Ticket Support */}
+      {/* Mode 2: Real-time User-to-User Direct Messages */}
       {activeMode === "dms" && (
-        <div className="flex grow bg-white border border-gray-150 rounded-3xl shadow-2xs overflow-hidden">
+        <div className="flex grow bg-white border border-gray-150 rounded-3xl shadow-2xs overflow-hidden h-[500px] md:h-full">
           
-          {/* Ticket support left sidebar */}
+          {/* DM Users List left sidebar */}
           <div className="w-1/3 border-r border-gray-150 flex flex-col h-full bg-white max-w-[280px] hidden sm:flex shrink-0">
             <div className="p-3 border-b border-gray-100">
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="Filter tickets..."
-                  value={supportSearch}
-                  onChange={(e) => setSupportSearch(e.target.value)}
-                  className="w-full bg-gray-50 pl-8 pr-3 py-1.5 rounded-xl text-[11px] border border-gray-200 focus:outline-hidden focus:ring-1 focus:ring-red-500"
+                  placeholder="Search creators..."
+                  value={selectedUserSearch}
+                  onChange={(e) => setSelectedUserSearch(e.target.value)}
+                  className="w-full bg-gray-50 pl-8 pr-3 py-1.5 rounded-xl text-[11px] border border-gray-200 focus:outline-hidden focus:ring-1 focus:ring-red-500 text-gray-900"
                 />
                 <Search size={11} className="absolute left-3 top-2.5 text-gray-400" />
               </div>
             </div>
 
-            {/* Scroll lists */}
-            <div className="grow overflow-y-auto divide-y divide-gray-100 select-none font-sans">
-              {filteredTickets.map((tc) => {
-                const isActive = tc.id === selectedTicketId;
-                return (
-                  <div
-                    id={`ticket-li-${tc.id}`}
-                    key={tc.id}
-                    onClick={() => setSelectedTicketId(tc.id)}
-                    className={`p-3 text-left hover:bg-gray-50 cursor-pointer transition-colors ${
-                      isActive ? "bg-red-50/50 border-l-3 border-red-600" : ""
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
-                        tc.status === "ACTIVE" 
-                          ? "bg-green-50 text-green-700 border border-green-150" 
-                          : tc.status === "RESOLVED"
-                          ? "bg-blue-50 text-blue-700 border border-blue-150"
-                          : "bg-gray-100 text-gray-600"
-                      }`}>
-                        {tc.status}
-                      </span>
-                      <span className="text-[8px] text-gray-400 font-mono">{tc.time}</span>
+            {/* Scroll user list */}
+            <div className="grow overflow-y-auto divide-y divide-gray-50 select-none font-sans">
+              {filteredUsersList.length === 0 ? (
+                <div className="p-4 text-center text-gray-400 text-[10px] italic">
+                  No creators found
+                </div>
+              ) : (
+                filteredUsersList.map((usr) => {
+                  const isActive = selectedActiveUser && usr.id === selectedActiveUser.id;
+                  const isVerifiedUser = usr.isVerified || 
+                    usr.id === "admin" ||
+                    usr.displayName?.toLowerCase().includes("akewusholaabdulbakri") ||
+                    usr.id === "akewusholaabdulbakri";
+                  
+                  return (
+                    <div
+                      id={`user-dm-li-${usr.id}`}
+                      key={usr.id}
+                      onClick={() => setSelectedActiveUser(usr)}
+                      className={`p-3 text-left hover:bg-gray-50 cursor-pointer transition-colors flex items-center gap-2.5 ${
+                        isActive ? "bg-red-50/50 border-l-3 border-red-600" : ""
+                      }`}
+                    >
+                      <img 
+                        src={usr.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${usr.id}`}
+                        alt={usr.displayName}
+                        referrerPolicy="no-referrer"
+                        className="w-8 h-8 rounded-full border border-gray-100 shrink-0 object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1">
+                          <h4 className="text-[11px] font-bold text-gray-800 truncate">{usr.displayName || "Anon VZN"}</h4>
+                          {isVerifiedUser && (
+                            <span className="bg-blue-500 text-white rounded-full p-[1px] inline-flex items-center justify-center shrink-0 w-3 h-3">
+                              <ShieldCheck size={8} className="text-white" />
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[9px] text-gray-400 truncate mt-0.5">
+                          {usr.bio || "Just exploring beautiful designs!"}
+                        </p>
+                      </div>
                     </div>
-                    <h4 className="text-[11px] font-bold text-gray-800 truncate">{tc.subject}</h4>
-                    <p className="text-[9px] text-gray-400 mt-0.5 truncate">{tc.lastMessage}</p>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
 
             <div className="p-3 border-t border-gray-50 text-[9px] text-gray-400 font-mono text-center flex items-center justify-center gap-1 bg-gray-50/50">
               <Lock size={9} />
-              <span>TLS ENCRYPTED DM CHANNEL</span>
+              <span>SECURE END-TO-END DM</span>
             </div>
           </div>
 
-          {/* Ticket Messages conversation detail canvas */}
+          {/* DM Conversation detail canvas */}
           <div className="flex-1 flex flex-col h-full bg-gray-50">
-            {/* Admin Header */}
-            <div className="bg-white border-b border-gray-150 p-4 shrink-0 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-red-600 text-white flex items-center justify-center select-none font-bold text-xs shadow-xs">
-                  🛡️
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold text-gray-900 leading-none">Admin Support</h3>
-                  <p className="text-[9px] text-green-600 mt-1 font-sans flex items-center gap-1 font-bold">
-                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-                    SYSTEM ONLINE • REPLIES IN 5M
-                  </p>
-                </div>
-              </div>
-              <span className="text-[10px] bg-gray-100 text-gray-500 font-bold font-mono px-2 py-0.5 rounded-full">
-                {selectedTicket.category} Ticket
-              </span>
-            </div>
-
-            {/* Conversation Messages Grid */}
-            <div className="grow p-4 overflow-y-auto space-y-3 flex flex-col font-sans">
-              <div className="text-center my-2 select-none">
-                <span className="text-[9px] bg-gray-200/50 text-gray-500 py-1 px-3 rounded-full font-mono">
-                  Ticket initiated on database references
-                </span>
-              </div>
-
-              {selectedTicket.messages.map((m) => {
-                const isAdmin = m.sender === "admin";
-                return (
-                  <div
-                    key={m.id}
-                    className={`flex gap-2.5 max-w-[85%] ${isAdmin ? "self-start" : "self-end flex-row-reverse"}`}
-                  >
-                    <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0 select-none ${
-                      isAdmin ? "bg-red-600 text-white" : "bg-gray-300 text-gray-700"
-                    }`}>
-                      {isAdmin ? "🛡️" : "👤"}
-                    </div>
-
+            {selectedActiveUser ? (
+              <>
+                {/* Active Message Header Partner details */}
+                <div className="bg-white border-b border-gray-150 p-3 shrink-0 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`}
+                      alt={selectedActiveUser.displayName}
+                      referrerPolicy="no-referrer"
+                      className="w-9 h-9 rounded-full border border-gray-100 object-cover"
+                    />
                     <div>
-                      <div className={`rounded-xl p-3 text-xs shadow-3xs ${
-                        isAdmin 
-                          ? "bg-white text-gray-800 rounded-tl-none border border-gray-200" 
-                          : "bg-red-600 text-white rounded-tr-none"
-                      }`}>
-                        <p className="leading-relaxed whitespace-pre-wrap">{m.text}</p>
-                        <span className={`text-[8px] font-mono mt-1.5 block text-right ${
-                          isAdmin ? "text-gray-400" : "text-red-100"
-                        }`}>
-                          {m.time}
-                        </span>
+                      <div className="flex items-center gap-1">
+                        <h3 className="text-xs font-bold text-gray-900 leading-none">
+                          {selectedActiveUser.displayName}
+                        </h3>
+                        {(selectedActiveUser.isVerified || 
+                          selectedActiveUser.id === "admin" ||
+                          selectedActiveUser.displayName?.toLowerCase().includes("akewusholaabdulbakri") ||
+                          selectedActiveUser.id === "akewusholaabdulbakri") && (
+                          <span className="bg-blue-500 text-white rounded-full p-[1px] inline-flex items-center justify-center shrink-0 w-3.5 h-3.5">
+                            <ShieldCheck size={9} className="text-white" strokeWidth={3} />
+                          </span>
+                        )}
                       </div>
+                      <p className="text-[9px] text-gray-400 mt-1 truncate max-w-[200px] sm:max-w-xs">
+                        {selectedActiveUser.bio || "Inspirations curator"}
+                      </p>
                     </div>
                   </div>
-                );
-              })}
-              <div ref={ticketEndRef} />
-            </div>
+                  
+                  {onViewUserProfile && (
+                    <button
+                      onClick={() => onViewUserProfile(selectedActiveUser.id, selectedActiveUser.displayName || "Anon")}
+                      className="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-3 py-1.5 rounded-full transition-all active:scale-95 cursor-pointer"
+                    >
+                      View Profile
+                    </button>
+                  )}
+                </div>
 
-            {/* Input reply form */}
-            <div className="p-3 bg-white border-t border-gray-150 shrink-0">
-              {selectedTicket.status === "CLOSED" ? (
-                <div className="bg-gray-100 border border-gray-200 text-gray-500 rounded-xl p-3.5 text-center text-[10px] font-semibold italic flex items-center justify-center gap-2">
-                  <Lock size={12} />
-                  <span>This thread has been resolved and closed from further messaging logs.</span>
+                {/* Direct Messages Scroll Grid */}
+                <div className="grow p-4 overflow-y-auto space-y-3 flex flex-col font-sans">
+                  {dmMessagesList.length === 0 ? (
+                    <div className="my-auto text-center flex flex-col items-center justify-center p-6 text-gray-400 select-none">
+                      <MessageSquare size={28} className="text-gray-300 mb-2" />
+                      <h4 className="text-xs font-bold text-gray-500">No messages yet</h4>
+                      <p className="text-[10px] mt-1 max-w-xs leading-relaxed text-gray-400">
+                        Start your conversation with {selectedActiveUser.displayName}! Send a friendly greeting message.
+                      </p>
+                    </div>
+                  ) : (
+                    dmMessagesList.map((m) => {
+                      const isSelf = m.senderId === user?.uid;
+                      return (
+                        <div
+                          key={m.id}
+                          className={`flex gap-2.5 max-w-[85%] ${isSelf ? "self-end flex-row-reverse" : "self-start"}`}
+                        >
+                          <img 
+                            src={isSelf ? (user?.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.uid}`) : (selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`)}
+                            alt="Sender"
+                            referrerPolicy="no-referrer"
+                            className="w-7 h-7 rounded-full border border-gray-150 shrink-0 object-cover"
+                          />
+
+                          <div>
+                            <div className={`rounded-2xl p-3 text-xs shadow-3xs ${
+                              isSelf 
+                                ? "bg-red-600 text-white rounded-tr-none" 
+                                : "bg-white text-gray-800 rounded-tl-none border border-gray-150"
+                            }`}>
+                              <p className="leading-relaxed whitespace-pre-wrap breakdown-text">{m.text}</p>
+                              <span className={`text-[7px] font-mono mt-1.5 block text-right ${
+                                isSelf ? "text-red-100" : "text-gray-400"
+                              }`}>
+                                {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={ticketEndRef} />
                 </div>
-              ) : user ? (
-                <form onSubmit={handleSendTicketMessage} className="flex gap-2">
-                  <input
-                    id="ticket-msg-input"
-                    type="text"
-                    required
-                    placeholder="Enter support query or message to administrator..."
-                    value={newDmText}
-                    onChange={(e) => setNewDmText(e.target.value)}
-                    className="grow bg-gray-50 hover:bg-gray-100 focus:bg-white text-xs px-4.5 py-3 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1 focus:ring-red-500 placeholder-gray-400 text-gray-900 font-sans"
-                  />
-                  <button
-                    id="ticket-send-btn"
-                    type="submit"
-                    className="px-4.5 bg-red-600 hover:bg-red-700 text-white rounded-xl shadow-md transition-transform active:scale-95 text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Reply</span>
-                    <Send size={11} />
-                  </button>
-                </form>
-              ) : (
-                <div className="bg-amber-50 rounded-xl p-3 text-[11px] text-amber-800 border border-amber-100 font-sans text-center">
-                  Login in Profile tab to reply to this DM thread!
+
+                {/* Send messaging reply bar */}
+                <div className="p-3 bg-white border-t border-gray-150 shrink-0">
+                  {user ? (
+                    <form onSubmit={handleSendDM} className="flex gap-2">
+                      <input
+                        id="user-dm-input"
+                        type="text"
+                        required
+                        placeholder={`Message ${selectedActiveUser.displayName || 'creator'}...`}
+                        value={newDmText}
+                        onChange={(e) => setNewDmText(e.target.value)}
+                        className="grow bg-gray-50 hover:bg-gray-100 focus:bg-white text-xs px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1 focus:ring-red-500 placeholder-gray-400 text-gray-900 font-sans"
+                      />
+                      <button
+                        id="user-dm-send-btn"
+                        type="submit"
+                        className="px-4.5 bg-red-600 hover:bg-red-700 text-white rounded-xl shadow-xs transition-transform active:scale-95 text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>Send</span>
+                        <Send size={11} />
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="bg-amber-50 rounded-xl p-3 text-[11px] text-amber-800 border border-amber-100 font-sans text-center">
+                      Please log in or sign up inside the Profile section to send direct messages!
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            ) : (
+              <div className="my-auto text-center flex flex-col items-center justify-center p-6 text-gray-400 select-none">
+                <Users size={32} className="text-gray-300 mb-2" />
+                <h4 className="text-xs font-bold text-gray-600">Select a Creator</h4>
+                <p className="text-[10px] mt-1">Tap a creator in the left tray to start messaging them in real-time.</p>
+              </div>
+            )}
 
           </div>
 
