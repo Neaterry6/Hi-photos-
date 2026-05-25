@@ -30,7 +30,8 @@ import {
   Lock,
   Headphones,
   Copy,
-  Video
+  Video,
+  Plus
 } from "lucide-react";
 
 interface CommunityChatroomProps {
@@ -236,8 +237,7 @@ export default function CommunityChatroom({
   const chatEndRef = useRef<HTMLDivElement>(null);
   const ticketEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const dmImageInputRef = useRef<HTMLInputElement>(null);
-  const dmVideoInputRef = useRef<HTMLInputElement>(null);
+  const dmMediaInputRef = useRef<HTMLInputElement>(null);
   const recordIntervalRef = useRef<any>(null);
   const dmRecordIntervalRef = useRef<any>(null);
   
@@ -351,14 +351,17 @@ export default function CommunityChatroom({
     };
   }, [recording]);
 
+
+
+  const fileToDataUrl = (file: File, onLoaded: (value: string) => void) => {
+    const reader = new FileReader();
+    reader.onloadend = () => onLoaded(reader.result as string);
+    reader.readAsDataURL(file);
+  };
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setAttachedImage(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    fileToDataUrl(file, setAttachedImage);
   };
 
   const handleTriggerVoiceRecord = () => {
@@ -517,24 +520,14 @@ export default function CommunityChatroom({
     return () => unsubscribe();
   }, [selectedActiveUser, user]);
 
-  const handleDmImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDmMediaSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setDmAttachedImage(reader.result as string);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleDmVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setDmAttachedVideo(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    if (file.type.startsWith("video/")) {
+      fileToDataUrl(file, setDmAttachedVideo);
+      return;
+    }
+    fileToDataUrl(file, setDmAttachedImage);
   };
 
   const handleTriggerDmVoiceRecord = () => {
@@ -862,12 +855,13 @@ export default function CommunityChatroom({
               >
                 {/* Plus image select button */}
                 <button
-                  id="btn-lounge-image"
+                  id="btn-lounge-media"
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="p-3 bg-gray-50 hover:bg-gray-100 text-gray-500 rounded-xl border border-gray-200 cursor-pointer transition-colors"
+                  title="Add image or video"
                 >
-                  <ImageIcon size={15} />
+                  <Plus size={15} />
                 </button>
                 <input type="file" ref={fileInputRef} onChange={handleImageSelect} accept="image/*" className="hidden" />
 
@@ -888,7 +882,7 @@ export default function CommunityChatroom({
 
                 {/* Voice message memo button */}
                 <button
-                  id="btn-lounge-record"
+                  id="btn-lounge-record-updated"
                   type="button"
                   onClick={handleTriggerVoiceRecord}
                   className={`p-3 rounded-xl border transition-all cursor-pointer ${
@@ -1184,31 +1178,18 @@ export default function CommunityChatroom({
                   {user ? (
                     <form onSubmit={handleSendDM} className="flex gap-2 items-center">
                       
-                      {/* Image selector button */}
+                      {/* Unified media selector button */}
                       <button
-                        id="btn-dm-image"
+                        id="btn-dm-media"
                         type="button"
                         disabled={dmRecording}
-                        onClick={() => dmImageInputRef.current?.click()}
+                        onClick={() => dmMediaInputRef.current?.click()}
                         className="p-3 bg-gray-50 hover:bg-gray-100 text-gray-500 rounded-xl border border-gray-200 cursor-pointer transition-colors"
-                        title="Add Image Reference"
+                        title="Add image or video reference"
                       >
-                        <ImageIcon size={14} />
+                        <Plus size={14} />
                       </button>
-                      <input type="file" ref={dmImageInputRef} onChange={handleDmImageSelect} accept="image/*" className="hidden" />
-
-                      {/* Video selector button */}
-                      <button
-                        id="btn-dm-video"
-                        type="button"
-                        disabled={dmRecording}
-                        onClick={() => dmVideoInputRef.current?.click()}
-                        className="p-3 bg-gray-50 hover:bg-gray-100 text-gray-500 rounded-xl border border-gray-200 cursor-pointer transition-colors"
-                        title="Add Video Reference"
-                      >
-                        <Video size={14} />
-                      </button>
-                      <input type="file" ref={dmVideoInputRef} onChange={handleDmVideoSelect} accept="video/*" className="hidden" />
+                      <input type="file" ref={dmMediaInputRef} onChange={handleDmMediaSelect} accept="image/*,video/*" className="hidden" />
 
                       {/* Message Input line */}
                       <input
@@ -1228,7 +1209,7 @@ export default function CommunityChatroom({
 
                       {/* DM Voice recorder button */}
                       <button
-                        id="btn-dm-record"
+                        id="btn-dm-record-updated"
                         type="button"
                         onClick={handleTriggerDmVoiceRecord}
                         className={`p-3 rounded-xl border transition-all cursor-pointer ${
