@@ -82,8 +82,14 @@ export default function ProfileLayout({
     ? activeProfile.displayName.toLowerCase().replace(/\s+/g, "")
     : `user_${cleanEmailPrefix}`;
 
-  // Filter Pins
-  const createdPins = pinsCatalog.filter(p => p.authorId === activeProfile.id);
+  // Filter Pins (sorted chronological newest-first)
+  const createdPins = pinsCatalog
+    .filter(p => p.authorId === activeProfile.id)
+    .sort((a, b) => {
+      const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bTime - aTime;
+    });
 
   const handleShareProfile = () => {
     if (navigator.clipboard) {
@@ -186,10 +192,13 @@ export default function ProfileLayout({
             );
           })()}
 
-          {/* Username reference */}
-          <p className="text-gray-400 text-xs font-medium mb-2.5 font-mono">
-            @{rawUsername}
-          </p>
+          {/* Username reference (hi-photos/username signature format) */}
+          <div className="mt-1 mb-3">
+            <span className="text-xs font-bold tracking-wider font-mono text-red-650 bg-red-500/10 dark:bg-red-500/15 border border-red-500/20 px-3 py-1 rounded-full inline-flex items-center gap-1 hover:scale-103 transition-transform cursor-pointer">
+              <span>hi-photos/</span>
+              <span className="font-extrabold">{rawUsername}</span>
+            </span>
+          </div>
 
           {/* Stats count row from Pinterest ui */}
           <div className="text-xs text-gray-400 font-semibold mb-4 select-none">

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Pin, Board } from "../types";
-import { Heart, Plus, Folder, Check } from "lucide-react";
+import { Heart, Plus, Folder, Check, Download } from "lucide-react";
 import { auth } from "../firebase";
 
 interface PinCardProps {
@@ -222,20 +222,40 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
               </span>
             </div>
 
-            {/* Quick Like Action */}
-            {user && (
+            {/* Action buttons list */}
+            <div className="flex items-center gap-1.5 ml-auto">
               <button
-                id={`like-pin-${pin.id}`}
-                onClick={handleLike}
-                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                  isLiked 
-                    ? "bg-red-600 text-white shadow-md hover:bg-red-700" 
-                    : "bg-white/20 text-white hover:bg-white/40"
-                }`}
+                id={`download-card-pin-${pin.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const link = document.createElement("a");
+                  link.href = pin.imageUrl;
+                  link.target = "_blank";
+                  link.download = `${pin.title || "pinterest-pin"}.jpg`;
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                }}
+                title="Download Image"
+                className="w-8 h-8 rounded-full flex items-center justify-center bg-white/20 text-white hover:bg-white/40 transition-colors cursor-pointer"
               >
-                <Heart size={14} fill={isLiked ? "currentColor" : "none"} />
+                <Download size={13} />
               </button>
-            )}
+
+              {user && (
+                <button
+                  id={`like-pin-${pin.id}`}
+                  onClick={handleLike}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    isLiked 
+                      ? "bg-red-600 text-white shadow-md hover:bg-red-700" 
+                      : "bg-white/20 text-white hover:bg-white/40"
+                  }`}
+                >
+                  <Heart size={14} fill={isLiked ? "currentColor" : "none"} />
+                </button>
+              )}
+            </div>
           </div>
 
         </div>

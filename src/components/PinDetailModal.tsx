@@ -41,6 +41,7 @@ export default function PinDetailModal({
   const [newCommentText, setNewCommentText] = useState("");
   const [submittingComment, setSubmittingComment] = useState(false);
   const [boardDropdownOpen, setBoardDropdownOpen] = useState(false);
+  const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
   const user = auth.currentUser;
 
   // New state variables for clipboard copying, sorting related pins, and reporting pins
@@ -158,7 +159,6 @@ export default function PinDetailModal({
   };
 
   const handleDeleteComment = async (commentDocId: string) => {
-    if (!confirm("Are you sure you want to delete your comment?")) return;
     const path = `pins/${pinId}/comments/${commentDocId}`;
     try {
       await deleteDoc(doc(db, "pins", pin.id, "comments", commentDocId));
@@ -596,7 +596,7 @@ export default function PinDetailModal({
                         {user && comment.userId === user.uid && (
                           <button
                             id={`del-comment-${comment.id}`}
-                            onClick={() => handleDeleteComment(comment.id)}
+                            onClick={() => setCommentToDelete(comment.id)}
                             className="absolute right-2 top-2 text-gray-400 hover:text-red-600 p-1 rounded-full hover:bg-gray-150 transition-colors cursor-pointer"
                             title="Delete Comment"
                           >
@@ -714,6 +714,40 @@ export default function PinDetailModal({
         </div>      </div>
 
       </div>
+
+      {/* Custom Confirmation Dialog for Deleting Comment */}
+      {commentToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-gray-100 animate-scale-in text-center">
+            <h3 className="text-base font-bold text-gray-900 mb-2">Delete Comment?</h3>
+            <p className="text-xs text-gray-500 mb-6 leading-relaxed">
+              Are you sure you want to permanently delete this comment? This action cannot be undone.
+            </p>
+            <div className="flex items-center gap-3 justify-center">
+              <button
+                id="cancel-comment-delete-btn"
+                onClick={() => setCommentToDelete(null)}
+                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold rounded-full cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                id="confirm-comment-delete-btn"
+                onClick={async () => {
+                  if (commentToDelete) {
+                    await handleDeleteComment(commentToDelete);
+                    setCommentToDelete(null);
+                  }
+                }}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-full cursor-pointer transition-colors"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

@@ -14,7 +14,8 @@ import {
   Volume2, 
   Settings2, 
   Check, 
-  HelpCircle 
+  HelpCircle,
+  Copy
 } from "lucide-react";
 import Markdown from "react-markdown";
 
@@ -98,6 +99,7 @@ export default function AIChatroom() {
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recordingTimerRef = useRef<any>(null);
@@ -522,15 +524,40 @@ export default function AIChatroom() {
                       <Volume2 size={13} className={isUser ? "text-white/40" : "text-gray-300"} />
                     </div>
                   ) : (
-                    <div className="markdown-body text-pretty">
+                    <div className="markdown-body text-pretty font-sans">
                       <Markdown>{msg.content}</Markdown>
                     </div>
                   )}
 
-                  {/* Datetime indicator */}
-                  <span className={`text-[8px] font-mono block mt-1.5 text-right select-none ${isUser ? "text-gray-400" : "text-gray-400"}`}>
-                    {new Date(msg.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-                  </span>
+                  {/* Datetime indicator & Copy action */}
+                  <div className="flex items-center justify-between gap-4 mt-2 select-none border-t border-red-500/10 dark:border-gray-100/10 pt-1.5 text-[8px] opacity-75 hover:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(msg.content).then(() => {
+                          setCopiedMsgId(msg.id);
+                          setTimeout(() => setCopiedMsgId(null), 1500);
+                        });
+                      }}
+                      className={`flex items-center gap-1 cursor-pointer hover:font-bold ${
+                        isUser ? "text-gray-400 hover:text-white" : "text-gray-400 hover:text-red-650"
+                      }`}
+                      title="Copy message content"
+                    >
+                      {copiedMsgId === msg.id ? (
+                        <span className="text-emerald-400 font-bold">Copied!</span>
+                      ) : (
+                        <>
+                          <Copy size={8} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+
+                    <span className="text-gray-400">
+                      {new Date(msg.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>

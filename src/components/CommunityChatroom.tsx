@@ -28,7 +28,9 @@ import {
   CheckCheck,
   Search,
   Lock,
-  Headphones
+  Headphones,
+  Copy,
+  Video
 } from "lucide-react";
 
 interface CommunityChatroomProps {
@@ -213,6 +215,7 @@ export default function CommunityChatroom({
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   
   const [loading, setLoading] = useState(false); 
   const [submitting, setSubmitting] = useState(false);
@@ -224,12 +227,36 @@ export default function CommunityChatroom({
   const [selectedUserSearch, setSelectedUserSearch] = useState("");
   const [newDmText, setNewDmText] = useState("");
 
+  // DM Media States & Refs
+  const [dmAttachedImage, setDmAttachedImage] = useState<string | null>(null);
+  const [dmAttachedVideo, setDmAttachedVideo] = useState<string | null>(null);
+  const [dmRecording, setDmRecording] = useState(false);
+  const [dmRecordingSeconds, setDmRecordingSeconds] = useState(0);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
   const ticketEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dmImageInputRef = useRef<HTMLInputElement>(null);
+  const dmVideoInputRef = useRef<HTMLInputElement>(null);
   const recordIntervalRef = useRef<any>(null);
+  const dmRecordIntervalRef = useRef<any>(null);
   
   const user = auth.currentUser;
+
+  // DM Voice recording timer
+  useEffect(() => {
+    if (dmRecording) {
+      dmRecordIntervalRef.current = setInterval(() => {
+        setDmRecordingSeconds(s => s + 1);
+      }, 1000);
+    } else {
+      if (dmRecordIntervalRef.current) clearInterval(dmRecordIntervalRef.current);
+      setDmRecordingSeconds(0);
+    }
+    return () => {
+      if (dmRecordIntervalRef.current) clearInterval(dmRecordIntervalRef.current);
+    };
+  }, [dmRecording]);
 
   // React to incoming direct message triggers
   useEffect(() => {
@@ -430,41 +457,6 @@ export default function CommunityChatroom({
           console.error("Error triggering AI lounge message response:", err);
         }
       }, 1200);
-    } else {
-      setTimeout(() => {
-        const designPartners = [
-          { name: "Luna Thorne", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Luna Thorne" },
-          { name: "Atlas Vance", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Atlas Vance" },
-          { name: "Célia Dupont", avatar: "https://api.dicebear.com/7.x/adventurer/svg?seed=Celia Dupont" }
-        ];
-        
-        const partner = designPartners[Math.floor(Math.random() * designPartners.length)];
-        
-        const ideasFeedback = [
-          `That spatial direction is incredibly cohesive! Love how the negative space balances that visual flow.`,
-          `Amazing texture contrast! Pair it with muted sandstone wood tones for a perfect cozy ambiance.`,
-          `Beautiful accent tracing! This fits the minimalist moodboard exceptionally well. Definitely saving this layout!`,
-          `Really strong grid lines! The light eucalyptus colors coordinate perfectly. Keep sharing!`,
-          `Excellent visual! This corresponds so well to our Japandi/Scandinavian inspiration guides.`
-        ];
-        
-        const phrase = ideasFeedback[Math.floor(Math.random() * ideasFeedback.length)];
-        
-        const assistantComment: ChatMessage = {
-          id: "lounge_auto_" + Math.random().toString(36).substr(2, 9),
-          text: phrase,
-          senderId: "partner_" + partner.name.replace(/\s+/g, ""),
-          senderName: partner.name,
-          senderAvatar: partner.avatar,
-          createdAt: new Date().toISOString()
-        };
-
-        setMessages((prev) => {
-          const combined = [...prev, assistantComment];
-          localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
-          return combined;
-        });
-      }, 1200);
     }
   };
 
@@ -525,13 +517,58 @@ export default function CommunityChatroom({
     return () => unsubscribe();
   }, [selectedActiveUser, user]);
 
-  // Sent user-to-user Direct Message in real-time Firestore database
-  const handleSendDM = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !selectedActiveUser || !newDmText.trim()) return;
+  const handleDmImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setDmAttachedImage(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
 
-    const textSent = newDmText.trim();
+  const handleDmVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setDmAttachedVideo(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleTriggerDmVoiceRecord = () => {
+    if (dmRecording) {
+      setDmRecording(false);
+      const minutes = Math.floor(dmRecordingSeconds / 60);
+      const secs = dmRecordingSeconds % 60;
+      const fmt = `${minutes}:${secs < 10 ? '0' : ''}${secs}`;
+      sendDMMessageWithAttachments("", null, null, fmt);
+    } else {
+      setDmRecording(true);
+    }
+  };
+
+  const sendDMMessageWithAttachments = async (
+    text: string,
+    attachedImg: string | null = null,
+    attachedVid: string | null = null,
+    voiceDuration?: string
+  ) => {
+    if (!user || !selectedActiveUser) return;
+
+    let defaultText = text;
+    if (voiceDuration) {
+      defaultText = "🎤 [Sent a voice note]";
+    } else if (attachedImg && !defaultText) {
+      defaultText = "📷 [Uploaded a photo reference]";
+    } else if (attachedVid && !defaultText) {
+      defaultText = "🎥 [Shared a video reference]";
+    }
+
     setNewDmText("");
+    setDmAttachedImage(null);
+    setDmAttachedVideo(null);
 
     try {
       const myUid = user.uid;
@@ -539,7 +576,7 @@ export default function CommunityChatroom({
       const chatId = [myUid, targetUid].sort().join("_");
 
       const newMessageDocId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-      await setDoc(doc(db, "dms", newMessageDocId), {
+      const payload: any = {
         id: newMessageDocId,
         chatId: chatId,
         senderId: myUid,
@@ -548,15 +585,27 @@ export default function CommunityChatroom({
         receiverId: targetUid,
         receiverName: selectedActiveUser.displayName || "Creator",
         receiverAvatar: selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${targetUid}`,
-        text: textSent,
+        text: defaultText,
         createdAt: new Date().toISOString()
-      });
+      };
+
+      if (attachedImg) {
+        payload.attachedImage = attachedImg;
+      }
+      if (attachedVid) {
+        payload.attachedVideo = attachedVid;
+      }
+      if (voiceDuration) {
+        payload.voiceDuration = voiceDuration;
+      }
+
+      await setDoc(doc(db, "dms", newMessageDocId), payload);
 
       const isChattingWithAI = targetUid === "ai_assistant";
-      if (textSent.toLowerCase().includes("@ai") || isChattingWithAI) {
+      if (defaultText.toLowerCase().includes("@ai") || isChattingWithAI) {
         setTimeout(async () => {
           try {
-            const aiPrompt = textSent.replace(/@ai/ig, "").trim() || "What can you help me design today?";
+            const aiPrompt = defaultText.replace(/@ai/ig, "").trim() || "What can you help me design today?";
             const response = await fetch("/api/chat", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -591,6 +640,16 @@ export default function CommunityChatroom({
     } catch (err) {
       console.error("Error sending direct message:", err);
     }
+  };
+
+  // Sent user-to-user Direct Message in real-time Firestore database
+  const handleSendDM = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !selectedActiveUser) return;
+    const textSent = newDmText.trim();
+    if (!textSent && !dmAttachedImage && !dmAttachedVideo) return;
+
+    await sendDMMessageWithAttachments(textSent, dmAttachedImage, dmAttachedVideo);
   };
 
   // Filter users by search bar
@@ -738,9 +797,34 @@ export default function CommunityChatroom({
                           <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
                         )}
 
-                        <span className={`text-[8px] font-mono mt-1 text-right select-none ${isMe ? "text-red-100" : "text-gray-400"}`}>
-                          {new Date(msg.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-                        </span>
+                        <div className="flex items-center justify-between gap-4 mt-2 select-none border-t border-red-500/10 dark:border-gray-100/10 pt-1.5 text-[8px] opacity-75 hover:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigator.clipboard.writeText(msg.text).then(() => {
+                                setCopiedMsgId(msg.id);
+                                setTimeout(() => setCopiedMsgId(null), 1500);
+                              });
+                            }}
+                            className={`flex items-center gap-1 cursor-pointer hover:font-bold ${
+                              isMe ? "text-red-100 hover:text-white" : "text-gray-400 hover:text-red-600"
+                            }`}
+                          >
+                            {copiedMsgId === msg.id ? (
+                              <span className="text-emerald-400">Copied!</span>
+                            ) : (
+                              <>
+                                <Copy size={8} />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+
+                          <span className={isMe ? "text-red-100" : "text-gray-400"}>
+                            {new Date(msg.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -982,12 +1066,76 @@ export default function CommunityChatroom({
                                 ? "bg-red-600 text-white rounded-tr-none" 
                                 : "bg-white text-gray-800 rounded-tl-none border border-gray-150"
                             }`}>
-                              <p className="leading-relaxed whitespace-pre-wrap breakdown-text">{m.text}</p>
-                              <span className={`text-[7px] font-mono mt-1.5 block text-right ${
-                                isSelf ? "text-red-100" : "text-gray-400"
-                              }`}>
-                                {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now"}
-                              </span>
+                              
+                              {/* Attached Image */}
+                              {m.attachedImage && (
+                                <div className="rounded-xl overflow-hidden mb-2 max-w-xs border border-gray-250 bg-gray-50 flex items-center justify-center">
+                                  <img src={m.attachedImage} alt="Direct Message Visual" className="w-full object-cover max-h-48" />
+                                </div>
+                              )}
+
+                              {/* Attached Video */}
+                              {m.attachedVideo && (
+                                <div className="rounded-xl overflow-hidden mb-2 max-w-xs border border-gray-250 bg-gray-50 flex items-center justify-center">
+                                  <video src={m.attachedVideo} controls className="w-full max-h-48" />
+                                </div>
+                              )}
+
+                              {/* Voice Message */}
+                              {m.voiceDuration ? (
+                                <div className="flex items-center gap-2 mb-1.5 bg-black/5 dark:bg-white/5 p-2 rounded-xl border border-black/10 select-none">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPlayingAudioId(playingAudioId === m.id ? null : m.id)}
+                                    className="p-1 px-1.5 bg-white text-gray-800 hover:bg-gray-100 font-extrabold text-[8px] rounded-md transition-all active:scale-95 shrink-0 shadow-3xs cursor-pointer"
+                                  >
+                                    {playingAudioId === m.id ? "⏸ pause" : "▶ play"}
+                                  </button>
+                                  <div className="flex items-center gap-0.5 min-w-[50px] h-3">
+                                    {[2, 4, 3, 5, 2, 6, 3, 4, 2].map((x, idx) => (
+                                      <span 
+                                        key={idx} 
+                                        style={{ height: playingAudioId === m.id ? `${x * 15}%` : '30%' }}
+                                        className={`w-0.5 rounded-full transition-all ${isSelf ? 'bg-white/40' : 'bg-red-400'}`} 
+                                      />
+                                    ))}
+                                  </div>
+                                  <p className={`text-[8px] font-mono ${isSelf ? "text-red-100" : "text-gray-400"}`}>
+                                    Audio note • {m.voiceDuration}
+                                  </p>
+                                </div>
+                              ) : (
+                                <p className="leading-relaxed whitespace-pre-wrap breakdown-text">{m.text}</p>
+                              )}
+                              
+                              <div className="flex items-center justify-between gap-4 mt-2 select-none border-t border-red-500/10 dark:border-gray-150/10 pt-1.5 text-[7px] opacity-75 hover:opacity-100 transition-opacity">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    navigator.clipboard.writeText(m.text).then(() => {
+                                      setCopiedMsgId(m.id);
+                                      setTimeout(() => setCopiedMsgId(null), 1500);
+                                    });
+                                  }}
+                                  className={`flex items-center gap-1 cursor-pointer hover:font-bold ${
+                                    isSelf ? "text-red-100 hover:text-white" : "text-gray-400 hover:text-red-600"
+                                  }`}
+                                >
+                                  {copiedMsgId === m.id ? (
+                                    <span className="text-emerald-400">Copied!</span>
+                                  ) : (
+                                    <>
+                                      <Copy size={8} />
+                                      <span>Copy</span>
+                                    </>
+                                  )}
+                                </button>
+
+                                <span className={isSelf ? "text-red-100" : "text-gray-400"}>
+                                  {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Just now"}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -997,23 +1145,108 @@ export default function CommunityChatroom({
                   <div ref={ticketEndRef} />
                 </div>
 
+                {/* DM Image Selected Preview */}
+                {dmAttachedImage && (
+                  <div className="bg-white border-t border-gray-150 px-4 py-2 flex items-center justify-between gap-4 font-sans shrink-0">
+                    <div className="flex items-center gap-2">
+                      <img src={dmAttachedImage} alt="upload preview" className="w-10 h-10 object-cover rounded-lg border border-gray-200" />
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-800">Image Reference Selected</p>
+                        <p className="text-[8px] text-gray-400">Press send to transfer safely.</p>
+                      </div>
+                    </div>
+                    <button onClick={() => setDmAttachedImage(null)} className="p-1 hover:bg-gray-100 text-gray-400 rounded-full cursor-pointer">
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
+
+                {/* DM Video Selected Preview */}
+                {dmAttachedVideo && (
+                  <div className="bg-white border-t border-gray-150 px-4 py-2 flex items-center justify-between gap-4 font-sans shrink-0">
+                    <div className="flex items-center gap-2">
+                      <div className="w-10 h-10 bg-black rounded-lg border border-gray-250 flex items-center justify-center shrink-0">
+                        <Video size={14} className="text-white" />
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-800">Video Reference Selected</p>
+                        <p className="text-[8px] text-gray-400">Click send to upload and stream.</p>
+                      </div>
+                    </div>
+                    <button onClick={() => setDmAttachedVideo(null)} className="p-1 hover:bg-gray-100 text-gray-400 rounded-full cursor-pointer">
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
+
                 {/* Send messaging reply bar */}
                 <div className="p-3 bg-white border-t border-gray-150 shrink-0">
                   {user ? (
-                    <form onSubmit={handleSendDM} className="flex gap-2">
+                    <form onSubmit={handleSendDM} className="flex gap-2 items-center">
+                      
+                      {/* Image selector button */}
+                      <button
+                        id="btn-dm-image"
+                        type="button"
+                        disabled={dmRecording}
+                        onClick={() => dmImageInputRef.current?.click()}
+                        className="p-3 bg-gray-50 hover:bg-gray-100 text-gray-500 rounded-xl border border-gray-200 cursor-pointer transition-colors"
+                        title="Add Image Reference"
+                      >
+                        <ImageIcon size={14} />
+                      </button>
+                      <input type="file" ref={dmImageInputRef} onChange={handleDmImageSelect} accept="image/*" className="hidden" />
+
+                      {/* Video selector button */}
+                      <button
+                        id="btn-dm-video"
+                        type="button"
+                        disabled={dmRecording}
+                        onClick={() => dmVideoInputRef.current?.click()}
+                        className="p-3 bg-gray-50 hover:bg-gray-100 text-gray-500 rounded-xl border border-gray-200 cursor-pointer transition-colors"
+                        title="Add Video Reference"
+                      >
+                        <Video size={14} />
+                      </button>
+                      <input type="file" ref={dmVideoInputRef} onChange={handleDmVideoSelect} accept="video/*" className="hidden" />
+
+                      {/* Message Input line */}
                       <input
                         id="user-dm-input"
                         type="text"
-                        required
-                        placeholder={`Message ${selectedActiveUser.displayName || 'creator'}...`}
-                        value={newDmText}
+                        required={!dmAttachedImage && !dmAttachedVideo}
+                        disabled={dmRecording}
+                        placeholder={dmRecording ? `Recording voice audio (${dmRecordingSeconds}s)...` : `Message ${selectedActiveUser.displayName || 'creator'}...`}
+                        value={dmRecording ? "" : newDmText}
                         onChange={(e) => setNewDmText(e.target.value)}
-                        className="grow bg-gray-50 hover:bg-gray-100 focus:bg-white text-xs px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1 focus:ring-red-500 placeholder-gray-400 text-gray-900 font-sans"
+                        className={`grow text-xs px-4 py-2.5 rounded-xl border font-sans scale-100 transition-all ${
+                          dmRecording 
+                            ? "bg-red-50 border-red-200 text-red-750 italic animate-pulse focus:outline-hidden"
+                            : "bg-gray-50 hover:bg-gray-100 focus:bg-white text-gray-900 border-gray-200 focus:outline-hidden focus:ring-1 focus:ring-red-500 placeholder-gray-400"
+                        }`}
                       />
+
+                      {/* DM Voice recorder button */}
+                      <button
+                        id="btn-dm-record"
+                        type="button"
+                        onClick={handleTriggerDmVoiceRecord}
+                        className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                          dmRecording 
+                            ? "bg-red-650 text-white hover:bg-red-750 border-red-650" 
+                            : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"
+                        }`}
+                        title={dmRecording ? "Stop & Send Audio" : "Voice Note"}
+                      >
+                        <Mic size={14} />
+                      </button>
+
+                      {/* Send Button */}
                       <button
                         id="user-dm-send-btn"
                         type="submit"
-                        className="px-4.5 bg-red-600 hover:bg-red-700 text-white rounded-xl shadow-xs transition-transform active:scale-95 text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
+                        disabled={dmRecording || (!newDmText.trim() && !dmAttachedImage && !dmAttachedVideo)}
+                        className="px-4 py-2.5 bg-red-600 hover:bg-red-700 disabled:bg-gray-300 text-white rounded-xl shadow-3xs transition-transform active:scale-95 text-xs font-bold shrink-0 flex items-center gap-1 cursor-pointer"
                       >
                         <span>Send</span>
                         <Send size={11} />

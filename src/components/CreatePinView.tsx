@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Board, Pin } from "../types";
 import { Plus, Image as ImageIcon, Sparkles, Folder, Check } from "lucide-react";
 import { auth } from "../firebase";
+import { compressImage } from "../utils/imageCompressor";
 
 interface CreatePinViewProps {
   boards: Board[];
@@ -63,6 +64,161 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
   const [uploadMethod, setUploadMethod] = useState<"file" | "url">("file");
   const [mediaType, setMediaType] = useState<"image" | "video">("image");
   const [videoUrl, setVideoUrl] = useState("");
+  const [processingMedia, setProcessingMedia] = useState(false);
+
+  // ✂ Image Cropping States
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [panX, setPanX] = useState(0);
+  const [panY, setPanY] = useState(0);
+  const [cropAspect, setCropAspect] = useState<number>(2/3); // 2:3 Pin Ratio default
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+
+  // Drawing the Crop canvas
+  const drawCropCanvas = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !imageRef.current) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const img = imageRef.current;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const imgRatio = img.width / img.height;
+    
+    let drawWidth = cw * zoom;
+    let drawHeight = (cw / imgRatio) * zoom;
+    
+    let x = (cw - drawWidth) / 2 + panX;
+    let y = (ch - drawHeight) / 2 + panY;
+    
+    ctx.drawImage(img, x, y, drawWidth, drawHeight);
+
+    // Bounding Crop Box Mask
+    let cropW = 260;
+    let cropH = cropW / cropAspect;
+    if (cropH > ch - 40) {
+      cropH = ch - 40;
+      cropW = cropH * cropAspect;
+    }
+    
+    const cropX = (cw - cropW) / 2;
+    const cropY = (ch - cropH) / 2;
+
+    // Dim out elements outside crop boundaries
+    ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+    ctx.fillRect(0, 0, cw, cropY);
+    ctx.fillRect(0, cropY + cropH, cw, ch - (cropY + cropH));
+    ctx.fillRect(0, cropY, cropX, cropH);
+    ctx.fillRect(cropX + cropW, cropY, cw - (cropX + cropW), cropH);
+
+    // Stroke border
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(cropX, cropY, cropW, cropH);
+    
+    // Aesthetic brackets
+    ctx.fillStyle = "#ff2233";
+    ctx.fillRect(cropX - 2, cropY - 2, 10, 3);
+    ctx.fillRect(cropX - 2, cropY - 2, 3, 10);
+    ctx.fillRect(cropX + cropW - 8, cropY - 2, 10, 3);
+    ctx.fillRect(cropX + cropW - 1, cropY - 2, 3, 10);
+    ctx.fillRect(cropX - 2, cropY + cropH - 1, 10, 3);
+    ctx.fillRect(cropX - 2, cropY + cropH - 8, 3, 10);
+    ctx.fillRect(cropX + cropW - 8, cropY + cropH - 1, 10, 3);
+    ctx.fillRect(cropX + cropW - 1, cropY + cropH - 8, 3, 10);
+  };
+
+  useEffect(() => {
+    if (!cropModalOpen || !imageUrl) return;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = imageUrl;
+    img.onload = () => {
+      imageRef.current = img;
+      drawCropCanvas();
+    };
+  }, [cropModalOpen, imageUrl, zoom, panX, panY, cropAspect]);
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    setIsDragging(true);
+    setDragStart({ x: e.clientX - panX, y: e.clientY - panY });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!isDragging) return;
+    setPanX(e.clientX - dragStart.x);
+    setPanY(e.clientY - dragStart.y);
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 1) {
+      setIsDragging(true);
+      const touch = e.touches[0];
+      setDragStart({ x: touch.clientX - panX, y: touch.clientY - panY });
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (!isDragging || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    setPanX(touch.clientX - dragStart.x);
+    setPanY(touch.clientY - dragStart.y);
+  };
+
+  const handleApplyCrop = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !imageRef.current) return;
+    const cw = canvas.width;
+    const ch = canvas.height;
+    
+    let cropW = 260;
+    let cropH = cropW / cropAspect;
+    if (cropH > ch - 40) {
+      cropH = ch - 40;
+      cropW = cropH * cropAspect;
+    }
+    
+    const cropX = (cw - cropW) / 2;
+    const cropY = (ch - cropH) / 2;
+
+    const resultCanvas = document.createElement("canvas");
+    resultCanvas.width = 600;
+    resultCanvas.height = 600 / cropAspect;
+    const rCtx = resultCanvas.getContext("2d");
+    if (!rCtx) return;
+
+    const cropImageData = canvas.getContext("2d")?.getImageData(cropX, cropY, cropW, cropH);
+    if (cropImageData) {
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = cropW;
+      tempCanvas.height = cropH;
+      tempCanvas.getContext("2d")?.putImageData(cropImageData, 0, 0);
+      
+      rCtx.imageSmoothingEnabled = true;
+      rCtx.imageSmoothingQuality = "high";
+      rCtx.drawImage(tempCanvas, 0, 0, resultCanvas.width, resultCanvas.height);
+    }
+
+    const croppedBase64 = resultCanvas.toDataURL("image/jpeg", 0.85);
+    setImageUrl(croppedBase64);
+    setCropModalOpen(false);
+
+    setStatusMsg({
+      type: "success",
+      text: "Succesfully cropped and frame-adjusted your pin image reference!"
+    });
+  };
 
   const user = auth.currentUser;
 
@@ -85,23 +241,64 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
     if (!file) return;
 
     const isVideoFile = file.type.startsWith("video/");
+    
+    // Check video file limits
+    if (isVideoFile && file.size > 800 * 1024) {
+      setStatusMsg({
+        type: "error",
+        text: `Local video file is too large (${(file.size / 1024 / 1024).toFixed(2)} MB). Please select a video under 800 KB to fit within server restrictions, or use an external URL link instead.`
+      });
+      e.target.value = "";
+      return;
+    }
+
+    setProcessingMedia(true);
     setMediaType(isVideoFile ? "video" : "image");
+    setStatusMsg({
+      type: "success",
+      text: `Reading and processing local file "${file.name}"...`
+    });
 
     const reader = new FileReader();
-    reader.onloadend = () => {
+    reader.onloadend = async () => {
       const base64Str = reader.result as string;
       if (isVideoFile) {
         setVideoUrl(base64Str);
         // Default cover image for video reference
         setImageUrl("https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80");
+        setStatusMsg({
+          type: "success",
+          text: `Successfully captured local video track "${file.name}" for instant deployment!`
+        });
+        setProcessingMedia(false);
       } else {
-        setImageUrl(base64Str);
-        setVideoUrl("");
+        try {
+          // Compress the base64 image on client-side using Canvas to make it incredibly small
+          const compressedBase64 = await compressImage(base64Str, 1000, 1000, 0.7);
+          setImageUrl(compressedBase64);
+          setVideoUrl("");
+          setStatusMsg({
+            type: "success",
+            text: `Successfully optimized and compressed local photo "${file.name}" to fit database guidelines perfectly!`
+          });
+        } catch (err) {
+          setImageUrl(base64Str);
+          setVideoUrl("");
+          setStatusMsg({
+            type: "success",
+            text: `Captured photo "${file.name}".`
+          });
+        } finally {
+          setProcessingMedia(false);
+        }
       }
+    };
+    reader.onerror = () => {
       setStatusMsg({
-        type: "success",
-        text: `Successfully captured local ${isVideoFile ? "video track" : "photo assets"} "${file.name}" for instant deployment!`
+        type: "error",
+        text: "Error reading the uploaded file."
       });
+      setProcessingMedia(false);
     };
     reader.readAsDataURL(file);
   };
@@ -135,11 +332,11 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
 
     const pinPayload = {
       title: title.trim(),
-      description: description.trim() || undefined,
+      description: description.trim() || "",
       imageUrl: imageUrl.trim() || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80",
       category,
       tags,
-      videoUrl: videoUrl.trim() || undefined,
+      videoUrl: videoUrl.trim() || "",
       mediaType: mediaType
     };
 
@@ -232,9 +429,24 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
             
             {/* Split row for preview and direct fields */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              
-              {/* Preview Box */}
+                         {/* Preview Box */}
               <div className="col-span-1 md:col-span-1 flex flex-col justify-between items-center bg-gray-50 border border-dashed border-gray-200 rounded-3xl p-4 text-center min-h-[180px] md:h-full relative overflow-hidden group">
+                {processingMedia && (
+                  <div className="absolute inset-0 bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-4 z-10 animate-fade-in">
+                    <div className="relative w-12 h-12 flex items-center justify-center">
+                      <span className="absolute w-12 h-12 rounded-full border-4 border-red-150 border-t-red-600 animate-spin"></span>
+                      <Sparkles className="text-red-500 animate-pulse w-5 h-5" />
+                    </div>
+                    <span className="text-[11px] font-bold text-gray-800 mt-4 block">Optimizing Media</span>
+                    <span className="text-[9px] text-gray-400 mt-1 block leading-tight">Processing and compressing dynamic asset strings...</span>
+                    
+                    {/* Progress Bar Animation */}
+                    <div className="w-24 bg-gray-100 h-1 rounded-full overflow-hidden mt-3">
+                      <div className="bg-red-650 h-full w-2/3 rounded-full animate-pulse"></div>
+                    </div>
+                  </div>
+                )}
+
                 {mediaType === "video" && videoUrl.trim() ? (
                   <video
                     src={videoUrl}
@@ -242,20 +454,35 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
                     className="w-full h-full object-cover rounded-xl"
                   />
                 ) : imageUrl.trim() ? (
-                  <>
-                    <img 
-                      src={imageUrl} 
-                      alt="Aesthetic preview" 
-                      className="w-full h-full object-cover rounded-xl"
-                      onError={() => {
-                        setStatusMsg({ type: "error", text: "Target Image URL could not be loaded. Please enter a valid photographic URL link." });
-                      }}
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold">
-                      AESTHETIC PREVIEW
+                  <div className="relative w-full h-full flex flex-col justify-between items-center bg-gray-50">
+                    <div className="w-full relative group grow max-h-[140px] overflow-hidden rounded-xl bg-gray-105 mb-2">
+                      <img 
+                        src={imageUrl} 
+                        alt="Aesthetic preview" 
+                        className="w-full h-full object-cover rounded-xl"
+                        onError={() => {
+                          setStatusMsg({ type: "error", text: "Target Image URL could not be loaded. Please enter a valid photographic URL link." });
+                        }}
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[9px] font-bold">
+                        AESTHETIC PREVIEW
+                      </div>
                     </div>
-                  </>
+                    <button
+                      id="crop-image-trigger-btn"
+                      type="button"
+                      onClick={() => {
+                        setCropModalOpen(true);
+                        setZoom(1);
+                        setPanX(0);
+                        setPanY(0);
+                      }}
+                      className="w-full py-2 bg-black hover:bg-neutral-800 text-white rounded-xl text-[10px] font-bold uppercase tracking-widest transition-colors cursor-pointer"
+                    >
+                      ✂ Crop photo
+                    </button>
+                  </div>
                 ) : (
                   <div className="my-auto flex flex-col items-center">
                     <ImageIcon className="text-gray-300 w-12 h-12 mb-2 animate-pulse" />
@@ -265,7 +492,7 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
                   </div>
                 )}
               </div>
-
+ 
               {/* URL & Title inputs */}
               <div className="col-span-2 space-y-4">
                 {uploadMethod === "file" ? (
@@ -273,15 +500,28 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
                     <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5 font-mono">
                       Drag & Drop or Click to Browse
                     </label>
-                    <label className="flex flex-col justify-center items-center w-full px-4 py-8 rounded-2xl border-2 border-dashed border-gray-200 hover:border-red-500/40 hover:bg-neutral-50/50 cursor-pointer text-center group transition-colors">
-                      <ImageIcon className="text-gray-400 w-8 h-8 mb-2 group-hover:text-red-500 transition-colors" />
-                      <span className="text-xs font-semibold text-gray-700">Select any image or video file</span>
+                    <label className={`flex flex-col justify-center items-center w-full px-4 py-8 rounded-2xl border-2 border-dashed border-gray-200 cursor-pointer text-center group transition-colors ${
+                      processingMedia ? "bg-red-500/5 border-red-300 pointer-events-none" : "hover:border-red-500/40 hover:bg-neutral-50/50"
+                    }`}>
+                      <div className="relative">
+                        <ImageIcon className={`text-gray-400 w-8 h-8 mb-2 transition-colors ${processingMedia ? "text-red-500 animate-bounce" : "group-hover:text-red-500"}`} />
+                        {processingMedia && (
+                          <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-red-600"></span>
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs font-semibold text-gray-700">
+                        {processingMedia ? "Compressing & parsing file asset..." : "Select any image or video file"}
+                      </span>
                       <span className="text-[10px] text-gray-450 mt-1">Supports JPG, PNG, WEBP, MP4, WebM</span>
                       <input
                         type="file"
                         accept="image/*,video/*"
                         onChange={handleFileChange}
                         className="hidden"
+                        disabled={processingMedia}
                       />
                     </label>
                   </div>
@@ -516,6 +756,120 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
         </div>
 
       </div>
+
+      {/* ✂ INTERACTIVE PHOTO CROP MODAL OVERLAY */}
+      {cropModalOpen && imageUrl && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-4">
+          <div className="bg-white text-gray-900 rounded-3xl p-6 max-w-lg w-full shadow-2xl border border-gray-100 animate-scale-in flex flex-col items-center text-center">
+            
+            <div className="w-full flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
+              <div className="text-left">
+                <h3 className="text-sm font-bold text-gray-900 tracking-tight">Adjust & Crop Pin Image</h3>
+                <p className="text-[10px] text-gray-400 mt-0.5">Drag direct on the image to pan. Use Zoom slider to adjust.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCropModalOpen(false)}
+                className="text-gray-400 hover:text-gray-600 font-bold text-xs cursor-pointer"
+              >
+                ✕ Cancel
+              </button>
+            </div>
+
+            {/* Interactive Crop Stage Canvas */}
+            <div className="relative bg-neutral-900 rounded-2xl overflow-hidden cursor-move border border-neutral-800 shadow-inner">
+              <canvas
+                ref={canvasRef}
+                width={400}
+                height={350}
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp}
+                onMouseLeave={handleMouseUp}
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleMouseUp}
+                className="block max-w-full h-auto"
+              />
+            </div>
+
+            {/* Controls panel */}
+            <div className="w-full mt-4 space-y-4">
+              
+              {/* Zoom slider */}
+              <div className="space-y-1 text-left">
+                <div className="flex items-center justify-between text-[10px] font-bold text-gray-500 uppercase font-mono">
+                  <span>Zoom Scale</span>
+                  <span>{zoom.toFixed(1)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="3"
+                  step="0.05"
+                  value={zoom}
+                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  className="w-full h-1.5 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-red-600"
+                />
+              </div>
+
+              {/* Aspect ratio selectors */}
+              <div className="space-y-1.5 text-left">
+                <span className="block text-[10px] font-bold text-gray-500 uppercase font-mono">Aspect Ratio Preset</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { label: "2:3 (Pinterest standard)", value: 2/3 },
+                    { label: "1:1 (Square Grid)", value: 1/1 },
+                    { label: "4:5 (Cozy frame)", value: 4/5 },
+                  ].map((aspect) => (
+                    <button
+                      key={aspect.label}
+                      type="button"
+                      onClick={() => {
+                        setCropAspect(aspect.value);
+                        setPanX(0); // reset offset
+                        setPanY(0);
+                      }}
+                      className={`grow py-1.5 px-2.5 rounded-xl text-[10px] font-bold transition-all border cursor-pointer ${
+                        Math.abs(cropAspect - aspect.value) < 0.01
+                          ? "bg-black text-white border-black"
+                          : "bg-gray-50 hover:bg-gray-100 text-gray-650 border-gray-200"
+                      }`}
+                    >
+                      {aspect.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-3 pt-4 border-t border-gray-100 justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setPanX(0);
+                    setPanY(0);
+                  }}
+                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold rounded-full cursor-pointer transition-colors"
+                >
+                  Reset Layout
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyCrop}
+                  className="px-6 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-full cursor-pointer transition-colors shadow-sm"
+                >
+                  Apply & Crop
+                </button>
+              </div>
+
+            </div>
+
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
