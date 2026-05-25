@@ -58,6 +58,14 @@ import {
   Menu
 } from "lucide-react";
 
+const MOBILE_BOTTOM_TABS = [
+  { id: Tab.EXPLORE, label: "Explore", icon: Compass },
+  { id: Tab.CREATE, label: "Create", icon: PlusCircle },
+  { id: Tab.CHATROOM, label: "DMs", icon: MessageSquare },
+  { id: Tab.AI_INSPIRE, label: "AI", icon: Bot },
+  { id: Tab.PROFILE, label: "Profile", icon: User }
+];
+
 const EXTENDED_CATEGORIES = [
   "All",
   "Architecture",
@@ -79,6 +87,16 @@ export default function App() {
   // Tab Navigation state
   const [activeTab, setActiveTab] = useState<Tab>(Tab.EXPLORE);
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth > 768);
+
+  useEffect(() => {
+    const handleResize = () => {
+      const isDesktop = window.innerWidth >= 1024;
+      setSidebarOpen(isDesktop);
+    };
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   // Firestore & local pins state
   const [dbPins, setDbPins] = useState<Pin[]>([]);
@@ -136,6 +154,38 @@ export default function App() {
   const [gridDensity, setGridDensity] = useState<"comfort" | "cozy">(() => {
     return (localStorage.getItem("hi_photo_grid_density") as any) || "comfort";
   });
+
+  const uploadImageToImgbb = async (rawImage: string): Promise<string> => {
+    const apiKey = import.meta.env.VITE_IMGBB_API_KEY;
+    if (!apiKey) {
+      throw new Error("IMGBB API key is missing. Set VITE_IMGBB_API_KEY in your environment.");
+    }
+
+    if (!rawImage.startsWith("data:image/")) {
+      return rawImage;
+    }
+
+    const base64Payload = rawImage.split(",")[1];
+    if (!base64Payload) {
+      throw new Error("Invalid image payload.");
+    }
+
+    const body = new URLSearchParams();
+    body.set("key", apiKey);
+    body.set("image", base64Payload);
+
+    const response = await fetch("https://api.imgbb.com/1/upload", {
+      method: "POST",
+      body
+    });
+
+    const data = await response.json();
+    if (!response.ok || !data?.success || !data?.data?.url) {
+      throw new Error(data?.error?.message || "IMGBB upload failed.");
+    }
+
+    return data.data.url as string;
+  };
 
   // Find searched users based on query parameters (username, bio, id, email, or pasted profile link query)
   const getSearchedUsers = () => {
@@ -642,6 +692,10 @@ export default function App() {
       }
     }
 
+    if (mediaType === "image" && rawImageUrl.startsWith("data:image/")) {
+      rawImageUrl = await uploadImageToImgbb(rawImageUrl);
+    }
+
     const newPin: Pin = {
       id: pinId,
       title: title.trim(),
@@ -805,7 +859,7 @@ export default function App() {
     try {
       const snap = await getDoc(userRef);
       if (snap.exists()) {
-        setViewingUserProfile(snap.data() as UserProfile);
+        setViewingUserProfile({ id: snap.id, ...(snap.data() as UserProfile) });
       } else {
         // Build simulated temporary view card
         setViewingUserProfile({
@@ -933,7 +987,7 @@ export default function App() {
         <div className="flex items-center gap-1.5 md:gap-3 shrink-0 ml-auto">
           
           {/* Mobile Specific Micro Tab Shortcuts (Taps trigger direct route shifts) */}
-          <div className="flex lg:hidden items-center gap-1.5 mr-1 text-gray-400">
+          <div className="hidden">
             <button
               onClick={() => {
                 setViewingUserProfile(null);
@@ -1186,7 +1240,7 @@ export default function App() {
         </aside>
 
         {/* CORE CANVAS WORKSPACE */}
-        <main className="grow flex flex-col min-w-0 min-h-0 overflow-y-auto">
+        <main className="grow flex flex-col min-w-0 min-h-0 overflow-y-auto pb-20 lg:pb-0">
         {activeTab === Tab.EXPLORE && (
           <div className="w-full max-w-7xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in flex flex-col">
             
@@ -1848,6 +1902,31 @@ export default function App() {
           }}
         />
       )}
+
+      {/* MOBILE BOTTOM TAB NAVIGATION */}
+      <nav className="fixed bottom-0 inset-x-0 z-50 lg:hidden border-t border-gray-200 bg-white/95 backdrop-blur-md">
+        <div className="grid grid-cols-5 px-2 py-1">
+          {MOBILE_BOTTOM_TABS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id && !(item.id === Tab.PROFILE && viewingUserProfile);
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setViewingUserProfile(null);
+                  setActiveTab(item.id);
+                }}
+                className={`flex flex-col items-center justify-center py-2 rounded-xl text-[10px] font-semibold transition-colors ${
+                  isActive ? "text-red-600 bg-red-50" : "text-gray-500"
+                }`}
+              >
+                <Icon size={16} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Dynamic Slide-Up Toast Notification for actions */}
       <div 
