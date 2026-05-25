@@ -28,6 +28,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
 import { motion } from "motion/react";
+import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 
 // Icons
 import { 
@@ -230,7 +231,7 @@ export default function App() {
           const docSnap = await getDoc(userDocRef);
           let currentUserProfile: UserProfile;
           if (docSnap.exists()) {
-            currentUserProfile = docSnap.data() as UserProfile;
+            currentUserProfile = { ...(docSnap.data() as UserProfile), id: fbUser.uid };
             
             // Auto-recovery for pre-existing oversized profile photos (keeps Firestore docs small)
             if (currentUserProfile.photoURL && currentUserProfile.photoURL.startsWith("data:image/") && currentUserProfile.photoURL.length > 150000) {
@@ -295,7 +296,7 @@ export default function App() {
     const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
       const users: UserProfile[] = [];
       snapshot.forEach((doc) => {
-        users.push({ id: doc.id, ...doc.data() } as UserProfile);
+        users.push({ ...(doc.data() as UserProfile), id: doc.id });
       });
       setAllUsersList(users);
     }, (err) => {
@@ -939,7 +940,7 @@ export default function App() {
             {/* CAMERA LENS ICON */}
             <div className="w-8 h-8 rounded-full overflow-hidden border border-red-500/10 shadow-xs ring-1 ring-red-500/20 bg-white p-0.5 flex items-center justify-center">
               <img 
-                src="/src/assets/images/hi_photo_logo_1779652786707.png" 
+                src={hiPhotoLogo} 
                 alt="hi photo logo" 
                 className="w-full h-full object-cover scale-110" 
                 onError={(e) => {
