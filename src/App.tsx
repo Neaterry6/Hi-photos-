@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "./firebase";
 import { Pin, Board, Tab, UserProfile } from "./types";
+import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
 import { generateInfinityPins } from "./utils/infinity";
 import PinCard from "./components/PinCard";
@@ -26,6 +27,7 @@ import AIChatroom from "./components/AIChatroom";
 import SettingsPanel from "./components/SettingsPanel";
 import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
+import { motion } from "motion/react";
 
 // Icons
 import { 
@@ -52,7 +54,8 @@ import {
   Image as ImageIcon,
   ArrowLeft,
   X,
-  Info
+  Info,
+  Menu
 } from "lucide-react";
 
 const EXTENDED_CATEGORIES = [
@@ -75,6 +78,7 @@ export default function App() {
   
   // Tab Navigation state
   const [activeTab, setActiveTab] = useState<Tab>(Tab.EXPLORE);
+  const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth > 768);
 
   // Firestore & local pins state
   const [dbPins, setDbPins] = useState<Pin[]>([]);
@@ -112,6 +116,7 @@ export default function App() {
 
   // View OTHER User Profiles
   const [viewingUserProfile, setViewingUserProfile] = useState<UserProfile | null>(null);
+  const [allUsersList, setAllUsersList] = useState<UserProfile[]>([]);
 
   // Dynamic Infinite Scroll engine state
   const [infinityPins, setInfinityPins] = useState<Pin[]>([]);
@@ -132,6 +137,38 @@ export default function App() {
     return (localStorage.getItem("hi_photo_grid_density") as any) || "comfort";
   });
 
+  // Find searched users based on query parameters (username, bio, id, email, or pasted profile link query)
+  const getSearchedUsers = () => {
+    if (!searchQuery.trim()) return [];
+    
+    const queryLower = searchQuery.toLowerCase().trim();
+    
+    // Check if it's a profile URL with userId attribute
+    let urlUserId: string | null = null;
+    if (queryLower.includes("userid=")) {
+      try {
+        const urlObj = new URL(queryLower.startsWith("http") ? queryLower : "http://localhost/" + queryLower);
+        urlUserId = urlObj.searchParams.get("userid");
+      } catch (err) {
+        // Safe check
+      }
+    }
+
+    return allUsersList.filter(u => {
+      if (urlUserId && u.id && u.id.toLowerCase() === urlUserId.toLowerCase()) {
+        return true;
+      }
+      return (
+        (u.displayName || "").toLowerCase().includes(queryLower) ||
+        (u.bio || "").toLowerCase().includes(queryLower) ||
+        (u.id || "").toLowerCase() === queryLower ||
+        (u.email || "").toLowerCase() === queryLower
+      );
+    });
+  };
+
+  const matchedUsers = getSearchedUsers();
+
   // Sync auth state & direct user to homepage upon login/signup
   useEffect(() => {
     let initialAuth = true;
@@ -144,6 +181,20 @@ export default function App() {
           let currentUserProfile: UserProfile;
           if (docSnap.exists()) {
             currentUserProfile = docSnap.data() as UserProfile;
+            
+            // Auto-recovery for pre-existing oversized profile photos (keeps Firestore docs small)
+            if (currentUserProfile.photoURL && currentUserProfile.photoURL.startsWith("data:image/") && currentUserProfile.photoURL.length > 150000) {
+              try {
+                const legacyPhoto = currentUserProfile.photoURL;
+                const shrunkenPhoto = await compressImage(legacyPhoto, 120, 120, 0.6);
+                currentUserProfile.photoURL = shrunkenPhoto;
+                // Save it back to drop database doc size under limit
+                await setDoc(userDocRef, currentUserProfile);
+                console.log("Successfully shrunken pre-existing oversized user photoURL!");
+              } catch (recovErr) {
+                console.error("Auto-recovery compression failure:", recovErr);
+              }
+            }
           } else {
             currentUserProfile = {
               id: fbUser.uid,
@@ -163,7 +214,11 @@ export default function App() {
               isAdmin: true,
               isVerified: true
             };
-            await setDoc(userDocRef, currentUserProfile, { merge: true });
+            try {
+              await setDoc(userDocRef, currentUserProfile, { merge: true });
+            } catch (escalateErr) {
+              console.error("Non-fatal: Error writing admin escalation status:", escalateErr);
+            }
           }
           
           setUser(currentUserProfile);
@@ -185,20 +240,29 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  // Fetch and sync all registered users for global user searches
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
+      const users: UserProfile[] = [];
+      snapshot.forEach((doc) => {
+        users.push({ id: doc.id, ...doc.data() } as UserProfile);
+      });
+      setAllUsersList(users);
+    }, (err) => {
+      console.warn("Error fetching live users catalog for global searching:", err);
+    });
+    return () => unsubscribe();
+  }, []);
+
   // Sync follows relationships in real-time
   useEffect(() => {
-    if (!user) {
-      setFollowingIds([]);
-      setFollowsCatalog([]);
-      return;
-    }
     const unsubscribe = onSnapshot(collection(db, "follows"), (snapshot) => {
       const items: any[] = [];
       const myFollowing: string[] = [];
       snapshot.forEach((doc) => {
         const data = doc.data();
         items.push({ id: doc.id, ...data });
-        if (data.followerId === user.id && data.followingId) {
+        if (user && data.followerId === user.id && data.followingId) {
           myFollowing.push(data.followingId);
         }
       });
@@ -453,10 +517,20 @@ export default function App() {
       const docSnap = await getDoc(docRef);
       if (!docSnap.exists()) {
         await setDoc(docRef, {
-          ...pin,
-          likedBy: updatedLikedBy,
+          id: pin.id || pinId,
+          title: pin.title || "",
+          description: pin.description || "",
+          imageUrl: pin.imageUrl || "",
+          category: pin.category || "All",
+          tags: pin.tags || [],
+          videoUrl: pin.videoUrl || "",
+          mediaType: pin.mediaType || "image",
+          authorId: pin.authorId || user.id,
+          authorName: pin.authorName || "Anonymous Creator",
+          authorAvatar: pin.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${pin.id}`,
           likesCount: updatedLikedBy.length,
-          createdAt: new Date().toISOString()
+          likedBy: updatedLikedBy,
+          createdAt: pin.createdAt || new Date().toISOString()
         });
       } else {
         await updateDoc(docRef, {
@@ -506,9 +580,20 @@ export default function App() {
         const pin = pinsCatalog.find((p) => p.id === pinId);
         if (pin) {
           await setDoc(pinRef, {
-            ...pin,
-            authorId: user.id, 
-            createdAt: new Date().toISOString()
+            id: pin.id || pinId,
+            title: pin.title || "",
+            description: pin.description || "",
+            imageUrl: pin.imageUrl || "",
+            category: pin.category || "All",
+            tags: pin.tags || [],
+            videoUrl: pin.videoUrl || "",
+            mediaType: pin.mediaType || "image",
+            authorId: pin.authorId || user.id,
+            authorName: pin.authorName || "Anonymous Creator",
+            authorAvatar: pin.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${pin.id}`,
+            likesCount: pin.likesCount || 0,
+            likedBy: pin.likedBy || [],
+            createdAt: pin.createdAt || new Date().toISOString()
           });
         }
       }
@@ -525,12 +610,50 @@ export default function App() {
     if (!user) return;
 
     const pinId = "pin_" + Math.random().toString(36).substr(2, 9);
+
+    // Deconstruct fields with secure defaults to avoid passing undefined values to Firestore
+    const {
+      title = "",
+      description = "",
+      imageUrl = "",
+      category = "Architecture",
+      tags = [],
+      videoUrl = "",
+      mediaType = "image"
+    } = pinData;
+
+    // Ensure the profile picture copy is small and compressed to prevent size limits
+    let rawAvatar = user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.id}`;
+    if (rawAvatar.startsWith("data:image/")) {
+      try {
+        rawAvatar = await compressImage(rawAvatar, 120, 120, 0.6);
+      } catch (e) {
+        console.error("Failed to compress author avatar for PIN document size preservation:", e);
+      }
+    }
+
+    // Ensure the pin's imageUrl is small and compressed to prevent document size limit issues
+    let rawImageUrl = imageUrl.trim() || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80";
+    if (rawImageUrl.startsWith("data:image/")) {
+      try {
+        rawImageUrl = await compressImage(rawImageUrl, 900, 900, 0.7);
+      } catch (e) {
+        console.error("Failed to compress pin image for PIN document size preservation:", e);
+      }
+    }
+
     const newPin: Pin = {
-      ...pinData,
       id: pinId,
+      title: title.trim(),
+      description: description ? description.trim() : "",
+      imageUrl: rawImageUrl,
+      category: category || "Architecture",
+      tags: Array.isArray(tags) ? tags : [],
+      videoUrl: videoUrl ? videoUrl.trim() : "",
+      mediaType: mediaType || "image",
       authorId: user.id,
-      authorName: user.displayName,
-      authorAvatar: user.photoURL,
+      authorName: user.displayName || "Creations Explorer",
+      authorAvatar: rawAvatar,
       likesCount: 0,
       likedBy: [],
       createdAt: new Date().toISOString()
@@ -554,7 +677,7 @@ export default function App() {
     const newBoard: Board = {
       id: boardId,
       name,
-      description: description || undefined,
+      description: description || "",
       ownerId: user.id,
       pinCount: 0,
       pinIds: [],
@@ -585,9 +708,10 @@ export default function App() {
     setUpdatingProfile(true);
     const reader = new FileReader();
     reader.onloadend = async () => {
-      const base64Str = reader.result as string;
+      const origBase64 = reader.result as string;
       const userDocRef = doc(db, "users", user.id);
       try {
+        const base64Str = await compressImage(origBase64, 150, 150, 0.65);
         await updateDoc(userDocRef, { photoURL: base64Str });
         setUser(prev => prev ? { ...prev, photoURL: base64Str } : null);
         alert("Awesome! New profile image saved permanently to database!");
@@ -729,175 +853,53 @@ export default function App() {
       className={`min-h-screen flex flex-col font-sans transition-colors duration-300 antialiased ${getThemeClass()}`}
     >
       
-      {/* 1. BRAND DYNAMIC HEADER (Screenshot 5 / 7 details) */}
-      <header className={`sticky top-0 backdrop-blur-md border-b z-30 px-3 md:px-6 py-3.5 shrink-0 flex items-center justify-between gap-4 transition-colors duration-300 ${getHeaderClass()}`}>
+      {/* 1. BRAND DYNAMIC HEADER (Sidebar Enabled Layout) */}
+      <header className={`sticky top-0 backdrop-blur-md border-b z-30 px-3 md:px-6 py-3 shrink-0 flex items-center justify-between gap-4 transition-colors duration-300 ${getHeaderClass()}`}>
         
-        {/* "hi photo" Official Branded Logo and launch home */}
-        <div 
-          onClick={() => {
-            setViewingUserProfile(null);
-            setActiveTab(Tab.EXPLORE);
-            setActiveCategory("All");
-            setSearchQuery("");
-          }}
-          className="flex items-center gap-2.5 cursor-pointer shrink-0"
-        >
-          {/* CAMERA LENS ICON FROM GENERATE_IMAGE TOOL */}
-          <div className="w-8.5 h-8.5 rounded-full overflow-hidden border border-red-500/10 shadow-xs ring-1 ring-red-500/20 bg-white p-0.5 flex items-center justify-center">
-            <img 
-              src="/src/assets/images/hi_photo_logo_1779354315335.png" 
-              alt="hi photo logo" 
-              className="w-full h-full object-cover scale-110" 
-              onError={(e) => {
-                // Inline SVG fallback on error
-                (e.target as any).style.display = 'none';
-              }}
-            />
-          </div>
-          <span className="font-display text-base font-extrabold tracking-tight bg-linear-to-r from-red-600 to-orange-500 bg-clip-text text-transparent">
-            hi photo
-          </span>
-        </div>
-
-        {/* Tab Menu Options */}
-        <nav className="hidden md:flex items-center gap-0.5 sm:gap-1 shrink-0">
+        {/* Left Side: Sidebar Toggle & App Brand Logo */}
+        <div className="flex items-center gap-2 md:gap-3 shrink-0">
           <button
-            id="tab-explore-btn"
+            id="sidebar-toggle-btn"
+            onClick={() => setSidebarOpen(prev => !prev)}
+            className={`p-2 rounded-full cursor-pointer transition-colors ${
+              currentTheme === "cosmic" 
+                ? "hover:bg-neutral-800 text-gray-300 hover:text-white" 
+                : currentTheme === "warm"
+                ? "hover:bg-amber-100 text-amber-900"
+                : "hover:bg-gray-100 text-gray-600 hover:text-gray-900"
+            }`}
+            title="Toggle Navigation Menu"
+          >
+            <Menu size={18} />
+          </button>
+
+          <div 
             onClick={() => {
               setViewingUserProfile(null);
               setActiveTab(Tab.EXPLORE);
               setActiveCategory("All");
+              setSearchQuery("");
             }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.EXPLORE 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
+            className="flex items-center gap-2 cursor-pointer shrink-0"
           >
-            <Compass size={13} />
-            <span className="hidden md:inline">Feed</span>
-          </button>
-
-          {user && (
-            <>
-              <button
-                id="tab-boards-btn"
-                onClick={() => {
-                  setViewingUserProfile(null);
-                  setActiveTab(Tab.BOARDS);
+            {/* CAMERA LENS ICON */}
+            <div className="w-8 h-8 rounded-full overflow-hidden border border-red-500/10 shadow-xs ring-1 ring-red-500/20 bg-white p-0.5 flex items-center justify-center">
+              <img 
+                src="/src/assets/images/hi_photo_logo_1779652786707.png" 
+                alt="hi photo logo" 
+                className="w-full h-full object-cover scale-110" 
+                onError={(e) => {
+                  (e.target as any).style.display = 'none';
                 }}
-                className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-                  activeTab === Tab.BOARDS 
-                    ? "bg-red-600 text-white shadow-xs" 
-                    : "text-gray-500 hover:text-red-500"
-                }`}
-              >
-                <FolderHeart size={13} />
-                <span className="hidden md:inline">Boards</span>
-              </button>
-            </>
-          )}
+              />
+            </div>
+            <span className="font-display text-sm md:text-base font-extrabold tracking-tight bg-linear-to-r from-red-600 to-orange-500 bg-clip-text text-transparent hidden sm:inline">
+              hi photo
+            </span>
+          </div>
+        </div>
 
-          <button
-            id="tab-chatroom-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.CHATROOM);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.CHATROOM 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <MessageSquare size={13} />
-            <span className="hidden md:inline">Chats</span>
-          </button>
-
-          <button
-            id="tab-ai-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.AI_INSPIRE);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.AI_INSPIRE 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <Bot size={13} />
-            <span className="hidden md:inline">Pina AI</span>
-          </button>
-
-          <button
-            id="tab-create-photo-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.CREATE);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.CREATE 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <PlusCircle size={13} />
-            <span className="hidden md:inline">Create Hi Photo</span>
-          </button>
-
-          <button
-            id="tab-settings-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.SETTINGS);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.SETTINGS 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <Settings size={13} />
-            <span className="hidden md:inline">Settings</span>
-          </button>
-
-          <button
-            id="tab-about-btn"
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.ABOUT);
-            }}
-            className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === Tab.ABOUT 
-                ? "bg-red-600 text-white shadow-xs" 
-                : "text-gray-500 hover:text-red-500"
-            }`}
-          >
-            <Info size={13} />
-            <span className="hidden md:inline">About</span>
-          </button>
-
-          {isUserAdmin && (
-            <button
-              id="tab-admin-dashboard-btn"
-              onClick={() => {
-                setViewingUserProfile(null);
-                setActiveTab(Tab.ADMIN_DASHBOARD);
-              }}
-              className={`px-3 py-2 text-[11px] font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-                activeTab === Tab.ADMIN_DASHBOARD 
-                  ? "bg-blue-600 text-white shadow-xs animate-pulse" 
-                  : "text-blue-500 hover:text-blue-600 hover:bg-blue-50"
-              }`}
-            >
-              <ShieldAlert size={13} />
-              <span className="hidden md:inline">Admin Dash</span>
-            </button>
-          )}
-        </nav>
-
-        {/* Global Search Box desktop */}
+        {/* Middle: Global Search Box (Desktop view only) */}
         <div className="grow max-w-sm relative hidden lg:block">
           <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400 pointer-events-none">
             <Search size={13} />
@@ -905,7 +907,7 @@ export default function App() {
           <input
             id="global-search-input"
             type="text"
-            placeholder="Search ultra HD tags..."
+            placeholder="Search beautiful vibes..."
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -927,49 +929,113 @@ export default function App() {
           )}
         </div>
 
-        {/* Profile / auth state handler */}
-        <div className="flex items-center gap-2 shrink-0">
-          {authChecking ? (
-            <span className="w-5 h-5 rounded-full border-2 border-gray-150 border-t-red-600 animate-spin shrink-0" />
-          ) : user ? (
-            <div className="flex items-center gap-1.5">
-              <button
-                id="navbar-profile-btn"
-                onClick={() => {
-                  setViewingUserProfile(null);
-                  setActiveTab(Tab.PROFILE);
-                }}
-                className={`w-8.5 h-8.5 rounded-full overflow-hidden border transition-all cursor-pointer shrink-0 ${
-                  activeTab === Tab.PROFILE && !viewingUserProfile ? "ring-2 ring-red-500 border-white" : "border-gray-150"
-                }`}
-                title="Your Profile"
-              >
-                <img 
-                  src={user.photoURL} 
-                  alt={user.displayName} 
-                  className="w-full h-full object-cover" 
-                  referrerPolicy="no-referrer"
-                />
-              </button>
-
-              <button
-                id="signout-launcher"
-                onClick={handleSignOut}
-                className="p-1.5 text-gray-400 hover:text-red-500 rounded-full hover:bg-gray-150 transition-colors cursor-pointer"
-                title="Sign Out"
-              >
-                <LogOut size={13} />
-              </button>
-            </div>
-          ) : (
+        {/* Right Side: Tab shortcuts on mobile + Avatar / Auth trigger */}
+        <div className="flex items-center gap-1.5 md:gap-3 shrink-0 ml-auto">
+          
+          {/* Mobile Specific Micro Tab Shortcuts (Taps trigger direct route shifts) */}
+          <div className="flex lg:hidden items-center gap-1.5 mr-1 text-gray-400">
             <button
-              id="signup-launcher-btn"
-              onClick={() => setAuthModalOpen(true)}
-              className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-full transition-transform active:scale-95 cursor-pointer shadow-md shadow-red-100"
+              onClick={() => {
+                setViewingUserProfile(null);
+                setActiveTab(Tab.EXPLORE);
+              }}
+              className={`p-2 rounded-full transition-colors cursor-pointer ${
+                activeTab === Tab.EXPLORE 
+                  ? "text-red-500 bg-red-500/10" 
+                  : "hover:text-red-500 active:scale-90"
+              }`}
+              title="Feed Explorer"
             >
-              Sign In
+              <Compass size={16} />
             </button>
-          )}
+            <button
+              onClick={() => {
+                setViewingUserProfile(null);
+                setActiveTab(Tab.CREATE);
+              }}
+              className={`p-2 rounded-full transition-colors cursor-pointer ${
+                activeTab === Tab.CREATE 
+                  ? "text-red-500 bg-red-500/10" 
+                  : "hover:text-red-500 active:scale-90"
+              }`}
+              title="Create Inspo"
+            >
+              <PlusCircle size={16} />
+            </button>
+            <button
+              onClick={() => {
+                setViewingUserProfile(null);
+                setActiveTab(Tab.CHATROOM);
+              }}
+              className={`p-2 rounded-full transition-colors cursor-pointer ${
+                activeTab === Tab.CHATROOM 
+                  ? "text-red-500 bg-red-500/10" 
+                  : "hover:text-red-500 active:scale-90"
+              }`}
+              title="Interactive Rooms"
+            >
+              <MessageSquare size={16} />
+            </button>
+            <button
+              onClick={() => {
+                setViewingUserProfile(null);
+                setActiveTab(Tab.AI_INSPIRE);
+              }}
+              className={`p-2 rounded-full transition-colors cursor-pointer ${
+                activeTab === Tab.AI_INSPIRE 
+                  ? "text-red-500 bg-red-500/10" 
+                  : "hover:text-red-500 active:scale-90"
+              }`}
+              title="hi photo ai (Pina)"
+            >
+              <Bot size={16} />
+            </button>
+          </div>
+
+          {/* Profile Auth state action */}
+          <div className="flex items-center gap-2">
+            {authChecking ? (
+              <span className="w-5 h-5 rounded-full border-2 border-gray-150 border-t-red-600 animate-spin shrink-0" />
+            ) : user ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  id="navbar-profile-btn"
+                  onClick={() => {
+                    setViewingUserProfile(null);
+                    setActiveTab(Tab.PROFILE);
+                  }}
+                  className={`w-8.5 h-8.5 rounded-full overflow-hidden border transition-all cursor-pointer shrink-0 ${
+                    activeTab === Tab.PROFILE && !viewingUserProfile ? "ring-2 ring-red-500 border-white" : "border-gray-150"
+                  }`}
+                  title="Your Profile"
+                >
+                  <img 
+                    src={user.photoURL} 
+                    alt={user.displayName} 
+                    className="w-full h-full object-cover" 
+                    referrerPolicy="no-referrer"
+                  />
+                </button>
+
+                <button
+                  id="signout-launcher"
+                  onClick={handleSignOut}
+                  className="p-1.5 text-gray-400 hover:text-red-500 rounded-full hover:bg-gray-150 transition-colors cursor-pointer hidden md:block"
+                  title="Sign Out"
+                >
+                  <LogOut size={13} />
+                </button>
+              </div>
+            ) : (
+              <button
+                id="signup-launcher-btn"
+                onClick={() => setAuthModalOpen(true)}
+                className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-full transition-transform active:scale-95 cursor-pointer shadow-md shadow-red-100 shrink-0"
+              >
+                Sign In
+              </button>
+            )}
+          </div>
         </div>
 
       </header>
@@ -1002,8 +1068,125 @@ export default function App() {
         </div>
       </div>
 
-      {/* 2. CORE ROUTER CANVAS */}
-      <main className="grow flex flex-col pb-20 md:pb-0">
+      {/* 2. DYNAMIC WORKSPACE WITH INTEGRATED RESPONSIVE SIDEBAR */}
+      <div className="flex grow relative min-h-0 w-full overflow-hidden">
+        
+        {/* RESPONSIVE FLOATING SIDEBAR OVERLAY FOR MOBILE VIEW */}
+        {sidebarOpen && (
+          <div 
+            id="mobile-sidebar-backdrop"
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 bg-black/45 backdrop-blur-xs z-40 lg:hidden transition-opacity duration-300"
+          />
+        )}
+
+        {/* INTEGRATED SIDEBAR */}
+        <aside 
+          id="app-sidebar-nav"
+          className={`shrink-0 z-45 transition-all duration-300 ease-in-out fixed inset-y-0 left-0 lg:static ${
+            sidebarOpen ? "w-64 translate-x-0" : "w-0 -translate-x-full lg:translate-x-0 lg:w-16"
+          } flex flex-col border-r h-full overflow-hidden ${
+            currentTheme === "cosmic" 
+              ? "bg-neutral-950 border-neutral-800 text-white" 
+              : currentTheme === "warm"
+              ? "bg-[#faf8f5] border-amber-200/50 text-amber-950"
+              : "bg-white border-gray-150 text-gray-950"
+          }`}
+        >
+          {/* Sidebar interior menu */}
+          <div className="flex flex-col h-full py-5 px-3 w-64 overflow-y-auto">
+            
+            {/* Nav list */}
+            <div className="space-y-1 grow">
+              {[
+                { id: Tab.EXPLORE, label: "Feed Explorer", icon: Compass, show: true },
+                { id: Tab.BOARDS, label: "Boards Folder", icon: FolderHeart, show: !!user },
+                { id: Tab.CHATROOM, label: "Interactive Lounge", icon: MessageSquare, show: true },
+                { id: Tab.AI_INSPIRE, label: "hi photo ai", icon: Bot, show: true },
+                { id: Tab.CREATE, label: "Create Pin", icon: PlusCircle, show: true },
+                { id: Tab.SETTINGS, label: "Design Settings", icon: Settings, show: true },
+                { id: Tab.ABOUT, label: "About App", icon: Info, show: true },
+                { id: Tab.ADMIN_DASHBOARD, label: "Admin Console", icon: ShieldAlert, show: isUserAdmin, highlight: true }
+              ]
+              .filter(item => item.show)
+              .map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setViewingUserProfile(null);
+                      setActiveTab(item.id);
+                      if (window.innerWidth < 1024) {
+                        setSidebarOpen(false);
+                      }
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-3 transition-all cursor-pointer ${
+                      sidebarOpen ? "justify-start" : "justify-start lg:justify-center"
+                    } ${
+                      isActive 
+                        ? item.highlight 
+                          ? "bg-blue-600 text-white shadow-md shadow-blue-500/10"
+                          : "bg-red-650 text-white shadow-md shadow-red-500/10" 
+                        : item.highlight
+                        ? "text-blue-500 hover:bg-blue-50"
+                        : currentTheme === "cosmic"
+                        ? "text-gray-400 hover:text-white hover:bg-neutral-900" 
+                        : currentTheme === "warm"
+                        ? "text-amber-900 hover:bg-amber-100/50"
+                        : "text-gray-600 hover:bg-gray-50"
+                    }`}
+                  >
+                    <Icon size={16} className="shrink-0" />
+                    <span className={`transition-opacity duration-200 ${sidebarOpen ? "opacity-100" : "opacity-0 lg:hidden"}`}>
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sidebar user container if open */}
+            {sidebarOpen && user && (
+              <div className="mt-auto border-t border-gray-100/10 pt-4 flex items-center justify-between">
+                <div className="flex items-center gap-2 overflow-hidden">
+                  <img 
+                    src={user.photoURL} 
+                    alt={user.displayName} 
+                    className="w-7 h-7 rounded-full object-cover shrink-0" 
+                    referrerPolicy="no-referrer"
+                  />
+                  <div className="text-left overflow-hidden">
+                    <p className="text-[11px] font-bold truncate">{user.displayName}</p>
+                    <p className="text-[9px] text-gray-400 truncate">Creator Profile</p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleSignOut}
+                  className="p-1.5 text-gray-400 hover:text-red-500 rounded-full hover:bg-gray-100/10 transition-colors cursor-pointer"
+                  title="Sign Out"
+                >
+                  <LogOut size={13} />
+                </button>
+              </div>
+            )}
+            
+            {sidebarOpen && !user && (
+              <div className="mt-auto border-t border-gray-100/10 pt-4">
+                <button
+                  onClick={() => setAuthModalOpen(true)}
+                  className="w-full py-2.5 bg-red-650 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors"
+                >
+                  Sign In / Register
+                </button>
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* CORE CANVAS WORKSPACE */}
+        <main className="grow flex flex-col min-w-0 min-h-0 overflow-y-auto">
         {activeTab === Tab.EXPLORE && (
           <div className="w-full max-w-7xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in flex flex-col">
             
@@ -1027,6 +1210,68 @@ export default function App() {
                 </button>
               ))}
             </div>
+
+            {/* MATCHED CREATORS / USERS SEARCH SECTION */}
+            {searchQuery && matchedUsers.length > 0 && (
+              <div className="bg-red-50/45 rounded-3xl p-5 mb-6 border border-red-100/60 font-sans">
+                <div className="flex items-center justify-between mb-3 select-none">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[12px] font-bold text-gray-800 tracking-tight uppercase font-sans">Matched Creative Profiles</span>
+                    <span className="bg-red-100 text-red-650 text-[9px] font-extrabold px-2 py-0.5 rounded-full font-mono">
+                      {matchedUsers.length} FOUND
+                    </span>
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+                  {matchedUsers.map((creator) => {
+                    const isVerifiedUser = creator.isVerified || 
+                      creator.id === "admin" ||
+                      creator.displayName?.toLowerCase().includes("akewusholaabdulbakri") ||
+                      creator.id === "akewusholaabdulbakri";
+                    
+                    return (
+                      <div 
+                        id={`searched-userCard-${creator.id}`}
+                        key={creator.id}
+                        onClick={() => handleViewUserProfile(creator.id, creator.displayName || "Explorer")}
+                        className="bg-white hover:bg-gray-50 border border-gray-150 rounded-2xl p-3.5 flex items-center gap-3 cursor-pointer duration-200 hover:-translate-y-0.5 hover:shadow-xs text-left"
+                      >
+                        <img 
+                          src={creator.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${creator.id}`}
+                          alt={creator.displayName}
+                          className="w-10 h-10 rounded-full border border-gray-100 object-cover shrink-0"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1">
+                            <h4 className="text-[11px] font-bold text-gray-800 truncate leading-tight">
+                              {creator.displayName || "Aesthetic Creator"}
+                            </h4>
+                            {isVerifiedUser && (
+                              <span className="bg-blue-500 text-white rounded-full p-[1.5px] inline-flex items-center justify-center shrink-0 w-3 h-3">
+                                <ShieldCheck size={8} className="text-white" strokeWidth={3} />
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[9px] text-gray-400 truncate mt-0.5">
+                            {creator.bio || "Inspirational aesthetics enthusiast"}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <span className="text-[8px] bg-gray-100 hover:bg-gray-150 text-gray-500 hover:text-black font-semibold px-1.5 py-0.5 rounded-md duration-75">
+                              View Profile
+                            </span>
+                            <span className="text-[8px] font-mono text-gray-400 truncate">
+                              @{creator.id.substring(0, 8)}...
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Live Search & Feed Load State */}
             {apiLoading && (
@@ -1065,10 +1310,17 @@ export default function App() {
                       : "columns-2 sm:columns-3 md:columns-4 lg:columns-5 xl:columns-6 2xl:columns-7"
                   }`}
                 >
-                  {filteredPins.map((pin) => (
-                    <div 
+                  {filteredPins.map((pin, index) => (
+                    <motion.div 
                       key={pin.id} 
                       className="break-inside-avoid mb-4"
+                      initial={{ opacity: 0, y: 15 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ 
+                        duration: 0.35, 
+                        ease: "easeOut", 
+                        delay: Math.min((index % 25) * 0.02, 0.4) 
+                      }}
                     >
                       <PinCard
                         pin={pin}
@@ -1078,7 +1330,7 @@ export default function App() {
                         onLikeToggle={handleLikeToggle}
                         onViewUserProfile={handleViewUserProfile}
                       />
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
 
@@ -1491,77 +1743,11 @@ export default function App() {
           />
         )}
       </main>
-
-      {/* MOBILE BOTTOM TAB BAR */}
-      <nav className="fixed md:hidden bottom-0 left-0 right-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur-md px-2 py-1.5">
-        <div className="flex items-center justify-between gap-1 overflow-x-auto scrollbar-none">
-          <button
-            onClick={() => {
-              setViewingUserProfile(null);
-              setActiveTab(Tab.EXPLORE);
-              setActiveCategory("All");
-            }}
-            className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${
-              activeTab === Tab.EXPLORE ? "text-red-600 bg-red-50" : "text-gray-500"
-            }`}
-          >
-            <Compass size={14} />
-            <span>Feed</span>
-          </button>
-
-          {user && (
-            <button
-              onClick={() => {
-                setViewingUserProfile(null);
-                setActiveTab(Tab.BOARDS);
-              }}
-              className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${
-                activeTab === Tab.BOARDS ? "text-red-600 bg-red-50" : "text-gray-500"
-              }`}
-            >
-              <FolderHeart size={14} />
-              <span>Boards</span>
-            </button>
-          )}
-
-          <button onClick={() => setActiveTab(Tab.CHATROOM)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.CHATROOM ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
-            <MessageSquare size={14} />
-            <span>Chats</span>
-          </button>
-          <button onClick={() => setActiveTab(Tab.AI_INSPIRE)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.AI_INSPIRE ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
-            <Bot size={14} />
-            <span>AI</span>
-          </button>
-          <button onClick={() => setActiveTab(Tab.CREATE)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.CREATE ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
-            <PlusCircle size={14} />
-            <span>Create</span>
-          </button>
-          <button onClick={() => setActiveTab(Tab.SETTINGS)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.SETTINGS ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
-            <Settings size={14} />
-            <span>Settings</span>
-          </button>
-          <button onClick={() => setActiveTab(Tab.ABOUT)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.ABOUT ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
-            <Info size={14} />
-            <span>About</span>
-          </button>
-          {user && (
-            <button onClick={() => setActiveTab(Tab.PROFILE)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.PROFILE ? "text-red-600 bg-red-50" : "text-gray-500"}`}>
-              <User size={14} />
-              <span>Profile</span>
-            </button>
-          )}
-          {isUserAdmin && (
-            <button onClick={() => setActiveTab(Tab.ADMIN_DASHBOARD)} className={`min-w-[58px] px-2 py-1.5 rounded-xl text-[10px] font-bold flex flex-col items-center gap-1 ${activeTab === Tab.ADMIN_DASHBOARD ? "text-blue-600 bg-blue-50" : "text-blue-500"}`}>
-              <ShieldAlert size={14} />
-              <span>Admin</span>
-            </button>
-          )}
-        </div>
-      </nav>
+      </div>
 
       {/* --- ADD FLOATING ACTION OVERLAY (Screenshot 2: Add a Pin or board) --- */}
       {user && (
-        <div className="fixed bottom-20 md:bottom-6 right-6 z-35 font-sans">
+        <div className="fixed bottom-6 right-6 z-35 font-sans">
           <button
             id="floating-drawer-toggle-btn"
             onClick={() => setAddDrawerOpen(!addDrawerOpen)}
