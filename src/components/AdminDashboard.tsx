@@ -22,7 +22,7 @@ import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc }
 import { UserProfile, Pin, Board } from "../types";
 
 interface AdminDashboardProps {
-  currentTheme: "standard" | "cosmic" | "warm";
+  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset";
   onBackToFeed: () => void;
   pinsCatalog: Pin[];
   boards: Board[];
@@ -167,7 +167,7 @@ export default function AdminDashboard({
   return (
     <div className="w-full max-w-4xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in font-sans">
       <div className={`border rounded-3xl p-5 md:p-8 transition-all duration-300 shadow-3xs ${
-        currentTheme === "cosmic" 
+        currentTheme === "dark" 
           ? "bg-black border-neutral-850 text-white" 
           : "bg-white border-gray-150 text-gray-900"
       }`}>
@@ -178,7 +178,7 @@ export default function AdminDashboard({
             <button
               onClick={onBackToFeed}
               className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                currentTheme === "cosmic"
+                currentTheme === "dark"
                   ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
                   : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-150"
               }`}
@@ -234,7 +234,7 @@ export default function AdminDashboard({
 
         {/* PLATFORM DIAGNOSTIC & VERIFICATION CENTER */}
         <div className={`mt-2 mb-8 p-5 rounded-2xl border ${
-          currentTheme === "cosmic" 
+          currentTheme === "dark" 
             ? "bg-neutral-905 border-neutral-800" 
             : "bg-gray-50 border-gray-150"
         }`}>
@@ -268,7 +268,7 @@ export default function AdminDashboard({
               <div 
                 key={log.id}
                 className={`p-3.5 rounded-xl border flex gap-3 text-left transition-all ${
-                  currentTheme === "cosmic" 
+                  currentTheme === "dark" 
                     ? "bg-black/40 border-neutral-850" 
                     : "bg-white border-gray-150"
                 }`}
@@ -314,7 +314,7 @@ export default function AdminDashboard({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className={`w-full pl-9.5 pr-4 py-2.5 text-xs rounded-xl border focus:outline-hidden focus:ring-1 focus:ring-blue-500 transition-all ${
-              currentTheme === "cosmic" 
+              currentTheme === "dark" 
                 ? "bg-neutral-900 border-neutral-800 text-white" 
                 : "bg-gray-50 border-gray-150 text-gray-900"
             }`}
@@ -333,10 +333,10 @@ export default function AdminDashboard({
           </div>
         ) : (
           <div className="overflow-hidden rounded-2xl border border-gray-100/10">
-            <div className={`overflow-x-auto ${currentTheme === "cosmic" ? "bg-neutral-950" : "bg-gray-50/50"}`}>
+            <div className={`overflow-x-auto ${currentTheme === "dark" ? "bg-neutral-950" : "bg-gray-50/50"}`}>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className={`border-b ${currentTheme === "cosmic" ? "border-neutral-850" : "border-gray-100"} text-gray-400 font-mono text-[9px] uppercase tracking-wider`}>
+                  <tr className={`border-b ${currentTheme === "dark" ? "border-neutral-850" : "border-gray-100"} text-gray-400 font-mono text-[9px] uppercase tracking-wider`}>
                     <th className="py-3 px-4">User profile details</th>
                     <th className="py-3 px-4 hidden md:table-cell">Account ID/UID</th>
                     <th className="py-3 px-4 text-center">Status Badge</th>
@@ -351,7 +351,7 @@ export default function AdminDashboard({
                         id={`user-row-${u.id}`}
                         key={u.id} 
                         className={`transition-colors ${
-                          currentTheme === "cosmic" 
+                          currentTheme === "dark" 
                             ? "hover:bg-neutral-900/60" 
                             : "hover:bg-gray-100/60"
                         }`}
