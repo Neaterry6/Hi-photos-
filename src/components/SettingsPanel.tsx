@@ -44,8 +44,8 @@ export type SettingsView =
 
 interface SettingsPanelProps {
   user: UserProfile | null;
-  currentTheme: "standard" | "cosmic" | "warm";
-  setCurrentTheme: (theme: "standard" | "cosmic" | "warm") => void;
+  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset";
+  setCurrentTheme: (theme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset") => void;
   gridDensity: "comfort" | "cozy";
   setGridDensity: (density: "comfort" | "cozy") => void;
   displayNameInput: string;
@@ -103,14 +103,14 @@ export default function SettingsPanel({
 
   const renderHeader = (title: string, onBack: () => void, subtitle?: string) => (
     <div className={`pb-4 mb-6 border-b ${
-      currentTheme === "cosmic" ? "border-neutral-800" : "border-gray-150"
+      currentTheme === "dark" ? "border-neutral-800" : "border-gray-150"
     }`}>
       <div className="flex items-center gap-4">
         <button
           onClick={onBack}
           aria-label="Back"
           className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-            currentTheme === "cosmic"
+            currentTheme === "dark"
               ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
               : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-150"
           }`}
@@ -130,7 +130,7 @@ export default function SettingsPanel({
   return (
     <div className="w-full max-w-xl mx-auto py-4 px-4 grow animate-fade-in font-sans">
       <div className={`border rounded-3xl p-5 md:p-6 shadow-3xs transition-all duration-300 ${
-        currentTheme === "cosmic" 
+        currentTheme === "dark" 
           ? "bg-black border-neutral-850 text-white" 
           : "bg-white border-gray-150 text-gray-900"
       }`}>
@@ -140,12 +140,12 @@ export default function SettingsPanel({
           <div>
             {/* Centered header as seen in settings screenshot */}
             <div className={`flex items-center justify-between pb-4 mb-5 border-b ${
-              currentTheme === "cosmic" ? "border-neutral-850" : "border-gray-100"
+              currentTheme === "dark" ? "border-neutral-850" : "border-gray-100"
             }`}>
               <button
                 onClick={onBackToFeed}
                 className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                  currentTheme === "cosmic"
+                  currentTheme === "dark"
                     ? "bg-neutral-850 hover:bg-neutral-850 text-white border border-neutral-700"
                     : "bg-gray-100 hover:bg-gray-150 text-gray-800 border border-gray-150"
                 }`}
@@ -316,7 +316,7 @@ export default function SettingsPanel({
 
               {/* Diagnostic Tools Section */}
               <div className={`pt-4 border-t ${
-                currentTheme === "cosmic" ? "border-neutral-850" : "border-gray-100"
+                currentTheme === "dark" ? "border-neutral-850" : "border-gray-100"
               }`}>
                 <button
                   onClick={onClearCachedSettings}
@@ -392,27 +392,30 @@ export default function SettingsPanel({
                   {/* Themes setting right inside Account Management */}
                   <div>
                     <span className="font-semibold text-sm block mb-2">Theme</span>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2 mb-3">
                       <button
-                        onClick={() => setCurrentTheme("standard")}
+                        onClick={() => setCurrentTheme("white")}
                         className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
-                          currentTheme === "standard"
+                          currentTheme === "white"
                             ? "bg-red-600 border-red-600 text-white"
                             : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
                         }`}
                       >
-                        Cream Light
+                        ☀️ White Theme
                       </button>
                       <button
-                        onClick={() => setCurrentTheme("cosmic")}
+                        onClick={() => setCurrentTheme("dark")}
                         className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
-                          currentTheme === "cosmic"
+                          currentTheme === "dark"
                             ? "bg-red-650 border-red-600 text-white"
                             : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-250"
                         }`}
                       >
-                        Cosmic Dark
+                        🌙 Dark Theme
                       </button>
+                    </div>
+                    <span className="font-semibold text-sm block mb-2">Multi-theme styles</span>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                       <button
                         onClick={() => setCurrentTheme("warm")}
                         className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
@@ -423,13 +426,43 @@ export default function SettingsPanel({
                       >
                         Studio Linen
                       </button>
+                      <button
+                        onClick={() => setCurrentTheme("ocean")}
+                        className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
+                          currentTheme === "ocean"
+                            ? "bg-sky-600 border-sky-600 text-white"
+                            : "bg-sky-50 hover:bg-sky-100 text-sky-900 border-sky-200"
+                        }`}
+                      >
+                        Ocean Mist
+                      </button>
+                      <button
+                        onClick={() => setCurrentTheme("forest")}
+                        className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
+                          currentTheme === "forest"
+                            ? "bg-emerald-600 border-emerald-600 text-white"
+                            : "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200"
+                        }`}
+                      >
+                        Forest Glow
+                      </button>
+                      <button
+                        onClick={() => setCurrentTheme("sunset")}
+                        className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
+                          currentTheme === "sunset"
+                            ? "bg-rose-600 border-rose-600 text-white"
+                            : "bg-rose-50 hover:bg-rose-100 text-rose-900 border-rose-200"
+                        }`}
+                      >
+                        Sunset Pop
+                      </button>
                     </div>
                   </div>
                 </div>
               </div>
 
               <div className={`pt-4 border-t ${
-                currentTheme === "cosmic" ? "border-neutral-850" : "border-gray-100"
+                currentTheme === "dark" ? "border-neutral-850" : "border-gray-100"
               }`}>
                 <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Deactivation and deletion</h3>
                 
@@ -506,7 +539,7 @@ export default function SettingsPanel({
                   value={displayNameInput}
                   onChange={(e) => setDisplayNameInput(e.target.value)}
                   className={`w-full px-4 py-2.5 rounded-xl border text-sm focus:outline-hidden focus:ring-1 focus:ring-red-500 ${
-                    currentTheme === "cosmic" 
+                    currentTheme === "dark" 
                       ? "bg-neutral-900 border-neutral-700 text-white" 
                       : "bg-white border-gray-200 text-gray-950"
                   }`}
@@ -523,7 +556,7 @@ export default function SettingsPanel({
                   onChange={(e) => setBioInput(e.target.value)}
                   placeholder="Tell us about yourself..."
                   className={`w-full px-4 py-2.5 rounded-xl border text-sm focus:outline-hidden focus:ring-1 focus:ring-red-500 resize-none ${
-                    currentTheme === "cosmic" 
+                    currentTheme === "dark" 
                       ? "bg-neutral-900 border-neutral-700 text-white" 
                       : "bg-white border-gray-200 text-gray-950"
                   }`}
@@ -652,7 +685,7 @@ export default function SettingsPanel({
                     value={pinterestAccount}
                     onChange={(e) => setPinterestAccount(e.target.value)}
                     className={`w-full pl-[92px] pr-4 py-2.5 rounded-xl border text-sm focus:outline-hidden focus:ring-1 focus:ring-red-500 font-mono ${
-                      currentTheme === "cosmic" 
+                      currentTheme === "dark" 
                         ? "bg-neutral-900 border-neutral-700 text-white" 
                         : "bg-white border-gray-200 text-gray-950"
                     }`}

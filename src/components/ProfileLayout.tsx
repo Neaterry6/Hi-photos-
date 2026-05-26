@@ -23,7 +23,7 @@ interface ProfileLayoutProps {
   boards: Board[];
   pinsCatalog: Pin[];
   onSelectPin: (pinId: string) => void;
-  currentTheme: "standard" | "cosmic" | "warm";
+  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset";
   handleProfileImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   updatingProfile: boolean;
   onCreateBoard: (name: string, description: string) => Promise<void>;
@@ -103,7 +103,7 @@ export default function ProfileLayout({
   return (
     <div className="w-full max-w-4xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in font-sans">
       <div className={`border rounded-3xl p-5 md:p-8 transition-all duration-300 shadow-3xs ${
-        currentTheme === "cosmic" 
+        currentTheme === "dark" 
           ? "bg-black border-neutral-850 text-white" 
           : "bg-white border-gray-150 text-gray-900"
       }`}>
@@ -113,7 +113,7 @@ export default function ProfileLayout({
           <button
             onClick={onNavigateBack}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              currentTheme === "cosmic"
+              currentTheme === "dark"
                 ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
                 : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-150"
             }`}
@@ -125,7 +125,7 @@ export default function ProfileLayout({
           <button
             onClick={handleShareProfile}
             className={`w-10 h-10 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              currentTheme === "cosmic"
+              currentTheme === "dark"
                 ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
                 : "bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-150"
             }`}
@@ -141,7 +141,7 @@ export default function ProfileLayout({
           {/* Avatar Profile Uploader */}
           <div className="relative group/avatar mb-4">
             <div className={`w-28 h-28 rounded-full overflow-hidden border-2 shrink-0 relative shadow-sm ${
-              currentTheme === "cosmic" ? "border-neutral-850 bg-neutral-900" : "border-red-500/10 bg-gray-50"
+              currentTheme === "dark" ? "border-neutral-850 bg-neutral-900" : "border-red-500/10 bg-gray-50"
             }`}>
               <img
                 src={activeProfile.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${activeProfile.id}`}
@@ -232,7 +232,7 @@ export default function ProfileLayout({
               id="profile-edit-btn"
               onClick={onEditProfileTrigger}
               className={`px-6 py-2.5 text-xs font-bold rounded-full transition-transform active:scale-95 cursor-pointer mb-8 relative ${
-                currentTheme === "cosmic"
+                currentTheme === "dark"
                   ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
                   : "bg-gray-100 hover:bg-gray-150 text-gray-800 border border-gray-150"
               }`}
@@ -269,7 +269,7 @@ export default function ProfileLayout({
                 id="profile-message-btn"
                 onClick={() => onStartDirectChat?.(viewingUserProfile)}
                 className={`px-6 py-2.5 text-xs font-bold rounded-full transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5 ${
-                  currentTheme === "cosmic"
+                  currentTheme === "dark"
                     ? "bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700"
                     : "bg-gray-100 hover:bg-gray-150 text-gray-800 border border-gray-150"
                 }`}
@@ -284,7 +284,7 @@ export default function ProfileLayout({
         {/* TABS SELECTOR SYSTEM (Screenshot 3 Created / Saved tabs) */}
         <div className="pb-10">
           <div className={`flex justify-center border-b mb-6 focus:outline-hidden ${
-            currentTheme === "cosmic" ? "border-neutral-850" : "border-gray-100"
+            currentTheme === "dark" ? "border-neutral-850" : "border-gray-100"
           }`}>
             <div className="flex gap-8 relative">
               <button
@@ -334,7 +334,7 @@ export default function ProfileLayout({
                         key={pin.id} 
                         onClick={() => onSelectPin(pin.id)}
                         className={`group cursor-zoom-in text-left p-2 rounded-2xl border hover:shadow-2xs transition-all relative ${
-                          currentTheme === "cosmic" 
+                          currentTheme === "dark" 
                             ? "bg-neutral-900 border-neutral-800"
                             : "bg-gray-50 border-gray-150"
                         }`}
