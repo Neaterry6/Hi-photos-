@@ -149,8 +149,8 @@ export default function App() {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
 
   // Custom Settings configuration states (Screenshot 5 / 7 details)
-  const [currentTheme, setCurrentTheme] = useState<"standard" | "cosmic" | "warm">(() => {
-    return (localStorage.getItem("hi_photo_theme") as any) || "standard";
+  const [currentTheme, setCurrentTheme] = useState<"white" | "dark" | "warm" | "ocean" | "forest" | "sunset">(() => {
+    return (localStorage.getItem("hi_photo_theme") as any) || "white";
   });
   const [gridDensity, setGridDensity] = useState<"comfort" | "cozy">(() => {
     return (localStorage.getItem("hi_photo_grid_density") as any) || "comfort";
@@ -891,14 +891,20 @@ export default function App() {
 
   // Theme application class mapping
   const getThemeClass = () => {
-    if (currentTheme === "cosmic") return "bg-neutral-900 text-gray-100 theme-dark";
+    if (currentTheme === "dark") return "bg-neutral-900 text-gray-100 theme-dark";
     if (currentTheme === "warm") return "bg-[#faf8f5] text-amber-950 theme-warm";
+    if (currentTheme === "ocean") return "bg-sky-50 text-sky-950 theme-ocean";
+    if (currentTheme === "forest") return "bg-emerald-50 text-emerald-950 theme-forest";
+    if (currentTheme === "sunset") return "bg-rose-50 text-rose-950 theme-sunset";
     return "bg-white text-gray-900";
   };
 
   const getHeaderClass = () => {
-    if (currentTheme === "cosmic") return "bg-neutral-950/95 border-neutral-800 text-white";
+    if (currentTheme === "dark") return "bg-neutral-950/95 border-neutral-800 text-white";
     if (currentTheme === "warm") return "bg-[#f4efe8]/95 border-amber-200/50 text-amber-950";
+    if (currentTheme === "ocean") return "bg-sky-100/95 border-sky-200 text-sky-950";
+    if (currentTheme === "forest") return "bg-emerald-100/95 border-emerald-200 text-emerald-950";
+    if (currentTheme === "sunset") return "bg-rose-100/95 border-rose-200 text-rose-950";
     return "bg-white/95 border-gray-150 text-gray-950";
   };
 
@@ -917,7 +923,7 @@ export default function App() {
             id="sidebar-toggle-btn"
             onClick={() => setSidebarOpen(prev => !prev)}
             className={`p-2 rounded-full cursor-pointer transition-colors ${
-              currentTheme === "cosmic" 
+              currentTheme === "dark" 
                 ? "hover:bg-neutral-800 text-gray-300 hover:text-white" 
                 : currentTheme === "warm"
                 ? "hover:bg-amber-100 text-amber-900"
@@ -969,7 +975,7 @@ export default function App() {
               setActiveTab(Tab.EXPLORE);
             }}
             className={`w-full pl-9 pr-8 py-2 text-xs rounded-full border border-transparent transition-all focus:outline-hidden ${
-              currentTheme === "cosmic" 
+              currentTheme === "dark" 
                 ? "bg-neutral-800 text-white focus:bg-neutral-700" 
                 : "bg-gray-100 text-gray-900 focus:bg-white focus:border-gray-250"
             }`}
@@ -1141,7 +1147,7 @@ export default function App() {
           className={`shrink-0 z-45 transition-all duration-300 ease-in-out fixed inset-y-0 left-0 lg:static ${
             sidebarOpen ? "w-64 translate-x-0" : "w-0 -translate-x-full lg:translate-x-0 lg:w-16"
           } flex flex-col border-r h-full overflow-hidden ${
-            currentTheme === "cosmic" 
+            currentTheme === "dark" 
               ? "bg-neutral-950 border-neutral-800 text-white" 
               : currentTheme === "warm"
               ? "bg-[#faf8f5] border-amber-200/50 text-amber-950"
@@ -1186,7 +1192,7 @@ export default function App() {
                           : "bg-red-650 text-white shadow-md shadow-red-500/10" 
                         : item.highlight
                         ? "text-blue-500 hover:bg-blue-50"
-                        : currentTheme === "cosmic"
+                        : currentTheme === "dark"
                         ? "text-gray-400 hover:text-white hover:bg-neutral-900" 
                         : currentTheme === "warm"
                         ? "text-amber-900 hover:bg-amber-100/50"
@@ -1585,7 +1591,7 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Platform info (cols-5) */}
               <div className={`lg:col-span-5 p-6 rounded-3xl border shadow-4xs ${
-                currentTheme === "cosmic" 
+                currentTheme === "dark" 
                   ? "bg-neutral-900 border-neutral-800 text-white" 
                   : "bg-white border-gray-100 text-gray-950"
               }`}>
@@ -1644,7 +1650,7 @@ export default function App() {
 
               {/* Right Column: Meet the Dev Akewushola Abdulbakri Temitope (cols-7) */}
               <div className={`lg:col-span-7 p-6 rounded-3xl border shadow-4xs ${
-                currentTheme === "cosmic" 
+                currentTheme === "dark" 
                   ? "bg-neutral-900 border-neutral-800 text-white" 
                   : "bg-white border-gray-100 text-gray-950"
               }`}>
