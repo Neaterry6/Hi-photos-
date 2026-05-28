@@ -294,11 +294,12 @@ export default function App() {
           
           // Auto-escalate the platform admin email
           const isAdminEmail = fbUser.email === "akewusholaabdulbakri101@gmail.com";
-          if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isVerified)) {
+          if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isVerified || !currentUserProfile.followerBoost)) {
             currentUserProfile = {
               ...currentUserProfile,
               isAdmin: true,
-              isVerified: true
+              isVerified: true,
+              followerBoost: Math.max(currentUserProfile.followerBoost || 0, 15000)
             };
             try {
               await setDoc(userDocRef, currentUserProfile, { merge: true });
@@ -1547,8 +1548,8 @@ export default function App() {
               }
             }}
             onStartDirectChat={handleStartDirectChat}
-            followerCount={viewingUserProfile ? followsCatalog.filter(f => f.followingId === viewingUserProfile.id).length : followsCatalog.filter(f => f.followingId === user?.id).length}
-            followingCount={viewingUserProfile ? followsCatalog.filter(f => f.followerId === viewingUserProfile.id).length : followsCatalog.filter(f => f.followerId === user?.id).length}
+            followerCount={(viewingUserProfile ? Math.max(followsCatalog.filter(f => f.followingId === viewingUserProfile.id).length, viewingUserProfile.followerBoost || 0) : Math.max(followsCatalog.filter(f => f.followingId === user?.id).length, user?.followerBoost || 0))}
+            followingCount={(viewingUserProfile ? Math.max(followsCatalog.filter(f => f.followerId === viewingUserProfile.id).length, viewingUserProfile.followingBoost || 0) : Math.max(followsCatalog.filter(f => f.followerId === user?.id).length, user?.followingBoost || 0))}
           />
         )}
 
