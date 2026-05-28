@@ -129,14 +129,16 @@ export default function PinDetailModal({
   };
 
   const relatedPins = getRelatedPins();
+  const likesTotal = Math.max(pin.likedBy?.length || 0, pin.likesCount || 0);
+  const commentsTotal = comments.length + (pin.commentBoostCount || 0);
 
   // Dynamically sort the related pins based on selected filter ("default", "newest" or "liked")
   const sortedRelatedPins = [...relatedPins].sort((a, b) => {
     if (relatedSortBy === "newest") {
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     } else if (relatedSortBy === "liked") {
-      const aLikes = a.likedBy?.length || a.likesCount || 0;
-      const bLikes = b.likedBy?.length || b.likesCount || 0;
+      const aLikes = Math.max(a.likedBy?.length || 0, a.likesCount || 0);
+      const bLikes = Math.max(b.likedBy?.length || 0, b.likesCount || 0);
       return bLikes - aLikes;
     }
     return 0; // Maintain natural default order
@@ -472,7 +474,7 @@ export default function PinDetailModal({
                     <Heart size={16} fill={isLiked ? "currentColor" : "none"} />
                   </button>
                   <span className="text-xs font-semibold text-gray-600 shrink-0 select-none">
-                    {pin.likedBy?.length || pin.likesCount} likes
+                    {likesTotal} likes
                   </span>
                 </div>
               </div>
@@ -572,7 +574,7 @@ export default function PinDetailModal({
                 <h3 className="text-xs font-bold text-gray-900 mb-3 uppercase tracking-wider pl-0.5 flex items-center gap-1.5">
                   <span>Comments</span>
                   <span className="bg-gray-150 text-gray-600 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                    {comments.length}
+                    {commentsTotal}
                   </span>
                 </h3>
 
@@ -580,7 +582,7 @@ export default function PinDetailModal({
                 <div className="space-y-3.5 max-h-48 overflow-y-auto pr-2 mb-4">
                   {comments.length === 0 ? (
                     <p className="text-xs text-gray-400 italic py-4 pl-0.5 font-sans">
-                      No comments left yet. Write down the first aesthetic note!
+                      {pin.commentBoostCount ? `${pin.commentBoostCount.toLocaleString()} boosted comments are included in the public total.` : "No comments left yet. Write down the first aesthetic note!"}
                     </p>
                   ) : (
                     comments.map((comment) => (
@@ -731,7 +733,7 @@ export default function PinDetailModal({
                   <div className="flex items-center justify-between gap-1 mt-1 text-[9px] text-gray-400 font-mono uppercase tracking-wider">
                     <span className="truncate">{rp.category} • by {rp.authorName}</span>
                     <span className="shrink-0 text-red-500 font-semibold bg-red-50 px-1.5 py-0.5 rounded-md">
-                      ♥ {rp.likedBy?.length || rp.likesCount || 0}
+                      ♥ {Math.max(rp.likedBy?.length || 0, rp.likesCount || 0)}
                     </span>
                   </div>
                 </div>
