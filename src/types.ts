@@ -8,6 +8,8 @@ export interface UserProfile {
   createdAt: string; // ISO String
   isVerified?: boolean;
   isAdmin?: boolean;
+  followerBoost?: number;
+  followingBoost?: number;
 }
 
 export interface PrivateUserInfo {
@@ -31,6 +33,7 @@ export interface Pin {
   createdAt: string; // ISO String
   videoUrl?: string;
   mediaType?: "image" | "video";
+  commentBoostCount?: number;
 }
 
 export interface PinComment {

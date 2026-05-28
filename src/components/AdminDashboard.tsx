@@ -15,10 +15,13 @@ import {
   Settings as SettingsIcon,
   RefreshCw,
   LogOut,
-  ArrowLeft
+  ArrowLeft,
+  Heart,
+  MessageCircle,
+  UserPlus
 } from "lucide-react";
 import { db } from "../firebase";
-import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc } from "firebase/firestore";
+import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, getDoc } from "firebase/firestore";
 import { UserProfile, Pin, Board } from "../types";
 
 interface AdminDashboardProps {
@@ -38,6 +41,12 @@ export default function AdminDashboard({
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [boostingTarget, setBoostingTarget] = useState<string | null>(null);
+  const [followerBoostUserId, setFollowerBoostUserId] = useState("admin");
+  const [followerBoostAmount, setFollowerBoostAmount] = useState("15000");
+  const [selectedPinId, setSelectedPinId] = useState("");
+  const [pinLikesAmount, setPinLikesAmount] = useState("15000");
+  const [pinCommentsAmount, setPinCommentsAmount] = useState("500");
 
   // Platform Diagnostic validation checks
   const [runningDiagnostics, setRunningDiagnostics] = useState(false);
@@ -131,7 +140,8 @@ export default function AdminDashboard({
           photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=admin",
           createdAt: new Date().toISOString(),
           isAdmin: true,
-          isVerified: true
+          isVerified: true,
+          followerBoost: 15000
         }
       ]);
       setLoading(false);
@@ -139,6 +149,20 @@ export default function AdminDashboard({
 
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (usersList.length > 0 && (!followerBoostUserId || followerBoostUserId === "admin")) {
+      const adminUser = usersList.find(u => u.id === "admin" || u.isAdmin || u.email === "akewusholaabdulbakri101@gmail.com" || u.displayName?.toLowerCase().includes("akewusholaabdulbakri"));
+      if (adminUser) setFollowerBoostUserId(adminUser.id);
+    }
+  }, [usersList, followerBoostUserId]);
+
+  useEffect(() => {
+    if (!selectedPinId && pinsCatalog.length > 0) {
+      const adminPin = pinsCatalog.find(p => p.authorId === "admin" || p.authorName?.toLowerCase().includes("admin") || p.authorName?.toLowerCase().includes("akewusholaabdulbakri"));
+      setSelectedPinId((adminPin || pinsCatalog[0]).id);
+    }
+  }, [pinsCatalog, selectedPinId]);
 
   const handleToggleVerification = async (targetUser: UserProfile) => {
     setUpdatingUserId(targetUser.id);
@@ -153,6 +177,80 @@ export default function AdminDashboard({
       alert("Error: " + err.message);
     } finally {
       setUpdatingUserId(null);
+    }
+  };
+
+  const normalizeBoostAmount = (value: string) => {
+    const parsed = Number.parseInt(value.replace(/,/g, ""), 10);
+    if (!Number.isFinite(parsed) || parsed < 0) return 0;
+    return Math.min(parsed, 100000000);
+  };
+
+  const handleApplyFollowerBoost = async () => {
+    const targetId = followerBoostUserId.trim();
+    if (!targetId) {
+      alert("Select a user account before applying a follower boost.");
+      return;
+    }
+
+    const boostAmount = normalizeBoostAmount(followerBoostAmount);
+    setBoostingTarget(`followers-${targetId}`);
+    try {
+      await updateDoc(doc(db, "users", targetId), {
+        followerBoost: boostAmount
+      });
+      alert(`Follower boost saved: ${boostAmount.toLocaleString()} displayed followers.`);
+    } catch (err: any) {
+      console.error("Failed to boost followers:", err.message);
+      alert("Error boosting followers: " + err.message);
+    } finally {
+      setBoostingTarget(null);
+    }
+  };
+
+  const handleApplyPinBoost = async () => {
+    const targetPin = pinsCatalog.find(pin => pin.id === selectedPinId);
+    if (!targetPin) {
+      alert("Select a post before applying like and comment boosts.");
+      return;
+    }
+
+    const boostedLikes = normalizeBoostAmount(pinLikesAmount);
+    const boostedComments = normalizeBoostAmount(pinCommentsAmount);
+    setBoostingTarget(`pin-${targetPin.id}`);
+    try {
+      const pinRef = doc(db, "pins", targetPin.id);
+      const pinSnap = await getDoc(pinRef);
+      if (pinSnap.exists()) {
+        await updateDoc(pinRef, {
+          likesCount: boostedLikes,
+          commentBoostCount: boostedComments
+        });
+      } else {
+        await setDoc(pinRef, {
+          id: targetPin.id,
+          title: targetPin.title || "Boosted admin post",
+          description: targetPin.description || "",
+          imageUrl: targetPin.imageUrl || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80",
+          category: targetPin.category || "All",
+          tags: targetPin.tags || [],
+          authorId: targetPin.authorId || "admin",
+          authorName: targetPin.authorName || "Admin",
+          authorAvatar: targetPin.authorAvatar || "",
+          likesCount: boostedLikes,
+          likedBy: targetPin.likedBy || [],
+          createdAt: targetPin.createdAt || new Date().toISOString(),
+          videoUrl: targetPin.videoUrl || "",
+          mediaType: targetPin.mediaType || "image",
+          commentBoostCount: boostedComments
+        });
+      }
+      alert(`Post boost saved: ${boostedLikes.toLocaleString()} likes and ${boostedComments.toLocaleString()} boosted comments.`);
+    } catch (err: any) {
+      console.error("Failed to boost post:", err.message);
+      alert("Error boosting post: " + err.message);
+    } finally {
+      setBoostingTarget(null);
     }
   };
 
@@ -228,6 +326,130 @@ export default function AdminDashboard({
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-extrabold">{boards.length}</span>
               <span className="text-xs text-gray-400">folders</span>
+            </div>
+          </div>
+        </div>
+
+        {/* GROWTH BOOST CENTER */}
+        <div className={`mt-2 mb-8 p-5 rounded-2xl border ${
+          currentTheme === "dark" 
+            ? "bg-neutral-905 border-neutral-800" 
+            : "bg-gray-50 border-gray-150"
+        }`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <h3 className="text-xs font-bold tracking-tight flex items-center gap-2">
+                <TrendingUp size={15} className="text-emerald-500" />
+                Growth Boost Center
+              </h3>
+              <p className="text-[10px] text-gray-400 mt-0.5">Set public follower, like, and comment display totals from one neat admin panel.</p>
+            </div>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-500 bg-emerald-500/10 border border-emerald-500/15 rounded-full px-3 py-1">Admin tools</span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className={`p-4 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                  <UserPlus size={15} />
+                </span>
+                <div>
+                  <h4 className="text-[11px] font-bold">Boost account followers</h4>
+                  <p className="text-[10px] text-gray-400">Default target is 15,000 for the admin account.</p>
+                </div>
+              </div>
+
+              <label className="block text-[9px] uppercase tracking-wider font-bold text-gray-400 mb-1">User account</label>
+              <select
+                value={followerBoostUserId}
+                onChange={(e) => setFollowerBoostUserId(e.target.value)}
+                className={`w-full mb-3 px-3 py-2 text-xs rounded-xl border focus:outline-hidden focus:ring-1 focus:ring-blue-500 ${currentTheme === "dark" ? "bg-neutral-900 border-neutral-800 text-white" : "bg-gray-50 border-gray-150 text-gray-900"}`}
+              >
+                <option value="admin">admin</option>
+                {usersList.map(u => (
+                  <option key={u.id} value={u.id}>
+                    {u.displayName} — current boost {(u.followerBoost || 0).toLocaleString()}
+                  </option>
+                ))}
+              </select>
+
+              <label className="block text-[9px] uppercase tracking-wider font-bold text-gray-400 mb-1">Follower total</label>
+              <input
+                type="number"
+                min="0"
+                value={followerBoostAmount}
+                onChange={(e) => setFollowerBoostAmount(e.target.value)}
+                className={`w-full mb-3 px-3 py-2 text-xs rounded-xl border focus:outline-hidden focus:ring-1 focus:ring-blue-500 ${currentTheme === "dark" ? "bg-neutral-900 border-neutral-800 text-white" : "bg-gray-50 border-gray-150 text-gray-900"}`}
+                placeholder="15000"
+              />
+
+              <button
+                onClick={handleApplyFollowerBoost}
+                disabled={boostingTarget?.startsWith("followers-")}
+                className="w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer"
+              >
+                {boostingTarget?.startsWith("followers-") ? <RefreshCw size={12} className="animate-spin" /> : <UserCheck size={13} />}
+                Apply follower boost
+              </button>
+            </div>
+
+            <div className={`p-4 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-8 h-8 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center">
+                  <Heart size={15} />
+                </span>
+                <div>
+                  <h4 className="text-[11px] font-bold">Boost post likes & comments</h4>
+                  <p className="text-[10px] text-gray-400">Choose an admin post or any post and set engagement totals.</p>
+                </div>
+              </div>
+
+              <label className="block text-[9px] uppercase tracking-wider font-bold text-gray-400 mb-1">Post</label>
+              <select
+                value={selectedPinId}
+                onChange={(e) => setSelectedPinId(e.target.value)}
+                className={`w-full mb-3 px-3 py-2 text-xs rounded-xl border focus:outline-hidden focus:ring-1 focus:ring-blue-500 ${currentTheme === "dark" ? "bg-neutral-900 border-neutral-800 text-white" : "bg-gray-50 border-gray-150 text-gray-900"}`}
+              >
+                {pinsCatalog.map(pin => (
+                  <option key={pin.id} value={pin.id}>
+                    {pin.title || "Untitled post"} — {Math.max(pin.likedBy?.length || 0, pin.likesCount || 0).toLocaleString()} likes
+                  </option>
+                ))}
+              </select>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[9px] uppercase tracking-wider font-bold text-gray-400 mb-1">Likes</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={pinLikesAmount}
+                    onChange={(e) => setPinLikesAmount(e.target.value)}
+                    className={`w-full mb-3 px-3 py-2 text-xs rounded-xl border focus:outline-hidden focus:ring-1 focus:ring-blue-500 ${currentTheme === "dark" ? "bg-neutral-900 border-neutral-800 text-white" : "bg-gray-50 border-gray-150 text-gray-900"}`}
+                    placeholder="15000"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[9px] uppercase tracking-wider font-bold text-gray-400 mb-1">Comments</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={pinCommentsAmount}
+                    onChange={(e) => setPinCommentsAmount(e.target.value)}
+                    className={`w-full mb-3 px-3 py-2 text-xs rounded-xl border focus:outline-hidden focus:ring-1 focus:ring-blue-500 ${currentTheme === "dark" ? "bg-neutral-900 border-neutral-800 text-white" : "bg-gray-50 border-gray-150 text-gray-900"}`}
+                    placeholder="500"
+                  />
+                </div>
+              </div>
+
+              <button
+                onClick={handleApplyPinBoost}
+                disabled={!selectedPinId || boostingTarget?.startsWith("pin-")}
+                className="w-full px-4 py-2.5 bg-red-600 hover:bg-red-700 disabled:bg-red-800 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer"
+              >
+                {boostingTarget?.startsWith("pin-") ? <RefreshCw size={12} className="animate-spin" /> : <MessageCircle size={13} />}
+                Apply post boost
+              </button>
             </div>
           </div>
         </div>
