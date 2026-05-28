@@ -10,7 +10,8 @@ import {
   Grid,
   MessageCircle,
   UserPlus,
-  UserCheck
+  UserCheck,
+  ExternalLink
 } from "lucide-react";
 import { UserProfile, Board, Pin } from "../types";
 import BoardView from "./BoardView";
@@ -81,6 +82,13 @@ export default function ProfileLayout({
   const rawUsername = activeProfile.displayName 
     ? activeProfile.displayName.toLowerCase().replace(/\s+/g, "")
     : `user_${cleanEmailPrefix}`;
+  const storedPinterest = typeof window !== "undefined" 
+    ? localStorage.getItem(`hi_photo_pinterest_acc_${activeProfile.id}`) || localStorage.getItem("hi_photo_pinterest_acc") || ""
+    : "";
+  const pinterestHandle = (activeProfile.pinterestUrl || storedPinterest).trim().replace(/^@/, "");
+  const pinterestHref = pinterestHandle.startsWith("http")
+    ? pinterestHandle
+    : `https://www.pinterest.com/${pinterestHandle.replace(/^pinterest\.com\//, "")}`;
 
   // Filter Pins (sorted chronological newest-first)
   const createdPins = pinsCatalog
@@ -148,6 +156,7 @@ export default function ProfileLayout({
                 alt={activeProfile.displayName}
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).src = `https://api.dicebear.com/7.x/adventurer/svg?seed=${activeProfile.id}`; }}
               />
             </div>
 
@@ -225,6 +234,18 @@ export default function ProfileLayout({
               <span>About this account... <strong className="cursor-pointer" onClick={() => alert("This curator searches design inspirations on hi photo.")}>more</strong></span>
             )}
           </div>
+
+          {pinterestHandle && (
+            <a
+              href={pinterestHref}
+              target="_blank"
+              rel="noreferrer"
+              className="mb-5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-600 text-white text-[11px] font-extrabold shadow-sm hover:bg-red-700 transition-colors"
+            >
+              <ExternalLink size={12} />
+              <span>Linked Pinterest</span>
+            </a>
+          )}
 
           {/* Action trigger: Edit profile OR Follow + Message */}
           {!viewingUserProfile ? (
@@ -340,7 +361,13 @@ export default function ProfileLayout({
                         }`}
                       >
                         <div className="aspect-[4/5] rounded-xl overflow-hidden bg-gray-200 mb-1.5">
-                          <img src={pin.imageUrl} alt={pin.title} className="w-full h-full object-cover group-hover:scale-103 duration-300 transition-transform" />
+                          <img
+                            src={pin.imageUrl || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=900&q=80"}
+                            alt={pin.title}
+                            className="w-full h-full object-cover group-hover:scale-103 duration-300 transition-transform"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => { (e.currentTarget as HTMLImageElement).src = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=900&q=80"; }}
+                          />
                         </div>
                         <h4 className="text-[11px] font-bold truncate leading-none">{pin.title}</h4>
                         <span className="text-[8px] text-gray-400 block mt-0.5 truncate uppercase tracking-widest font-mono">{pin.category}</span>

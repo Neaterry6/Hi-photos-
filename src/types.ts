@@ -3,6 +3,8 @@ export interface UserProfile {
   displayName: string;
   photoURL?: string;
   bio?: string;
+  email?: string;
+  pinterestUrl?: string;
   createdAt: string; // ISO String
   isVerified?: boolean;
   isAdmin?: boolean;
