@@ -12,7 +12,7 @@ import {
   updateDoc
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "../firebase";
-import { Heart, Send, Check, Download, ArrowLeft, Trash2, Calendar, Share2, Flag, ShieldAlert } from "lucide-react";
+import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff } from "lucide-react";
 
 interface PinDetailModalProps {
   pinId: string;
@@ -43,6 +43,8 @@ export default function PinDetailModal({
   const [boardDropdownOpen, setBoardDropdownOpen] = useState(false);
   const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
   const user = auth.currentUser;
+  const [imageFailed, setImageFailed] = useState(false);
+  const fallbackImage = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=1200&q=80";
 
   // New state variables for clipboard copying, sorting related pins, and reporting pins
   const [copied, setCopied] = useState(false);
@@ -61,6 +63,14 @@ export default function PinDetailModal({
   useEffect(() => {
     if (!pinId) return;
 
+    const localKey = `hi_photo_pin_comments_${pinId}`;
+    try {
+      const localComments = JSON.parse(localStorage.getItem(localKey) || "[]");
+      if (Array.isArray(localComments)) setComments(localComments);
+    } catch {
+      setComments([]);
+    }
+
     const path = `pins/${pinId}/comments`;
     const q = query(collection(db, "pins", pinId, "comments"), orderBy("createdAt", "desc"));
     
@@ -69,7 +79,11 @@ export default function PinDetailModal({
       snapshot.forEach((doc) => {
         loaded.push({ id: doc.id, ...doc.data() } as PinComment);
       });
-      setComments(loaded);
+      setComments(prev => {
+        const merged = [...loaded, ...prev].filter((comment, index, arr) => arr.findIndex(c => c.id === comment.id) === index);
+        localStorage.setItem(localKey, JSON.stringify(merged));
+        return merged;
+      });
     }, (error) => {
       console.warn("Firestore connection: comments subcollection offline mode.", error);
     });
@@ -148,9 +162,15 @@ export default function PinDetailModal({
       createdAt: new Date().toISOString()
     };
 
+    setComments(prev => {
+      const next = [commentPayload, ...prev];
+      localStorage.setItem(`hi_photo_pin_comments_${pinId}`, JSON.stringify(next));
+      return next;
+    });
+    setNewCommentText("");
+
     try {
       await addDoc(collection(db, "pins", pin.id, "comments"), commentPayload);
-      setNewCommentText("");
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, path);
     } finally {
@@ -160,6 +180,11 @@ export default function PinDetailModal({
 
   const handleDeleteComment = async (commentDocId: string) => {
     const path = `pins/${pinId}/comments/${commentDocId}`;
+    setComments(prev => {
+      const next = prev.filter(comment => comment.id !== commentDocId);
+      localStorage.setItem(`hi_photo_pin_comments_${pinId}`, JSON.stringify(next));
+      return next;
+    });
     try {
       await deleteDoc(doc(db, "pins", pin.id, "comments", commentDocId));
     } catch (err) {
@@ -266,15 +291,16 @@ export default function PinDetailModal({
               />
             ) : (
               <img
-                src={pin.imageUrl}
+                src={imageFailed ? fallbackImage : (pin.imageUrl || fallbackImage)}
                 alt={pin.title}
-                className="w-full h-full object-cover max-h-[750px]"
+                className="w-full h-full object-contain max-h-[750px] bg-neutral-950"
                 referrerPolicy="no-referrer"
+                onError={() => setImageFailed(true)}
               />
             )}
             {/* 4K/HD Tag indicator */}
             <span className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-xs text-[10px] uppercase font-bold text-white px-2.5 py-1 rounded-full tracking-widest border border-white/20 shadow-xs">
-              {pin.mediaType === "video" ? "UHD 4K Video Assets" : "UHD 4K Reference"}
+              {imageFailed ? "Fallback preview loaded" : (pin.mediaType === "video" ? "UHD 4K Video Assets" : "UHD 4K Reference")}
             </span>
           </div>
 
@@ -692,8 +718,9 @@ export default function PinDetailModal({
                 >
                   <div className="aspect-[4/3] rounded-xl overflow-hidden bg-gray-100 relative mb-1.5">
                     <img
-                      src={rp.imageUrl}
+                      src={rp.imageUrl || fallbackImage}
                       alt={rp.title}
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackImage; }}
                       className="w-full h-full object-cover group-hover:scale-105 duration-300 transition-transform"
                       referrerPolicy="no-referrer"
                     />

@@ -80,6 +80,7 @@ export default function SettingsPanel({
   const [view, setView] = useState<SettingsView>("main");
   const [publicProfile, setPublicProfile] = useState(true);
   const [pinterestAccount, setPinterestAccount] = useState(() => {
+    if (user?.id) return localStorage.getItem(`hi_photo_pinterest_acc_${user.id}`) || user.pinterestUrl || "";
     return localStorage.getItem("hi_photo_pinterest_acc") || "";
   });
   
@@ -93,8 +94,11 @@ export default function SettingsPanel({
 
   const handleSavePinterest = (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem("hi_photo_pinterest_acc", pinterestAccount);
-    alert("Linked with Hi Photos handle successfully!");
+    const normalized = pinterestAccount.trim().replace(/^@/, "");
+    if (user?.id) localStorage.setItem(`hi_photo_pinterest_acc_${user.id}`, normalized);
+    localStorage.setItem("hi_photo_pinterest_acc", normalized);
+    setPinterestAccount(normalized);
+    alert("Pinterest account linked successfully!");
     setView("main");
   };
 
@@ -206,7 +210,7 @@ export default function SettingsPanel({
                     className="w-full py-3.5 flex items-center justify-between text-left group hover:opacity-85"
                   >
                     <div className="flex flex-col">
-                      <span className="font-medium text-sm">Link to Hi Photos</span>
+                      <span className="font-medium text-sm">Link Pinterest account</span>
                       {pinterestAccount && (
                         <span className="text-[10px] text-red-500 font-bold mt-0.5">@{pinterestAccount} linked</span>
                       )}
@@ -664,24 +668,24 @@ export default function SettingsPanel({
           </div>
         )}
 
-        {/* VIEW 7: LINK TO HI PHOTOS */}
+        {/* VIEW 7: LINK TO PINTEREST */}
         {view === "link_pinterest" && (
           <div>
-            {renderHeader("Link to Hi Photos", () => setView("main"), "Sync assets from your real-world Hi Photos curation board")}
+            {renderHeader("Link Pinterest account", () => setView("main"), "Add your public Pinterest username or profile URL to your Hi Photos profile")}
 
             <form onSubmit={handleSavePinterest} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
-                  Hi Photos Username or Board URL
+                  Pinterest Username or Profile URL
                 </label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400 text-sm select-none">
-                    hiphotos.com/
+                    pinterest.com/
                   </span>
                   <input
                     type="text"
                     required
-                    placeholder="yourusername"
+                    placeholder="yourusername or full URL"
                     value={pinterestAccount}
                     onChange={(e) => setPinterestAccount(e.target.value)}
                     className={`w-full pl-[92px] pr-4 py-2.5 rounded-xl border text-sm focus:outline-hidden focus:ring-1 focus:ring-red-500 font-mono ${
@@ -697,7 +701,7 @@ export default function SettingsPanel({
                 type="submit"
                 className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer transition-colors"
               >
-                Connect Hi Photos Account
+                Connect Pinterest Account
               </button>
             </form>
           </div>
