@@ -12,6 +12,8 @@ interface PinCardProps {
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
 }
 
+const getPinLikesTotal = (pin: Pin) => Math.max(pin.likedBy?.length || 0, pin.likesCount || 0);
+
 export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeToggle, onViewUserProfile }: PinCardProps) {
   const [showBoardDropdown, setShowBoardDropdown] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -116,7 +118,7 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
         <div className="absolute bottom-3 right-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-sans font-bold px-2.5 py-1 rounded-full flex items-center gap-2 z-20 shadow-xs select-none pointer-events-none transition-all duration-350 group-hover:scale-90 group-hover:opacity-0 group-focus-within:scale-90 group-focus-within:opacity-0">
           <span className="flex items-center gap-1">
             <Heart size={10} className="text-red-500" fill="currentColor" />
-            {pin.likedBy?.length !== undefined ? pin.likedBy.length : (pin.likesCount || 0)}
+            {getPinLikesTotal(pin)}
           </span>
           <span className="w-px h-2.5 bg-white/20"></span>
           <span className="flex items-center gap-1">

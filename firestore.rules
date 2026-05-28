@@ -21,11 +21,15 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isPlatformAdmin() {
+      return isSignedIn() && request.auth.token.email == 'akewusholaabdulbakri101@gmail.com';
+    }
+
     // --- ENTITY-SPECIFIC SCHEMAS (Validation Blueprints) ---
 
     function isValidUser(data) {
       return data.keys().hasAll(['id', 'displayName', 'createdAt'])
-        && data.keys().size() <= 8
+        && data.keys().size() <= 12
         && data.displayName is string
         && data.displayName.size() >= 1
         && data.displayName.size() <= 80
@@ -33,6 +37,10 @@ service cloud.firestore {
         && (!('bio' in data) || data.bio == null || (data.bio is string && data.bio.size() <= 500))
         && (!('isVerified' in data) || data.isVerified is bool)
         && (!('isAdmin' in data) || data.isAdmin is bool)
+        && (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 256))
+        && (!('pinterestUrl' in data) || data.pinterestUrl == null || (data.pinterestUrl is string && data.pinterestUrl.size() <= 500))
+        && (!('followerBoost' in data) || data.followerBoost == null || (data.followerBoost is int && data.followerBoost >= 0 && data.followerBoost <= 100000000))
+        && (!('followingBoost' in data) || data.followingBoost == null || (data.followingBoost is int && data.followingBoost >= 0 && data.followingBoost <= 100000000))
         && data.createdAt is string
         && data.createdAt.size() <= 50;
     }
@@ -49,7 +57,7 @@ service cloud.firestore {
 
     function isValidPin(data) {
       return data.keys().hasAll(['id', 'title', 'imageUrl', 'authorId', 'authorName', 'createdAt'])
-        && data.keys().size() <= 15
+        && data.keys().size() <= 16
         && isValidId(data.id)
         && data.title is string
         && data.title.size() >= 1
@@ -68,6 +76,7 @@ service cloud.firestore {
         && (!('likedBy' in data) || data.likedBy == null || (data.likedBy is list && data.likedBy.size() <= 10000))
         && (!('videoUrl' in data) || data.videoUrl == null || (data.videoUrl is string && data.videoUrl.size() <= 10000000))
         && (!('mediaType' in data) || data.mediaType == null || (data.mediaType is string && data.mediaType.size() <= 50))
+        && (!('commentBoostCount' in data) || data.commentBoostCount == null || (data.commentBoostCount is int && data.commentBoostCount >= 0 && data.commentBoostCount <= 100000000))
         && data.createdAt is string
         && data.createdAt.size() <= 50;
     }
@@ -141,9 +150,9 @@ service cloud.firestore {
       allow create: if isSignedIn() && request.auth.uid == userId && isValidUser(incoming());
       allow update: if isSignedIn() && (
         (request.auth.uid == userId && isValidUser(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio'])) ||
-        (request.auth.token.email == 'akewusholaabdulbakri101@gmail.com' && isValidUser(incoming()) && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'isAdmin']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'isVerified', 'isAdmin'])
+        (isPlatformAdmin() && isValidUser(incoming()) && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'isAdmin', 'followerBoost', 'followingBoost']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'isVerified', 'isAdmin', 'followerBoost', 'followingBoost'])
         ))
       );
 
@@ -158,12 +167,14 @@ service cloud.firestore {
     // 2. Pins database (Public viewable, custom authorized writes)
     match /pins/{pinId} {
       allow read: if true;
-      allow create: if isSignedIn() && isValidPin(incoming()) && incoming().authorId == request.auth.uid;
+      allow create: if isSignedIn() && isValidPin(incoming()) && (incoming().authorId == request.auth.uid || isPlatformAdmin());
       allow update: if isSignedIn() && (
         // Action A: Edit Metadata by creator
         (existing().authorId == request.auth.uid && isValidPin(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'tags'])) ||
         // Action B: Guest or User likes / saves pin
-        (isValidPin(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'likedBy']))
+        (isValidPin(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'likedBy'])) ||
+        // Action C: Platform admin boosts public engagement totals
+        (isPlatformAdmin() && isValidPin(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentBoostCount']))
       );
       allow delete: if isSignedIn() && existing().authorId == request.auth.uid;
 
