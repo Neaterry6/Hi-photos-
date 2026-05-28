@@ -498,6 +498,13 @@ export default function CommunityChatroom({
     const myUid = user.uid;
     const targetUid = selectedActiveUser.id;
     const currentChatId = [myUid, targetUid].sort().join("_");
+    const localDmKey = `hi_photo_dm_${currentChatId}`;
+    try {
+      const localMessages = JSON.parse(localStorage.getItem(localDmKey) || "[]");
+      if (Array.isArray(localMessages)) setDmMessagesList(localMessages);
+    } catch {
+      setDmMessagesList([]);
+    }
 
     // Retrieve and filter
     const unsubscribe = onSnapshot(collection(db, "dms"), (snapshot) => {
@@ -509,7 +516,13 @@ export default function CommunityChatroom({
         }
       });
       msgs.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
-      setDmMessagesList(msgs);
+      setDmMessagesList(prev => {
+        const merged = [...prev, ...msgs]
+          .filter((message, index, arr) => arr.findIndex(m => m.id === message.id) === index)
+          .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+        localStorage.setItem(localDmKey, JSON.stringify(merged));
+        return merged;
+      });
       setTimeout(() => {
         ticketEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
@@ -592,7 +605,19 @@ export default function CommunityChatroom({
         payload.voiceDuration = voiceDuration;
       }
 
-      await setDoc(doc(db, "dms", newMessageDocId), payload);
+      setDmMessagesList(prev => {
+        const next = [...prev, payload]
+          .filter((message, index, arr) => arr.findIndex(m => m.id === message.id) === index)
+          .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+        localStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify(next));
+        return next;
+      });
+
+      try {
+        await setDoc(doc(db, "dms", newMessageDocId), payload);
+      } catch (err) {
+        console.warn("DM saved locally because Firestore write is unavailable:", err);
+      }
 
       const isChattingWithAI = targetUid === "ai_assistant";
       if (defaultText.toLowerCase().includes("@ai") || isChattingWithAI) {
@@ -612,7 +637,7 @@ export default function CommunityChatroom({
               const resData = await response.json();
               const botReply = resData.text;
               const replyDocId = `msg_${Date.now()}_aiReply`;
-              await setDoc(doc(db, "dms", replyDocId), {
+              const aiReplyPayload = {
                 id: replyDocId,
                 chatId: chatId,
                 senderId: "ai_assistant",
@@ -623,7 +648,17 @@ export default function CommunityChatroom({
                 receiverAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${myUid}`,
                 text: botReply,
                 createdAt: new Date().toISOString()
+              };
+              setDmMessagesList(prev => {
+                const next = [...prev, aiReplyPayload].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+                localStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify(next));
+                return next;
               });
+              try {
+                await setDoc(doc(db, "dms", replyDocId), aiReplyPayload);
+              } catch (err) {
+                console.warn("AI DM reply saved locally because Firestore write is unavailable:", err);
+              }
             }
           } catch (err) {
             console.error("Failed to generate AI DM reply:", err);

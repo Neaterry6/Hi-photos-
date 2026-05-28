@@ -56,7 +56,9 @@ import {
   ArrowLeft,
   X,
   Info,
-  Menu
+  Menu,
+  Moon,
+  Sun
 } from "lucide-react";
 
 const MOBILE_BOTTOM_TABS = [
@@ -66,6 +68,36 @@ const MOBILE_BOTTOM_TABS = [
   { id: Tab.AI_INSPIRE, label: "AI", icon: Bot },
   { id: Tab.PROFILE, label: "Profile", icon: User }
 ];
+
+
+const LOCAL_KEYS = {
+  pins: "hi_photo_local_pins",
+  boards: "hi_photo_local_boards",
+  follows: "hi_photo_local_follows",
+  users: "hi_photo_local_users"
+};
+
+const readLocalArray = <T,>(key: string): T[] => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeLocalArray = <T,>(key: string, value: T[]) => {
+  localStorage.setItem(key, JSON.stringify(value));
+};
+
+const mergeById = <T extends { id: string }>(primary: T[], secondary: T[]): T[] => {
+  const seen = new Set<string>();
+  return [...primary, ...secondary].filter((item) => {
+    if (!item?.id || seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+};
 
 const EXTENDED_CATEGORIES = [
   "All",
@@ -101,7 +133,9 @@ export default function App() {
 
   // Firestore & local pins state
   const [dbPins, setDbPins] = useState<Pin[]>([]);
-  const [boards, setBoards] = useState<Board[]>([]);
+  const [localPins, setLocalPins] = useState<Pin[]>(() => readLocalArray<Pin>(LOCAL_KEYS.pins));
+  const [dbBoards, setDbBoards] = useState<Board[]>([]);
+  const [localBoards, setLocalBoards] = useState<Board[]>(() => readLocalArray<Board>(LOCAL_KEYS.boards));
 
   // Live API Search and Feed Engine
   const [apiPins, setApiPins] = useState<Pin[]>([]);
@@ -126,6 +160,7 @@ export default function App() {
 
   // Follow states and tallies
   const [followsCatalog, setFollowsCatalog] = useState<any[]>([]);
+  const [localFollows, setLocalFollows] = useState<any[]>(() => readLocalArray<any>(LOCAL_KEYS.follows));
   const [followingIds, setFollowingIds] = useState<string[]>([]);
 
   // Profile Edit fields
@@ -273,6 +308,9 @@ export default function App() {
           }
           
           setUser(currentUserProfile);
+          setAllUsersList(prev => mergeById([currentUserProfile], prev));
+          const storedUsers = readLocalArray<UserProfile>(LOCAL_KEYS.users);
+          writeLocalArray(LOCAL_KEYS.users, mergeById([currentUserProfile], storedUsers));
           setBioInput(currentUserProfile.bio || "");
           setDisplayNameInput(currentUserProfile.displayName || "");
           
@@ -293,37 +331,41 @@ export default function App() {
 
   // Fetch and sync all registered users for global user searches
   useEffect(() => {
+    setAllUsersList(prev => mergeById(prev, readLocalArray<UserProfile>(LOCAL_KEYS.users)));
     const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
       const users: UserProfile[] = [];
       snapshot.forEach((doc) => {
         users.push({ ...(doc.data() as UserProfile), id: doc.id });
       });
-      setAllUsersList(users);
+      setAllUsersList(prev => mergeById(users, mergeById(prev, readLocalArray<UserProfile>(LOCAL_KEYS.users))));
     }, (err) => {
       console.warn("Error fetching live users catalog for global searching:", err);
     });
     return () => unsubscribe();
   }, []);
 
-  // Sync follows relationships in real-time
+  // Sync follows relationships in real-time with local-storage fallback
   useEffect(() => {
+    const applyFollowState = (remoteItems: any[]) => {
+      const mergedFollows = mergeById(remoteItems, localFollows);
+      setFollowsCatalog(mergedFollows);
+      setFollowingIds(mergedFollows.filter(f => user && f.followerId === user.id && f.followingId).map(f => f.followingId));
+    };
+
+    applyFollowState([]);
     const unsubscribe = onSnapshot(collection(db, "follows"), (snapshot) => {
       const items: any[] = [];
-      const myFollowing: string[] = [];
       snapshot.forEach((doc) => {
         const data = doc.data();
         items.push({ id: doc.id, ...data });
-        if (user && data.followerId === user.id && data.followingId) {
-          myFollowing.push(data.followingId);
-        }
       });
-      setFollowsCatalog(items);
-      setFollowingIds(myFollowing);
+      applyFollowState(items);
     }, (err) => {
       console.warn("Follows listener offline/blocked:", err);
+      applyFollowState([]);
     });
     return () => unsubscribe();
-  }, [user]);
+  }, [user, localFollows]);
 
   // Sync image theme & layout persistence
   useEffect(() => {
@@ -333,6 +375,21 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("hi_photo_grid_density", gridDensity);
   }, [gridDensity]);
+
+
+  useEffect(() => {
+    writeLocalArray(LOCAL_KEYS.pins, localPins);
+  }, [localPins]);
+
+  useEffect(() => {
+    writeLocalArray(LOCAL_KEYS.boards, localBoards);
+  }, [localBoards]);
+
+  useEffect(() => {
+    writeLocalArray(LOCAL_KEYS.follows, localFollows);
+  }, [localFollows]);
+
+  const boards = mergeById(localBoards, dbBoards);
 
   // Sync selectedPinId with URL query parameter for sharing and deep linking
   useEffect(() => {
@@ -385,7 +442,7 @@ export default function App() {
   // Subscribe to boards
   useEffect(() => {
     if (!user) {
-      setBoards([]);
+      setDbBoards([]);
       return;
     }
 
@@ -395,7 +452,7 @@ export default function App() {
       snapshot.forEach((doc) => {
         boardsList.push({ id: doc.id, ...doc.data() } as Board);
       });
-      setBoards(boardsList);
+      setDbBoards(boardsList);
     }, (error) => {
       console.warn("Firestore connection: offline mode activated for boards list.", error);
     });
@@ -515,11 +572,13 @@ export default function App() {
   }, [activeTab, activeCategory, loadingMore, infinityOffset, sentinelRef]);
 
   // Combine database-loaded pins with live API Pinterest pins & pre-defined pins
-  const dbPinIds = new Set(dbPins.map((p) => p.id));
+  const localPinIds = new Set(localPins.map((p) => p.id));
+  const dbPinIds = new Set([...localPins, ...dbPins].map((p) => p.id));
   const apiPinIds = new Set(apiPins.map((p) => p.id));
   
   const pinsCatalog: Pin[] = [
-    ...dbPins,
+    ...localPins,
+    ...dbPins.filter((p) => !localPinIds.has(p.id)),
     ...apiPins.filter((p) => !dbPinIds.has(p.id)),
     ...INITIAL_PINS.filter((p) => !dbPinIds.has(p.id) && !apiPinIds.has(p.id)),
     ...infinityPins.filter((ip) => !dbPinIds.has(ip.id) && !apiPinIds.has(ip.id) && !INITIAL_PINS.some(p => p.id === ip.id))
@@ -563,6 +622,12 @@ export default function App() {
     const updatedLikedBy = isLiked
       ? likes.filter((uid) => uid !== user.id)
       : [...likes, user.id];
+
+    setLocalPins(prev => {
+      const exists = prev.some(p => p.id === pinId);
+      const nextPin = { ...pin, likedBy: updatedLikedBy, likesCount: updatedLikedBy.length };
+      return exists ? prev.map(p => p.id === pinId ? nextPin : p) : [nextPin, ...prev];
+    });
 
     try {
       const docSnap = await getDoc(docRef);
@@ -610,6 +675,12 @@ export default function App() {
     const updatedPinIds = exists
       ? pinIds.filter((id) => id !== pinId)
       : [...pinIds, pinId];
+
+    setLocalBoards(prev => {
+      const hasBoard = prev.some(b => b.id === boardId);
+      const nextBoard = { ...board, pinIds: updatedPinIds, pinCount: updatedPinIds.length };
+      return hasBoard ? prev.map(b => b.id === boardId ? nextBoard : b) : [nextBoard, ...prev];
+    });
 
     try {
       await updateDoc(boardRef, {
@@ -693,10 +764,6 @@ export default function App() {
       }
     }
 
-    if (mediaType === "image" && rawImageUrl.startsWith("data:image/")) {
-      rawImageUrl = await uploadImageToImgbb(rawImageUrl);
-    }
-
     const newPin: Pin = {
       id: pinId,
       title: title.trim(),
@@ -714,11 +781,14 @@ export default function App() {
       createdAt: new Date().toISOString()
     };
 
+    setLocalPins(prev => [newPin, ...prev.filter(p => p.id !== pinId)]);
+    showToast("Pin created locally and added to your profile.");
+    if (boardId) {
+      await handleSaveToBoard(pinId, boardId);
+    }
+
     try {
       await setDoc(doc(db, "pins", pinId), newPin);
-      if (boardId) {
-        await handleSaveToBoard(pinId, boardId);
-      }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `pins/${pinId}`);
     }
@@ -739,6 +809,9 @@ export default function App() {
       createdAt: new Date().toISOString()
     };
 
+    setLocalBoards(prev => [newBoard, ...prev]);
+    showToast(`Board "${name}" created locally.`);
+
     try {
       await setDoc(doc(db, "boards", boardId), newBoard);
     } catch (err) {
@@ -748,6 +821,7 @@ export default function App() {
 
   // Action: Delete board
   const handleDeleteBoard = async (boardId: string) => {
+    setLocalBoards(prev => prev.filter(b => b.id !== boardId));
     try {
       await deleteDoc(doc(db, "boards", boardId));
     } catch (err) {
@@ -789,6 +863,10 @@ export default function App() {
     const followDocRef = doc(db, "follows", docId);
     const currentlyFollowing = followingIds.includes(targetId);
 
+    setLocalFollows(prev => currentlyFollowing
+      ? prev.filter(f => !(f.followerId === user.id && f.followingId === targetId))
+      : [{ id: docId, followerId: user.id, followingId: targetId, createdAt: new Date().toISOString() }, ...prev.filter(f => f.id !== docId)]
+    );
     try {
       if (currentlyFollowing) {
         await deleteDoc(followDocRef);
@@ -821,13 +899,15 @@ export default function App() {
     const updatedProfile = {
       ...user,
       displayName: displayNameInput.trim() || user.displayName,
-      bio: bioInput.trim()
+      bio: bioInput.trim(),
+      pinterestUrl: user.pinterestUrl || localStorage.getItem(`hi_photo_pinterest_acc_${user.id}`) || localStorage.getItem("hi_photo_pinterest_acc") || ""
     };
 
     try {
       await updateDoc(userDocRef, {
         displayName: updatedProfile.displayName,
-        bio: updatedProfile.bio
+        bio: updatedProfile.bio,
+        pinterestUrl: updatedProfile.pinterestUrl
       });
       setUser(updatedProfile);
       alert("Bio parameters stored successfully!");
@@ -1052,6 +1132,22 @@ export default function App() {
               <Bot size={16} />
             </button>
           </div>
+
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            onClick={() => setCurrentTheme(currentTheme === "dark" ? "white" : "dark")}
+            className={`h-9 px-3 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              currentTheme === "dark"
+                ? "bg-white text-gray-950 border-white hover:bg-gray-100"
+                : "bg-gray-950 text-white border-gray-900 hover:bg-gray-800"
+            }`}
+            title={currentTheme === "dark" ? "Switch to white mode" : "Switch to dark mode"}
+            aria-label={currentTheme === "dark" ? "Switch to white mode" : "Switch to dark mode"}
+          >
+            {currentTheme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+            <span className="hidden sm:inline">{currentTheme === "dark" ? "White" : "Dark"}</span>
+          </button>
 
           {/* Profile Auth state action */}
           <div className="flex items-center gap-2">

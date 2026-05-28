@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Pin, Board } from "../types";
-import { Heart, Plus, Folder, Check, Download } from "lucide-react";
+import { Heart, Folder, Check, Download, ImageOff } from "lucide-react";
 import { auth } from "../firebase";
 
 interface PinCardProps {
@@ -16,6 +16,8 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
   const [showBoardDropdown, setShowBoardDropdown] = useState(false);
   const [hovered, setHovered] = useState(false);
   const user = auth.currentUser;
+  const [imageFailed, setImageFailed] = useState(false);
+  const fallbackImage = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=900&q=80";
 
   // Check if liked by logged in user
   const isLiked = user ? pin.likedBy?.includes(user.uid) : false;
@@ -77,11 +79,12 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
             ) : (
               <>
                 <img
-                  src={pin.imageUrl || "https://images.unsplash.com/photo-1516280440614-37939bbacd6a?auto=format&fit=crop&w=800&q=80"}
+                  src={imageFailed ? fallbackImage : (pin.imageUrl || fallbackImage)}
                   alt={pin.title}
                   loading="lazy"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover bg-gray-100"
                   referrerPolicy="no-referrer"
+                  onError={() => setImageFailed(true)}
                 />
                 <div className="absolute top-3 right-3 bg-red-600/90 text-[10px] font-sans font-black text-white px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm border border-white/20">
                   <span>▶</span>
@@ -91,13 +94,22 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
             )}
           </div>
         ) : (
-          <img
-            src={pin.imageUrl}
-            alt={pin.title}
-            loading="lazy"
-            className="w-full object-cover h-auto transition-transform duration-500 group-hover:scale-[1.025]"
-            referrerPolicy="no-referrer"
-          />
+          <div className="relative min-h-40 bg-gray-100">
+            <img
+              src={imageFailed ? fallbackImage : (pin.imageUrl || fallbackImage)}
+              alt={pin.title}
+              loading="lazy"
+              className="w-full object-cover h-auto min-h-40 transition-transform duration-500 group-hover:scale-[1.025]"
+              referrerPolicy="no-referrer"
+              onError={() => setImageFailed(true)}
+            />
+            {imageFailed && (
+              <div className="absolute inset-x-3 bottom-3 bg-white/90 text-gray-700 rounded-full px-3 py-1 text-[10px] font-bold flex items-center gap-1.5 shadow-sm">
+                <ImageOff size={11} />
+                <span>Showing clean fallback image</span>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Real-time Likes and Saves Counters (Persistent badge over image, hides on hover) */}
