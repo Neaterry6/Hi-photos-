@@ -15,7 +15,9 @@ import {
   Settings2, 
   Check, 
   HelpCircle,
-  Copy
+  Copy,
+  Moon,
+  Sun
 } from "lucide-react";
 import Markdown from "react-markdown";
 
@@ -100,9 +102,15 @@ export default function AIChatroom() {
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">(() => localStorage.getItem("hi_photo_ai_theme") === "dark" ? "dark" : "light");
+  const isDark = theme === "dark";
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recordingTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    localStorage.setItem("hi_photo_ai_theme", theme);
+  }, [theme]);
 
   // Sync active persona & conversations
   useEffect(() => {
@@ -340,24 +348,24 @@ export default function AIChatroom() {
   };
 
   return (
-    <div id="ai-inspire-screen" className="w-full max-w-4xl mx-auto py-4 px-4 select-none flex flex-col h-[calc(110vh-270px)] md:h-[calc(100vh-140px)] min-h-[550px]">
+    <div id="ai-inspire-screen" className={`w-full max-w-4xl mx-auto py-4 px-4 select-none flex flex-col h-[calc(100vh-130px)] min-h-[550px] ${isDark ? "text-slate-100" : "text-gray-900"}`}>
       
       {/* Persona Header Switcher */}
-      <div className="bg-white border border-gray-150 rounded-t-3xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs shrink-0">
+      <div className={`border rounded-t-3xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-red-50 text-red-600 rounded-full flex items-center justify-center shrink-0 text-lg">
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-lg ${isDark ? "bg-purple-500/15 text-purple-200" : "bg-red-50 text-red-600"}`}>
             {activePersona.avatar}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-display font-bold text-gray-900 leading-none">
+              <span className={`text-sm font-display font-bold leading-none ${isDark ? "text-slate-100" : "text-gray-900"}`}>
                 {activePersona.name}
               </span>
               <span className="bg-red-50 text-red-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-red-100 uppercase tracking-widest font-mono">
                 Gemini 3.5 Core
               </span>
             </div>
-            <p className="text-[10px] text-gray-400 mt-1 font-sans">
+            <p className={`text-[10px] mt-1 font-sans ${isDark ? "text-slate-400" : "text-gray-400"}`}>
               {activePersona.subtitle}
             </p>
           </div>
@@ -399,12 +407,21 @@ export default function AIChatroom() {
             </button>
           )}
 
-          <div className="w-px h-5 bg-gray-200 mx-1 hidden sm:block" />
+          <button
+            type="button"
+            onClick={() => setTheme(prev => prev === "dark" ? "light" : "dark")}
+            className={`p-2 rounded-full transition-colors cursor-pointer ${isDark ? "text-amber-200 hover:bg-slate-800" : "text-gray-500 hover:bg-gray-100"}`}
+            title="Toggle light or dark AI chat mode"
+          >
+            {isDark ? <Sun size={13} /> : <Moon size={13} />}
+          </button>
+
+          <div className={`w-px h-5 mx-1 hidden sm:block ${isDark ? "bg-slate-800" : "bg-gray-200"}`} />
 
           <button
             id="clear-pina-chat-btn"
             onClick={handleClearHistory}
-            className="p-2 text-gray-400 hover:text-red-600 rounded-full hover:bg-gray-100 transition-colors cursor-pointer"
+            className={`p-2 rounded-full transition-colors cursor-pointer ${isDark ? "text-slate-400 hover:text-purple-200 hover:bg-slate-800" : "text-gray-400 hover:text-red-600 hover:bg-gray-100"}`}
             title="Clear thread history"
           >
             <Trash2 size={13} />
@@ -414,7 +431,7 @@ export default function AIChatroom() {
 
       {/* Custom Prompt Configuration Panel */}
       {showPersonaEditor && activePersonaId === "custom_trained" && (
-        <div className="bg-red-50/70 border-x border-b border-red-100/70 p-4 shrink-0 transition-all font-sans">
+        <div className={`border-x border-b p-4 shrink-0 transition-all font-sans ${isDark ? "bg-purple-500/10 border-purple-400/20" : "bg-red-50/70 border-red-100/70"}`}>
           <label className="block text-[10px] font-bold text-red-700 uppercase tracking-wider mb-1">
             System Prompt Training Parameters:
           </label>
@@ -425,7 +442,7 @@ export default function AIChatroom() {
               value={customPrompt}
               onChange={(e) => setCustomPrompt(e.target.value)}
               placeholder="e.g. You are a professional architect from Tokyo. Speak with structured analysis..."
-              className="grow bg-white border border-red-200/50 rounded-xl p-2.5 text-xs text-gray-800 focus:outline-hidden focus:ring-1 focus:ring-red-500 placeholder-gray-400 font-sans leading-relaxed"
+              className={`grow border rounded-xl p-2.5 text-xs focus:outline-hidden focus:ring-1 focus:ring-purple-500 placeholder-gray-400 font-sans leading-relaxed ${isDark ? "bg-slate-950 border-slate-700 text-slate-100" : "bg-white border-red-200/50 text-gray-800"}`}
             />
             <button
               id="save-custom-trained-btn"
@@ -443,14 +460,14 @@ export default function AIChatroom() {
       )}
 
       {/* Messages Scroll Panel */}
-      <div className="grow bg-gray-50 border-x border-b border-gray-150 p-4 md:p-6 overflow-y-auto space-y-4 flex flex-col font-sans">
+      <div className={`grow border-x border-b p-4 md:p-6 overflow-y-auto space-y-4 flex flex-col font-sans min-h-0 ${isDark ? "bg-slate-900 border-slate-800" : "bg-gray-50 border-gray-150"}`}>
         {messages.map((msg) => {
           const isUser = msg.role === "user";
           return (
             <div 
               id={`pina-msg-${msg.id}`}
               key={msg.id} 
-              className={`flex gap-3 max-w-[85%] ${isUser ? "self-end flex-row-reverse" : "self-start"}`}
+              className={`flex gap-3 max-w-[88%] sm:max-w-[82%] min-w-0 ${isUser ? "self-end flex-row-reverse" : "self-start"}`}
             >
               {/* Profile block */}
               <div 
@@ -464,12 +481,12 @@ export default function AIChatroom() {
               </div>
 
               {/* Message Bubble wrapper */}
-              <div className="flex flex-col">
+              <div className="flex flex-col min-w-0">
                 <div 
                   className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-3xs ${
                     isUser 
-                      ? "bg-gray-900 text-white rounded-tr-none" 
-                      : "bg-white text-gray-800 rounded-tl-none border border-gray-200"
+                      ? "bg-linear-to-br from-sky-500 to-purple-600 text-white rounded-tr-none" 
+                      : isDark ? "bg-slate-950 text-slate-100 rounded-tl-none border border-slate-800" : "bg-white text-gray-800 rounded-tl-none border border-gray-200"
                   }`}
                 >
                   {/* Thumbnail attachment render */}
@@ -524,7 +541,7 @@ export default function AIChatroom() {
                       <Volume2 size={13} className={isUser ? "text-white/40" : "text-gray-300"} />
                     </div>
                   ) : (
-                    <div className="markdown-body text-pretty font-sans">
+                    <div className="markdown-body text-pretty font-sans break-words overflow-wrap-anywhere">
                       <Markdown>{msg.content}</Markdown>
                     </div>
                   )}
@@ -569,7 +586,7 @@ export default function AIChatroom() {
             <div className="w-7 h-7 rounded-full bg-red-50 border border-red-100 flex items-center justify-center text-red-600 text-xs mt-1">
               {activePersona.avatar}
             </div>
-            <div className="bg-white border border-gray-200 px-4 py-2.5 rounded-2xl rounded-tl-none text-xs flex gap-1.5 items-center">
+            <div className={`border px-4 py-2.5 rounded-2xl rounded-tl-none text-xs flex gap-1.5 items-center ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-200"}`}>
               <span className="w-1.5 h-1.5 bg-red-600 rounded-full animate-bounce [animation-delay:-0.3s]"></span>
               <span className="w-1.5 h-1.5 bg-red-600 rounded-full animate-bounce [animation-delay:-0.15s]"></span>
               <span className="w-1.5 h-1.5 bg-red-600 rounded-full animate-bounce"></span>
@@ -582,7 +599,7 @@ export default function AIChatroom() {
 
       {/* Floating attachment and recording indicator */}
       {attachedImage && (
-        <div className="bg-white border-x border-gray-150 px-5 py-2 flex items-center justify-between gap-4 shrink-0 font-sans">
+        <div className={`border-x px-5 py-2 flex items-center justify-between gap-4 shrink-0 font-sans ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
           <div className="flex items-center gap-2">
             <div className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 bg-gray-50 shrink-0">
               <img src={attachedImage} alt="Attachment Thumbnail" className="w-full h-full object-cover" />
@@ -603,7 +620,7 @@ export default function AIChatroom() {
       )}
 
       {/* Inputs tray bar with voice status */}
-      <div className="bg-white border-x border-b border-gray-150 p-4 rounded-b-3xl shrink-0">
+      <div className={`border-x border-b p-4 rounded-b-3xl shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
         <form 
           onSubmit={(e) => {
             e.preventDefault();
@@ -616,7 +633,7 @@ export default function AIChatroom() {
             id="trigger-file-select-btn"
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="p-3 bg-gray-50 hover:bg-gray-100 text-gray-500 hover:text-red-500 rounded-2xl transition-all border border-gray-200 cursor-pointer shrink-0"
+            className={`p-3 rounded-2xl transition-all border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 hover:text-red-500 border-gray-200"}`}
             title="Attach a beautiful 4K inspiration photo"
           >
             <ImageIcon size={15} />
@@ -645,10 +662,10 @@ export default function AIChatroom() {
               }
               value={recording ? "" : newMessageText}
               onChange={(e) => setNewMessageText(e.target.value)}
-              className={`w-full text-xs px-4 py-3 rounded-2xl border transition-all text-gray-900 ${
+              className={`w-full text-xs px-4 py-3 rounded-2xl border transition-all ${
                 recording 
-                  ? "bg-red-50 border-red-200 italic text-red-700 animate-pulse focus:outline-hidden" 
-                  : "bg-gray-50 focus:bg-white border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30"
+                  ? "bg-purple-50 border-purple-200 italic text-purple-700 animate-pulse focus:outline-hidden" 
+                  : isDark ? "bg-slate-900 focus:bg-slate-950 border-slate-700 text-slate-100 placeholder-slate-500 focus:outline-hidden focus:ring-1.5 focus:ring-purple-500/40" : "bg-gray-50 focus:bg-white border-gray-200 text-gray-900 focus:outline-hidden focus:ring-1.5 focus:ring-purple-600/30"
               }`}
             />
             
@@ -666,7 +683,7 @@ export default function AIChatroom() {
             className={`p-3 rounded-2xl transition-all duration-300 border shrink-0 cursor-pointer ${
               recording 
                 ? "bg-red-600 text-white hover:bg-red-700 border-transparent animate-pulse" 
-                : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"
+                : isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"
             }`}
             title={recording ? "Tap to Stop & Send simulated voice memo" : "Record a Voice memo"}
           >
@@ -678,7 +695,7 @@ export default function AIChatroom() {
             id="ai-send-btn"
             type="submit"
             disabled={recording || submitting || (!newMessageText.trim() && !attachedImage)}
-            className="p-3 bg-red-600 hover:bg-red-700 text-white rounded-2xl shadow-md disabled:bg-gray-300 transition-transform active:scale-95 cursor-pointer shrink-0"
+            className="p-3 bg-linear-to-br from-sky-500 to-purple-600 hover:from-sky-600 hover:to-purple-700 text-white rounded-2xl shadow-md disabled:from-gray-300 disabled:to-gray-300 transition-transform active:scale-95 cursor-pointer shrink-0"
           >
             <Send size={15} />
           </button>

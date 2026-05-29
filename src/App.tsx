@@ -886,8 +886,17 @@ export default function App() {
 
   // Action: Launch user direct chat messaging
   const handleStartDirectChat = (targetUser: UserProfile) => {
+    setViewingUserProfile(null);
     setDmTargetUser(targetUser);
     setActiveTab(Tab.CHATROOM);
+    showToast(`Opening DM with ${targetUser.displayName || "this creator"}`);
+  };
+
+  const handleOpenDmInbox = () => {
+    setViewingUserProfile(null);
+    setDmTargetUser(null);
+    setActiveTab(Tab.CHATROOM);
+    showToast("Opening your DM inbox");
   };
 
   // Action: Update Bio text
@@ -1107,14 +1116,14 @@ export default function App() {
             <button
               onClick={() => {
                 setViewingUserProfile(null);
-                setActiveTab(Tab.CHATROOM);
+                handleOpenDmInbox();
               }}
               className={`p-2 rounded-full transition-colors cursor-pointer ${
                 activeTab === Tab.CHATROOM 
                   ? "text-red-500 bg-red-500/10" 
                   : "hover:text-red-500 active:scale-90"
               }`}
-              title="Interactive Rooms"
+              title="Open DMs"
             >
               <MessageSquare size={16} />
             </button>
@@ -1133,6 +1142,24 @@ export default function App() {
               <Bot size={16} />
             </button>
           </div>
+
+          <button
+            id="navbar-dm-btn"
+            type="button"
+            onClick={handleOpenDmInbox}
+            className={`h-9 px-3 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeTab === Tab.CHATROOM
+                ? "bg-linear-to-r from-sky-500 to-purple-600 text-white border-purple-500 shadow-sm"
+                : currentTheme === "dark"
+                  ? "bg-neutral-850 text-white border-neutral-700 hover:bg-neutral-800"
+                  : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
+            }`}
+            title="Open DMs"
+            aria-label="Open DMs"
+          >
+            <MessageSquare size={15} />
+            <span className="hidden sm:inline">DMs</span>
+          </button>
 
           <button
             id="theme-toggle-btn"
@@ -1259,7 +1286,7 @@ export default function App() {
               {[
                 { id: Tab.EXPLORE, label: "Feed Explorer", icon: Compass, show: true },
                 { id: Tab.BOARDS, label: "Boards Folder", icon: FolderHeart, show: !!user },
-                { id: Tab.CHATROOM, label: "Interactive Lounge", icon: MessageSquare, show: true },
+                { id: Tab.CHATROOM, label: "DMs / Chats", icon: MessageSquare, show: true },
                 { id: Tab.AI_INSPIRE, label: "hi photo ai", icon: Bot, show: true },
                 { id: Tab.CREATE, label: "Create Pin", icon: PlusCircle, show: true },
                 { id: Tab.SETTINGS, label: "Design Settings", icon: Settings, show: true },
@@ -1274,8 +1301,12 @@ export default function App() {
                   <button
                     key={item.id}
                     onClick={() => {
-                      setViewingUserProfile(null);
-                      setActiveTab(item.id);
+                      if (item.id === Tab.CHATROOM) {
+                        handleOpenDmInbox();
+                      } else {
+                        setViewingUserProfile(null);
+                        setActiveTab(item.id);
+                      }
                       if (window.innerWidth < 1024) {
                         setSidebarOpen(false);
                       }
@@ -1419,6 +1450,18 @@ export default function App() {
                             <span className="text-[8px] bg-gray-100 hover:bg-gray-150 text-gray-500 hover:text-black font-semibold px-1.5 py-0.5 rounded-md duration-75">
                               View Profile
                             </span>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleStartDirectChat(creator);
+                              }}
+                              className="inline-flex items-center gap-1 text-[8px] bg-linear-to-r from-sky-500 to-purple-600 hover:from-sky-600 hover:to-purple-700 text-white font-extrabold px-2 py-0.5 rounded-md duration-75 shadow-3xs"
+                              title={`DM ${creator.displayName || "creator"}`}
+                            >
+                              <MessageSquare size={9} />
+                              <span>DM</span>
+                            </button>
                             <span className="text-[8px] font-mono text-gray-400 truncate">
                               @{creator.id.substring(0, 8)}...
                             </span>
