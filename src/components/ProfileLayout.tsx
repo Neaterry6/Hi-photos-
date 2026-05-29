@@ -60,6 +60,7 @@ export default function ProfileLayout({
 }: ProfileLayoutProps) {
   const [profileSubTab, setProfileSubTab] = useState<"created" | "saved">("created");
   const [bioExpanded, setBioExpanded] = useState(false);
+  const [storyViewer, setStoryViewer] = useState<any | null>(null);
 
   const activeProfile = viewingUserProfile || user;
 
@@ -91,6 +92,17 @@ export default function ProfileLayout({
     : `https://www.pinterest.com/${pinterestHandle.replace(/^pinterest\.com\//, "")}`;
 
   // Filter Pins (sorted chronological newest-first)
+  const profileStories = (() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem("hi_photo_stories") || "[]");
+      return Array.isArray(parsed)
+        ? parsed.filter((story: any) => story.authorId === activeProfile.id).sort((a: any, b: any) => (b.createdAt || "").localeCompare(a.createdAt || ""))
+        : [];
+    } catch {
+      return [];
+    }
+  })();
+
   const createdPins = pinsCatalog
     .filter(p => p.authorId === activeProfile.id)
     .sort((a, b) => {
@@ -148,7 +160,11 @@ export default function ProfileLayout({
           
           {/* Avatar Profile Uploader */}
           <div className="relative group/avatar mb-4">
-            <div className={`w-28 h-28 rounded-full overflow-hidden border-2 shrink-0 relative shadow-sm ${
+            <button
+              type="button"
+              onClick={() => profileStories[0] && setStoryViewer(profileStories[0])}
+              title={profileStories.length ? "View latest story" : "No story yet"}
+              className={`w-28 h-28 rounded-full overflow-hidden border-2 shrink-0 relative shadow-sm ${profileStories.length ? "ring-4 ring-purple-500 ring-offset-2" : ""} ${
               currentTheme === "dark" ? "border-neutral-850 bg-neutral-900" : "border-red-500/10 bg-gray-50"
             }`}>
               <img
@@ -158,7 +174,10 @@ export default function ProfileLayout({
                 referrerPolicy="no-referrer"
                 onError={(e) => { (e.currentTarget as HTMLImageElement).src = `https://api.dicebear.com/7.x/adventurer/svg?seed=${activeProfile.id}`; }}
               />
-            </div>
+            </button>
+            {profileStories.length > 0 && (
+              <button type="button" onClick={() => setStoryViewer(profileStories[0])} className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-purple-600 px-3 py-1 text-[9px] font-bold text-white shadow-sm">View story</button>
+            )}
 
             {/* Upload capability if viewing current logged in profile */}
             {!viewingUserProfile && (
@@ -393,6 +412,21 @@ export default function ProfileLayout({
         </div>
 
       </div>
+      {storyViewer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-sm overflow-hidden rounded-3xl bg-black text-white shadow-2xl">
+            <div className="flex items-center justify-between p-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <img src={storyViewer.authorAvatar} alt={storyViewer.authorName} className="h-8 w-8 rounded-full object-cover bg-white" />
+                <div className="min-w-0"><p className="truncate text-xs font-bold">{storyViewer.authorName}</p><p className="text-[9px] text-white/60">{new Date(storyViewer.createdAt).toLocaleString()}</p></div>
+              </div>
+              <button type="button" onClick={() => setStoryViewer(null)} className="rounded-full bg-white/10 p-2 hover:bg-white/20">×</button>
+            </div>
+            <img src={storyViewer.imageUrl} alt="Story status" className="max-h-[70vh] w-full object-contain bg-black" />
+            <p className="p-3 text-center text-xs font-semibold">{storyViewer.title}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
