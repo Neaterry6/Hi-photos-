@@ -225,7 +225,8 @@ export default function AIChatroom() {
         id: "aimsg_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
         content: result.text || "I processed your audio track! Excellent concept.",
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        generatedImageUrl: result.generatedImageUrl
       };
       setMessages((prev) => [...prev, aiResponse]);
     } catch {
@@ -281,7 +282,8 @@ export default function AIChatroom() {
         id: "aimsg_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
         content: result.text,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        generatedImageUrl: result.generatedImageUrl
       };
       setMessages((prev) => [...prev, aiResponse]);
     } catch (err: any) {
@@ -501,6 +503,13 @@ export default function AIChatroom() {
                       <span className="absolute bottom-2 left-2 bg-black/60 text-[8px] tracking-wider uppercase font-bold text-white px-2 py-0.5 rounded-full">
                         Multimodal Clip
                       </span>
+                    </div>
+                  )}
+
+                  {msg.generatedImageUrl && (
+                    <div className="mb-3 max-w-sm overflow-hidden rounded-2xl border border-purple-200 bg-purple-50 p-2 text-purple-900">
+                      <img src={msg.generatedImageUrl} alt="AI generated visual" className="max-h-80 w-full rounded-xl object-cover" referrerPolicy="no-referrer" />
+                      <a href={msg.generatedImageUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-[10px] font-bold text-purple-700 hover:underline">Open generated image</a>
                     </div>
                   )}
 

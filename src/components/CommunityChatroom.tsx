@@ -34,7 +34,11 @@ import {
   Camera,
   Smile,
   ArrowLeft,
-  Sparkles
+  Sparkles,
+  LayoutTemplate,
+  CalendarDays,
+  UserCircle,
+  SlidersHorizontal
 } from "lucide-react";
 
 interface CommunityChatroomProps {
@@ -141,11 +145,22 @@ export default function CommunityChatroom({
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [storyViewer, setStoryViewer] = useState<any | null>(null);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [collageOpen, setCollageOpen] = useState(false);
+  const [collagePhotos, setCollagePhotos] = useState<string[]>([]);
+  const [collageStyle, setCollageStyle] = useState<"grid" | "hero" | "strips">("grid");
+  const [collagePreview, setCollagePreview] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const dmEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dmMediaInputRef = useRef<HTMLInputElement>(null);
+  const storyInputRef = useRef<HTMLInputElement>(null);
+  const collageInputRef = useRef<HTMLInputElement>(null);
+  const collageCanvasRef = useRef<HTMLCanvasElement>(null);
   const recordIntervalRef = useRef<any>(null);
   const dmRecordIntervalRef = useRef<any>(null);
 
@@ -447,7 +462,8 @@ export default function CommunityChatroom({
             body: JSON.stringify({
               message: defaultText.replace(/@ai/ig, "").trim() || "Help me with this photo chat.",
               uid: user.uid,
-              systemInstruction: "You are Hi AI inside Hi Photos direct messages. Give concise help with captions, filters, edits, photo ideas, and friendly chat."
+              attachedImage: attachedImg || undefined,
+              systemInstruction: "You are Hi AI Photo Bot inside Hi Photos direct messages. Use Gemini vision to analyze any attached image and describe what is visible. If the user asks to generate/send/create an image, return an image generated through the configured FluxPro API. Give concise help with captions, filters, edits, photo ideas, and friendly chat."
             })
           });
           if (!response.ok) return;
@@ -463,7 +479,8 @@ export default function CommunityChatroom({
             receiverName: user.displayName || "Explorer",
             receiverAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
             text: resData.text,
-            createdAt: new Date().toISOString()
+            createdAt: new Date().toISOString(),
+            attachedImage: resData.generatedImageUrl || undefined
           };
           setDmMessagesList(prev => {
             const next = [...prev, aiReplyPayload].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
@@ -491,6 +508,149 @@ export default function CommunityChatroom({
     } else {
       setDmRecording(true);
     }
+  };
+
+  const readStories = (): any[] => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem("hi_photo_stories") || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const writeStories = (stories: any[]) => {
+    localStorage.setItem("hi_photo_stories", JSON.stringify(stories));
+  };
+
+  const getStoriesForUser = (targetId: string) => readStories()
+    .filter(story => story.authorId === targetId)
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+
+  const saveStory = (image: string, title = "Shared a new status") => {
+    if (!user) {
+      setActionMessage("Log in from Profile before uploading a story.");
+      return;
+    }
+    const story = {
+      id: `story_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      authorId: user.uid,
+      authorName: user.displayName || "Explorer",
+      authorAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+      imageUrl: image,
+      title,
+      createdAt: new Date().toISOString()
+    };
+    const next = [story, ...readStories()].slice(0, 80);
+    writeStories(next);
+    setStoryViewer(story);
+    setActionMessage("Story posted. Tap your profile/status ring to view it again.");
+  };
+
+  const handleStoryUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => saveStory(reader.result as string, "Uploaded to story");
+    reader.readAsDataURL(file);
+    e.currentTarget.value = "";
+  };
+
+  const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+
+  const buildCollage = async (photos = collagePhotos, style = collageStyle) => {
+    const canvas = collageCanvasRef.current;
+    if (!canvas || photos.length === 0) return;
+    canvas.width = 1080;
+    canvas.height = 1080;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#f8f5ff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const images = await Promise.all(photos.slice(0, 4).map(loadImage));
+    const gap = 24;
+    const drawCover = (img: HTMLImageElement, x: number, y: number, w: number, h: number) => {
+      const scale = Math.max(w / img.width, h / img.height);
+      const sw = w / scale;
+      const sh = h / scale;
+      const sx = (img.width - sw) / 2;
+      const sy = (img.height - sh) / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 34);
+      ctx.clip();
+      ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+      ctx.restore();
+    };
+    if (style === "hero") {
+      drawCover(images[0], gap, gap, 660, 1032);
+      images.slice(1).forEach((img, i) => drawCover(img, 708, gap + i * 344, 348, 320));
+    } else if (style === "strips") {
+      images.forEach((img, i) => drawCover(img, gap + i * 264, gap, 240, 1032));
+    } else {
+      images.forEach((img, i) => drawCover(img, gap + (i % 2) * 528, gap + Math.floor(i / 2) * 528, 504, 504));
+    }
+    ctx.fillStyle = "rgba(124,58,237,0.9)";
+    ctx.font = "700 34px sans-serif";
+    ctx.fillText("Hi Photos Collage", 42, 1030);
+    setCollagePreview(canvas.toDataURL("image/jpeg", 0.92));
+  };
+
+  const handleCollageFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    if (files.length === 0) return;
+    Promise.all(files.map(file => new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.readAsDataURL(file);
+    }))).then((photos) => {
+      setCollagePhotos(photos);
+      setCollageOpen(true);
+      setTimeout(() => buildCollage(photos, collageStyle), 50);
+    });
+    e.currentTarget.value = "";
+  };
+
+  const postCollageToStory = () => {
+    if (!collagePreview) return;
+    saveStory(collagePreview, `Posted a ${collageStyle} collage`);
+    setCollageOpen(false);
+  };
+
+  const getMemoryItems = () => [...readStories(), ...messages.filter(m => m.attachedImage).map(m => ({
+    id: m.id,
+    authorId: m.senderId,
+    authorName: m.senderName,
+    authorAvatar: m.senderAvatar,
+    imageUrl: m.attachedImage,
+    title: m.text || "Community memory",
+    createdAt: m.createdAt
+  }))]
+    .filter(item => item.authorId === user?.uid)
+    .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+
+  const describeMemoryAge = (createdAt: string) => {
+    const months = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / (1000 * 60 * 60 * 24 * 30)));
+    if (months >= 12) return `${Math.floor(months / 12)} year${Math.floor(months / 12) === 1 ? "" : "s"} ago`;
+    if (months >= 1) return `${months} month${months === 1 ? "" : "s"} ago`;
+    return "this month";
+  };
+
+  const handleProfileOrStatus = (usr: any) => {
+    const stories = getStoriesForUser(usr.id);
+    if (stories.length > 0) {
+      const wantsStatus = window.confirm(`${usr.displayName || "This user"} has a status. Press OK to view status, or Cancel to open profile.`);
+      if (wantsStatus) {
+        setStoryViewer(stories[0]);
+        return;
+      }
+    }
+    onViewUserProfile?.(usr.id, usr.displayName || "Hi Photos User", usr.photoURL);
   };
 
   const openConversation = (usr: any) => {
@@ -536,17 +696,26 @@ export default function CommunityChatroom({
 
       <div className={`px-4 py-3 border-b ${isDark ? "border-slate-800" : "border-gray-100"}`}>
         <div className="flex gap-3 overflow-x-auto pb-1">
-          {["Upload", "Collage", "Memory", "Hi AI"].map((label, index) => (
-            <button key={label} type="button" className="shrink-0 text-center cursor-pointer group">
-              <div className={`w-14 h-14 rounded-full p-[2px] bg-linear-to-br ${index === 0 ? "from-sky-400 to-purple-500" : "from-purple-400 to-pink-400"}`}>
-                <div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}>
-                  {index === 0 ? <Camera size={18} className="text-purple-500" /> : index === 3 ? <Sparkles size={18} className="text-purple-500" /> : <ImageIcon size={18} className="text-purple-500" />}
-                </div>
-              </div>
-              <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>{label}</span>
-            </button>
-          ))}
+          <button type="button" onClick={() => storyInputRef.current?.click()} className="shrink-0 text-center cursor-pointer group">
+            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-sky-400 to-purple-500"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><Camera size={18} className="text-purple-500" /></div></div>
+            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Upload</span>
+          </button>
+          <button type="button" onClick={() => collageInputRef.current?.click()} className="shrink-0 text-center cursor-pointer group">
+            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><LayoutTemplate size={18} className="text-purple-500" /></div></div>
+            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Collage</span>
+          </button>
+          <button type="button" onClick={() => setMemoryOpen(true)} className="shrink-0 text-center cursor-pointer group">
+            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><CalendarDays size={18} className="text-purple-500" /></div></div>
+            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Memory</span>
+          </button>
+          <button type="button" onClick={() => openConversation(DEMO_CHAT_USERS[0])} className="shrink-0 text-center cursor-pointer group">
+            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><Sparkles size={18} className="text-purple-500" /></div></div>
+            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Hi AI</span>
+          </button>
+          <input ref={storyInputRef} type="file" accept="image/*" onChange={handleStoryUpload} className="hidden" />
+          <input ref={collageInputRef} type="file" accept="image/*" multiple onChange={handleCollageFiles} className="hidden" />
         </div>
+        {actionMessage && <p className={`mt-2 text-[10px] font-bold ${isDark ? "text-purple-200" : "text-purple-700"}`}>{actionMessage}</p>}
       </div>
 
       <div className="grow overflow-y-auto p-3 space-y-2">
@@ -567,7 +736,8 @@ export default function CommunityChatroom({
                   src={usr.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${usr.id}`}
                   alt={usr.displayName}
                   referrerPolicy="no-referrer"
-                  className="w-12 h-12 rounded-full border border-white/20 object-cover bg-white"
+                  onClick={(event) => { event.stopPropagation(); handleProfileOrStatus(usr); }}
+                  className={`w-12 h-12 rounded-full border border-white/20 object-cover bg-white ${getStoriesForUser(usr.id).length ? "ring-2 ring-purple-500 ring-offset-2" : ""}`}
                 />
                 <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
               </div>
@@ -655,7 +825,9 @@ export default function CommunityChatroom({
             <button type="button" onClick={() => setSelectedActiveUser(null)} className={`lg:hidden p-2 rounded-full ${isDark ? "hover:bg-slate-800" : "hover:bg-gray-100"}`}>
               <ArrowLeft size={16} />
             </button>
-            <img src={selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`} alt={selectedActiveUser.displayName} referrerPolicy="no-referrer" className="w-10 h-10 rounded-full border border-white/20 object-cover bg-white shrink-0" />
+            <button type="button" onClick={() => handleProfileOrStatus(selectedActiveUser)} className="shrink-0" title="View profile or status">
+              <img src={selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`} alt={selectedActiveUser.displayName} referrerPolicy="no-referrer" className={`w-10 h-10 rounded-full border border-white/20 object-cover bg-white ${getStoriesForUser(selectedActiveUser.id).length ? "ring-2 ring-purple-500 ring-offset-2" : ""}`} />
+            </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h3 className="text-sm font-bold truncate">{selectedActiveUser.displayName}</h3>
@@ -665,11 +837,10 @@ export default function CommunityChatroom({
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            {[Phone, Video, Info].map((Icon, index) => (
-              <button key={index} type="button" className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`}>
-                <Icon size={15} />
-              </button>
-            ))}
+            <button type="button" onClick={() => setActionMessage("Voice call will use secure Hi Photos calling when enabled for your account.")} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Call"><Phone size={15} /></button>
+            <button type="button" onClick={() => setActionMessage("Video call will use secure Hi Photos calling when enabled for your account.")} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Video"><Video size={15} /></button>
+            <button type="button" onClick={() => handleProfileOrStatus(selectedActiveUser)} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Profile/status"><UserCircle size={15} /></button>
+            <button type="button" onClick={() => setSettingsOpen(true)} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="DM settings"><SlidersHorizontal size={15} /></button>
             {renderThemeToggle()}
           </div>
         </div>
@@ -796,6 +967,68 @@ export default function CommunityChatroom({
             ) : (
               <div className={`rounded-2xl p-3 text-[11px] text-center ${isDark ? "bg-amber-500/10 text-amber-200 border border-amber-400/20" : "bg-amber-50 text-amber-800 border border-amber-100"}`}>Create an account or log in from Profile to post messages in the Community Lounge.</div>
             )}
+          </div>
+        </div>
+      )}
+
+      <canvas ref={collageCanvasRef} className="hidden" />
+
+      {storyViewer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="w-full max-w-sm overflow-hidden rounded-3xl bg-black text-white shadow-2xl">
+            <div className="flex items-center justify-between p-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <img src={storyViewer.authorAvatar} alt={storyViewer.authorName} className="h-8 w-8 rounded-full object-cover bg-white" />
+                <div className="min-w-0"><p className="truncate text-xs font-bold">{storyViewer.authorName}</p><p className="text-[9px] text-white/60">{new Date(storyViewer.createdAt).toLocaleString()}</p></div>
+              </div>
+              <button type="button" onClick={() => setStoryViewer(null)} className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X size={16} /></button>
+            </div>
+            <img src={storyViewer.imageUrl} alt="Story status" className="max-h-[70vh] w-full object-contain bg-black" />
+            <p className="p-3 text-center text-xs font-semibold">{storyViewer.title}</p>
+          </div>
+        </div>
+      )}
+
+      {collageOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className={`w-full max-w-lg rounded-3xl border p-4 shadow-2xl ${isDark ? "bg-slate-950 border-slate-800 text-white" : "bg-white border-gray-100 text-gray-900"}`}>
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">Choose collage style</h3><button onClick={() => setCollageOpen(false)} className="rounded-full p-2 hover:bg-gray-100"><X size={16} /></button></div>
+            <div className="mb-3 grid grid-cols-3 gap-2">
+              {(["grid", "hero", "strips"] as const).map(style => (
+                <button key={style} type="button" onClick={() => { setCollageStyle(style); buildCollage(collagePhotos, style); }} className={`rounded-2xl border px-3 py-2 text-xs font-bold capitalize ${collageStyle === style ? "border-purple-500 bg-purple-600 text-white" : isDark ? "border-slate-700 bg-slate-900" : "border-gray-200 bg-gray-50"}`}>{style}</button>
+              ))}
+            </div>
+            {collagePreview && <img src={collagePreview} alt="Collage preview" className="mb-3 max-h-80 w-full rounded-2xl object-contain bg-gray-100" />}
+            <div className="flex gap-2"><button type="button" onClick={() => collageInputRef.current?.click()} className="flex-1 rounded-2xl border px-4 py-2 text-xs font-bold">Pick other photos</button><button type="button" onClick={postCollageToStory} className="flex-1 rounded-2xl bg-purple-600 px-4 py-2 text-xs font-bold text-white">Post collage story</button></div>
+          </div>
+        </div>
+      )}
+
+      {memoryOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className={`w-full max-w-lg rounded-3xl border p-4 shadow-2xl ${isDark ? "bg-slate-950 border-slate-800 text-white" : "bg-white border-gray-100 text-gray-900"}`}>
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">Your Hi Photos memories</h3><button onClick={() => setMemoryOpen(false)} className="rounded-full p-2 hover:bg-gray-100"><X size={16} /></button></div>
+            <div className="max-h-[60vh] space-y-3 overflow-y-auto">
+              {getMemoryItems().length === 0 ? <p className={`rounded-2xl p-5 text-center text-xs ${mutedText}`}>No uploaded photo memories yet. Upload a story or share an image in community chat.</p> : getMemoryItems().map(item => (
+                <div key={item.id} className={`flex gap-3 rounded-2xl border p-2 ${isDark ? "border-slate-800 bg-slate-900" : "border-gray-100 bg-gray-50"}`}>
+                  <img src={item.imageUrl} alt="Memory" className="h-20 w-20 rounded-xl object-cover" />
+                  <div className="min-w-0"><p className="text-xs font-bold">{item.title}</p><p className={`mt-1 text-[10px] ${mutedText}`}>You uploaded this {describeMemoryAge(item.createdAt)} • {new Date(item.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {settingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className={`w-full max-w-sm rounded-3xl border p-4 shadow-2xl ${isDark ? "bg-slate-950 border-slate-800 text-white" : "bg-white border-gray-100 text-gray-900"}`}>
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">DM settings</h3><button onClick={() => setSettingsOpen(false)} className="rounded-full p-2 hover:bg-gray-100"><X size={16} /></button></div>
+            <div className="space-y-2 text-xs">
+              <button onClick={() => setTheme(prev => prev === "dark" ? "light" : "dark")} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Toggle chat theme</button>
+              <button onClick={() => { localStorage.removeItem(selectedActiveUser && user ? `hi_photo_dm_${[user.uid, selectedActiveUser.id].sort().join("_")}` : ""); setDmMessagesList([]); }} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Clear this chat locally</button>
+              <button onClick={() => selectedActiveUser && handleProfileOrStatus(selectedActiveUser)} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Open profile/status</button>
+            </div>
           </div>
         </div>
       )}
