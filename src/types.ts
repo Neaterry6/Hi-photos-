@@ -72,6 +72,7 @@ export interface AIChatMessage {
   content: string;
   createdAt: string; // ISO String
   attachedImage?: string; // Supporting imagery in AI Chat
+  generatedImageUrl?: string; // AI generated image output
   voiceDuration?: string; 
 }
 

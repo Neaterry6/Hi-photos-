@@ -121,104 +121,146 @@ app.post("/api/chat", async (req, res) => {
   const activeSystemInstruction = systemInstruction || 
     "You are 'Pina', an elite, creative, and friendly Hi Photos AI companion. " +
     "You represent 'hi photo ai', an elite aesthetics curation intelligence. You must always refer to your identity as 'hi photo ai', " +
-    "'Hi Photos AI', or 'Pina, the Hi Photos AI AI'! You are helpful, aesthetics-focused, and enthusiastic about photography, design, " +
-    "travel, and gorgeous creative visions. Provide references, ideas, style tips, or friendly banter. Keep replies beautifully formatted with markdown, " +
-    "highly inspirational, and concise.";
+    "'Hi Photos AI', or 'Pina, the Hi Photos AI'. You are helpful, aesthetics-focused, and enthusiastic about photography, design, " +
+    "travel, and gorgeous creative visions. You can analyze uploaded images using Gemini vision and you can ask for image generation when requested. " +
+    "Keep replies beautifully formatted with markdown, highly inspirational, and concise.";
 
   const userSessionId = uid || "anon-client-session";
+  const wantsGeneratedImage = /\b(generate|create|make|draw|send)\b[\s\S]{0,40}\b(image|photo|picture|art|wallpaper)\b|\b(image|photo|picture|art|wallpaper)\b[\s\S]{0,40}\b(generate|create|make|draw|send)\b/i.test(message);
 
   try {
-    // 1. Try fetching the external gpt-3.5-turbo AI API
-    const promptParts = [];
-    if (activeSystemInstruction) {
-      promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === "ADD_YOUR_KEY_HERE" || apiKey.trim() === "") {
+      throw new Error("Gemini API key missing or placeholder");
     }
-    promptParts.push(message);
-    const fullPrompt = promptParts.join("\n\n");
 
-    const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=${encodeURIComponent(fullPrompt)}&uid=${encodeURIComponent(userSessionId)}`;
-    console.log(`Forwarding chat request to external AI API: ${targetUrl}`);
-    
-    const fetchResponse = await fetch(targetUrl);
-    if (fetchResponse.ok) {
-      const data = await fetchResponse.json();
-      if (data && typeof data.message === "string") {
-        return res.json({ text: data.message });
-      }
-    }
-    throw new Error("External AI API response not OK or empty reply");
-  } catch (error: any) {
-    console.warn("External AI API failure. Cascading to robust local Gemini fallback:", error.message);
-    
-    try {
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey || apiKey === "ADD_YOUR_KEY_HERE" || apiKey.trim() === "") {
-        console.warn("Gemini API Key missing or placeholder. Triggering resilient localized fallback response.");
-        const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
-        return res.json({ text: localResponse });
-      }
-
-      const ai = new GoogleGenAI({ 
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          }
+    const ai = new GoogleGenAI({ 
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'hi-photos-ai',
         }
-      });
+      }
+    });
 
-      const contents = [];
-      if (history && Array.isArray(history)) {
-        for (const h of history) {
-          const parts: any[] = [{ text: h.content }];
-          if (h.attachedImage) {
-            const cleanBase64 = h.attachedImage.replace(/^data:image\/\w+;base64,/, "");
-            parts.push({
-              inlineData: {
-                mimeType: "image/jpeg",
-                data: cleanBase64
-              }
-            });
-          }
-          contents.push({
-            role: h.role === 'assistant' ? 'model' : 'user',
-            parts: parts
+    const contents = [];
+    if (history && Array.isArray(history)) {
+      for (const h of history) {
+        const parts: any[] = [{ text: h.content || "" }];
+        if (h.attachedImage) {
+          const match = /^data:(image\/\w+);base64,(.*)$/i.exec(h.attachedImage);
+          parts.push({
+            inlineData: {
+              mimeType: match?.[1] || "image/jpeg",
+              data: match?.[2] || h.attachedImage.replace(/^data:image\/\w+;base64,/, "")
+            }
           });
         }
-      }
-      
-      const currentParts: any[] = [{ text: message }];
-      if (attachedImage) {
-        const cleanBase64 = attachedImage.replace(/^data:image\/\w+;base64,/, "");
-        currentParts.push({
-          inlineData: {
-            mimeType: "image/jpeg",
-            data: cleanBase64
-          }
+        contents.push({
+          role: h.role === 'assistant' ? 'model' : 'user',
+          parts
         });
       }
-
-      contents.push({
-        role: 'user',
-        parts: currentParts
+    }
+    
+    const currentParts: any[] = [{
+      text: attachedImage
+        ? `${message}\n\nIf an image is attached, analyze the visible objects, scene, style, colors, text if legible, and useful creative suggestions.`
+        : message
+    }];
+    if (attachedImage) {
+      const match = /^data:(image\/\w+);base64,(.*)$/i.exec(attachedImage);
+      currentParts.push({
+        inlineData: {
+          mimeType: match?.[1] || "image/jpeg",
+          data: match?.[2] || attachedImage.replace(/^data:image\/\w+;base64,/, "")
+        }
       });
+    }
 
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: contents,
-        config: {
-          systemInstruction: activeSystemInstruction,
-          temperature: 0.75,
-        },
-      });
+    contents.push({ role: 'user', parts: currentParts });
 
-      const reply = response.text || "I was unable to formulate a response. Let me know if you would like me to help brainstorm some design ideas!";
-      res.json({ text: reply });
+    const response = await ai.models.generateContent({
+      model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+      contents,
+      config: {
+        systemInstruction: activeSystemInstruction,
+        temperature: 0.75,
+      },
+    });
+
+    const text = response.text || "I was unable to formulate a response. Let me know if you would like me to help brainstorm some design ideas!";
+
+    if (wantsGeneratedImage) {
+      try {
+        const imagePrompt = message.replace(/^(generate|create|make|draw|send)\s+(me\s+)?(an?\s+)?(image|photo|picture|art|wallpaper)\s+(of\s+)?/i, "").trim() || message;
+        const imageResponse = await fetch(`https://arychauhann.onrender.com/api/fluxpro?prompt=${encodeURIComponent(imagePrompt)}`);
+        const contentType = imageResponse.headers.get("content-type") || "";
+        let generatedImageUrl = "";
+        if (contentType.includes("application/json")) {
+          const json: any = await imageResponse.json();
+          generatedImageUrl = json.image || json.imageUrl || json.url || json.result || json.data?.image || json.data?.url || "";
+        } else if (imageResponse.ok) {
+          generatedImageUrl = imageResponse.url;
+        }
+        if (!generatedImageUrl) {
+          generatedImageUrl = `https://arychauhann.onrender.com/api/fluxpro?prompt=${encodeURIComponent(imagePrompt)}`;
+        }
+        return res.json({ text: `${text}\n\n**Generated image prompt:** ${imagePrompt}`, generatedImageUrl });
+      } catch (imageErr) {
+        console.warn("Flux image generation failed:", imageErr);
+        return res.json({ text: `${text}\n\nI tried to generate the image, but the image service is not responding right now.` });
+      }
+    }
+
+    res.json({ text });
+  } catch (error: any) {
+    console.warn("Gemini chat path failed. Cascading to external/local fallback:", error.message);
+    try {
+      const promptParts = [];
+      if (activeSystemInstruction) promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
+      if (attachedImage) promptParts.push("[User attached an image. Ask them to configure GEMINI_API_KEY for full vision analysis if needed.]");
+      promptParts.push(message);
+      const fullPrompt = promptParts.join("\n\n");
+      const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=${encodeURIComponent(fullPrompt)}&uid=${encodeURIComponent(userSessionId)}`;
+      const fetchResponse = await fetch(targetUrl);
+      if (fetchResponse.ok) {
+        const data: any = await fetchResponse.json();
+        if (data && typeof data.message === "string") {
+          if (wantsGeneratedImage) {
+            const imagePrompt = message.replace(/^(generate|create|make|draw|send)\s+(me\s+)?(an?\s+)?(image|photo|picture|art|wallpaper)\s+(of\s+)?/i, "").trim() || message;
+            return res.json({ text: data.message, generatedImageUrl: `https://arychauhann.onrender.com/api/fluxpro?prompt=${encodeURIComponent(imagePrompt)}` });
+          }
+          return res.json({ text: data.message });
+        }
+      }
+      throw new Error("External AI API response not OK or empty reply");
     } catch (fallbackErr: any) {
-      console.error("Gemini fallback model failure:", fallbackErr);
+      console.error("External AI fallback failed:", fallbackErr);
       const localResponse = generateLocalFallbackAIResponse(message, activeSystemInstruction);
+      if (wantsGeneratedImage) {
+        const imagePrompt = message.replace(/^(generate|create|make|draw|send)\s+(me\s+)?(an?\s+)?(image|photo|picture|art|wallpaper)\s+(of\s+)?/i, "").trim() || message;
+        return res.json({ text: localResponse, generatedImageUrl: `https://arychauhann.onrender.com/api/fluxpro?prompt=${encodeURIComponent(imagePrompt)}` });
+      }
       res.json({ text: localResponse });
     }
+  }
+});
+
+app.get("/api/fluxpro", async (req, res) => {
+  const prompt = String(req.query.prompt || "").trim();
+  if (!prompt) return res.status(400).json({ error: "Prompt is required" });
+  try {
+    const target = `https://arychauhann.onrender.com/api/fluxpro?prompt=${encodeURIComponent(prompt)}`;
+    const response = await fetch(target);
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const data = await response.json();
+      return res.status(response.status).json(data);
+    }
+    return res.json({ imageUrl: response.url || target });
+  } catch (err: any) {
+    res.status(502).json({ error: err.message });
   }
 });
 
