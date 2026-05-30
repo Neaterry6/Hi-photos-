@@ -60,7 +60,8 @@ import {
   Moon,
   Sun,
   Bell,
-  BellOff
+  BellOff,
+  Share2
 } from "lucide-react";
 
 const MOBILE_BOTTOM_TABS = [
@@ -194,6 +195,8 @@ export default function App() {
 
   // Detailed Modal pinpoint
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const [sharePinId, setSharePinId] = useState<string | null>(null);
+  const [shareTargetUserId, setShareTargetUserId] = useState("");
 
   // Direct Messaging target user state
   const [dmTargetUser, setDmTargetUser] = useState<UserProfile | null>(null);
@@ -267,37 +270,47 @@ export default function App() {
     return data.data.url as string;
   };
 
-  // Find searched users based on query parameters (username, bio, id, email, or pasted profile link query)
-  const getSearchedUsers = () => {
-    if (!searchQuery.trim()) return [];
-    
-    const queryLower = searchQuery.toLowerCase().trim();
-    
-    // Check if it's a profile URL with userId attribute
-    let urlUserId: string | null = null;
-    if (queryLower.includes("userid=")) {
-      try {
-        const urlObj = new URL(queryLower.startsWith("http") ? queryLower : "http://localhost/" + queryLower);
-        urlUserId = urlObj.searchParams.get("userid");
-      } catch (err) {
-        // Safe check
-      }
-    }
+  const normalizeUserSearchQuery = (value: string) => value.toLowerCase().trim().replace(/^@+/, "");
 
-    return allUsersList.filter(u => {
-      if (urlUserId && u.id && u.id.toLowerCase() === urlUserId.toLowerCase()) {
+  const extractProfileUserIdFromSearch = (value: string) => {
+    const rawValue = value.trim();
+    if (!rawValue) return null;
+
+    try {
+      const urlObj = new URL(rawValue.startsWith("http") ? rawValue : `http://localhost/${rawValue.replace(/^\?/, "")}`);
+      return urlObj.searchParams.get("userid") || urlObj.searchParams.get("userId") || urlObj.searchParams.get("profileUserId");
+    } catch {
+      return null;
+    }
+  };
+
+  // Find searched users based on query parameters (username, bio, id, email, or pasted profile link query)
+  const getSearchedUsers = (usersCatalog: UserProfile[]) => {
+    if (!searchQuery.trim()) return [];
+
+    const queryLower = normalizeUserSearchQuery(searchQuery);
+    const urlUserId = extractProfileUserIdFromSearch(searchQuery);
+
+    return usersCatalog.filter(u => {
+      const userId = (u.id || "").toLowerCase();
+      const displayName = (u.displayName || "").toLowerCase();
+      const compactDisplayName = displayName.replace(/\s+/g, "");
+      const bio = (u.bio || "").toLowerCase();
+      const email = (u.email || "").toLowerCase();
+
+      if (urlUserId && userId === urlUserId.toLowerCase()) {
         return true;
       }
+
       return (
-        (u.displayName || "").toLowerCase().includes(queryLower) ||
-        (u.bio || "").toLowerCase().includes(queryLower) ||
-        (u.id || "").toLowerCase() === queryLower ||
-        (u.email || "").toLowerCase() === queryLower
+        displayName.includes(queryLower) ||
+        compactDisplayName.includes(queryLower.replace(/\s+/g, "")) ||
+        bio.includes(queryLower) ||
+        userId.includes(queryLower) ||
+        email === queryLower
       );
     });
   };
-
-  const matchedUsers = getSearchedUsers();
 
   // Sync auth state & direct user to homepage upon login/signup
   useEffect(() => {
@@ -653,6 +666,19 @@ export default function App() {
     ...infinityPins.filter((ip) => !dbPinIds.has(ip.id) && !apiPinIds.has(ip.id) && !INITIAL_PINS.some(p => p.id === ip.id))
   ];
 
+  const pinAuthorProfiles: UserProfile[] = pinsCatalog
+    .filter(pin => pin.authorId && pin.authorName)
+    .map(pin => ({
+      id: pin.authorId,
+      displayName: pin.authorName,
+      photoURL: pin.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${pin.authorId}`,
+      bio: "Creator on hi photo. Tap through to view their shared visual profile.",
+      createdAt: pin.createdAt || new Date().toISOString()
+    }));
+  const discoverableUsers = mergeById(allUsersList, pinAuthorProfiles);
+  const matchedUsers = getSearchedUsers(discoverableUsers);
+  const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
+
   const isUserAdmin = !!(user && (
     user.isAdmin || 
     user.id === "admin" || 
@@ -797,6 +823,128 @@ export default function App() {
     }
   };
 
+  const getPinShareUrl = (pinId: string) => `${window.location.origin}${window.location.pathname}?pinId=${pinId}`;
+
+  const getPinShareText = (pin: Pin) => {
+    const kind = pin.mediaType === "text" ? "text post" : pin.mediaType === "video" ? "video post" : "photo post";
+    const summary = pin.description ? `\n\n${pin.description.slice(0, 240)}${pin.description.length > 240 ? "…" : ""}` : "";
+    return `Shared a Hi Photos ${kind}: ${pin.title}${summary}\n${getPinShareUrl(pin.id)}`;
+  };
+
+  const openShareSheet = (pin: Pin) => {
+    setSharePinId(pin.id);
+    setShareTargetUserId(discoverableUsers.find(u => u.id !== user?.id)?.id || "");
+  };
+
+  const handleShareToCommunity = async (pin: Pin) => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+
+    const message = {
+      id: `share_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      text: getPinShareText(pin),
+      senderId: user.id,
+      senderName: user.displayName || "Anonymous Creator",
+      senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.id}`,
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem("hi_photo_lounge_messages") || "[]");
+      const next = Array.isArray(saved) ? [...saved, message] : [message];
+      localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(next));
+    } catch {
+      localStorage.setItem("hi_photo_lounge_messages", JSON.stringify([message]));
+    }
+
+    try {
+      await setDoc(doc(db, "chatroom", message.id), message);
+    } catch (err) {
+      console.warn("Shared to local Community because Firestore is unavailable:", err);
+    }
+
+    showToast("Shared post to Community Lounge.");
+    setSharePinId(null);
+  };
+
+  const handleShareToDirectMessage = async (pin: Pin, targetUserId: string) => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+
+    const targetUser = discoverableUsers.find(u => u.id === targetUserId);
+    if (!targetUser) {
+      showToast("Choose a user to send this post to.");
+      return;
+    }
+
+    const chatId = [user.id, targetUser.id].sort().join("_");
+    const messageId = `share_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const message = {
+      id: messageId,
+      chatId,
+      senderId: user.id,
+      senderName: user.displayName || "Explorer",
+      senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.id}`,
+      receiverId: targetUser.id,
+      receiverName: targetUser.displayName || "Creator",
+      receiverAvatar: targetUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${targetUser.id}`,
+      text: getPinShareText(pin),
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      const localKey = `hi_photo_dm_${chatId}`;
+      const saved = JSON.parse(localStorage.getItem(localKey) || "[]");
+      const next = Array.isArray(saved) ? [...saved, message] : [message];
+      localStorage.setItem(localKey, JSON.stringify(next));
+    } catch {
+      localStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify([message]));
+    }
+
+    try {
+      await setDoc(doc(db, "dms", messageId), message);
+    } catch (err) {
+      console.warn("Shared to local DM because Firestore is unavailable:", err);
+    }
+
+    createNotification(targetUser.id, {
+      id: `notif_share_${messageId}`,
+      type: "message",
+      title: `${user.displayName || "Someone"} shared a post with you`,
+      message: pin.title,
+      pinId: pin.id,
+      profileUserId: user.id
+    });
+
+    showToast(`Shared post to ${targetUser.displayName || "this user"}.`);
+    setSharePinId(null);
+  };
+
+  const handleNativeSharePin = async (pin: Pin) => {
+    const shareUrl = getPinShareUrl(pin.id);
+    const shareData = {
+      title: pin.title,
+      text: pin.description ? `${pin.title}\n\n${pin.description}` : pin.title,
+      url: shareUrl
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        showToast("Opened your device share sheet.");
+      } else {
+        await navigator.clipboard.writeText(`${shareData.text}\n${shareUrl}`);
+        showToast("Share link copied for social apps.");
+      }
+    } catch (err) {
+      console.warn("Native share failed:", err);
+    }
+  };
+
   // Action: Create customized Pin from uploader
   const handleCreatePin = async (
     pinData: Omit<Pin, "id" | "authorId" | "authorName" | "authorAvatar" | "likesCount" | "likedBy" | "createdAt">,
@@ -876,7 +1024,7 @@ export default function App() {
       .filter(f => f.followingId === user.id)
       .forEach(f => createNotification(f.followerId, {
         type: "post",
-        title: `${user.displayName || "A creator"} posted a new photo`,
+        title: `${user.displayName || "A creator"} posted a new ${newPin.mediaType === "text" ? "text update" : "photo"}`,
         message: newPin.title,
         pinId
       }));
@@ -1055,31 +1203,41 @@ export default function App() {
 
   // Access user account lookup handler
   const handleViewUserProfile = async (userId: string, userName: string, userAvatar?: string) => {
+    const cachedUser = allUsersList.find(u => u.id === userId);
+    const authoredPin = pinsCatalog.find(pin => pin.authorId === userId);
+    const fallbackProfile: UserProfile = {
+      id: userId,
+      displayName: cachedUser?.displayName || userName || authoredPin?.authorName || "Aesthetic Creator",
+      photoURL: cachedUser?.photoURL || userAvatar || authoredPin?.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${userId}`,
+      bio: cachedUser?.bio || "Design aesthetics curator on hi photo. Sharing visual high-definition art concepts.",
+      createdAt: cachedUser?.createdAt || authoredPin?.createdAt || new Date().toISOString(),
+      isVerified: cachedUser?.isVerified,
+      isAdmin: cachedUser?.isAdmin,
+      followerBoost: cachedUser?.followerBoost,
+      followingBoost: cachedUser?.followingBoost
+    };
+
     if (user && userId === user.id) {
       setViewingUserProfile(null);
       setActiveTab(Tab.PROFILE);
       return;
     }
 
+    // Open the best-known profile immediately so Firestore latency or permissions never block navigation.
+    setViewingUserProfile(fallbackProfile);
+    setActiveTab(Tab.PROFILE);
     setAuthChecking(true);
-    const userRef = doc(db, "users", userId);
+
     try {
-      const snap = await getDoc(userRef);
+      const snap = await getDoc(doc(db, "users", userId));
       if (snap.exists()) {
-        setViewingUserProfile({ id: snap.id, ...(snap.data() as UserProfile) });
-      } else {
-        // Build simulated temporary view card
-        setViewingUserProfile({
-          id: userId,
-          displayName: userName,
-          photoURL: userAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${userId}`,
-          bio: "Design aesthetics curator on hi photo. Sharing visual high-definition art concepts.",
-          createdAt: new Date().toISOString()
-        });
+        const liveProfile = { id: snap.id, ...(snap.data() as UserProfile) };
+        setViewingUserProfile(liveProfile);
+        setAllUsersList(prev => mergeById([liveProfile], prev));
+        writeLocalArray(LOCAL_KEYS.users, mergeById([liveProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
       }
-      setActiveTab(Tab.PROFILE);
-    } catch {
-      // Fallback uploader profile
+    } catch (err) {
+      console.warn("Opening cached profile because the live profile lookup failed:", err);
     } finally {
       setAuthChecking(false);
     }
@@ -1702,6 +1860,7 @@ export default function App() {
                         onSaveToBoard={handleSaveToBoard}
                         onLikeToggle={handleLikeToggle}
                         onViewUserProfile={handleViewUserProfile}
+                        onSharePin={openShareSheet}
                       />
                     </motion.div>
                   ))}
@@ -2199,6 +2358,82 @@ export default function App() {
         onClose={() => setAuthModalOpen(false)}
       />
 
+      {/* Share Post modal */}
+      {selectedSharePin && (
+        <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-gray-100 overflow-hidden animate-scale-in">
+            <div className="p-5 border-b border-gray-100 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-widest text-red-600">Share post</p>
+                <h3 className="text-lg font-black text-gray-950 truncate">{selectedSharePin.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSharePinId(null)}
+                className="p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 cursor-pointer"
+                title="Close share"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="rounded-3xl border border-red-100 bg-linear-to-br from-red-50 via-white to-rose-50 p-4">
+                <p className="text-[10px] font-black uppercase tracking-widest text-red-600 mb-2">Preview</p>
+                <p className="text-sm font-bold text-gray-950 break-words">{selectedSharePin.title}</p>
+                {selectedSharePin.description && (
+                  <p className="mt-2 text-xs leading-relaxed text-gray-600 line-clamp-3 break-words">{selectedSharePin.description}</p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleShareToCommunity(selectedSharePin)}
+                className="w-full rounded-2xl bg-purple-600 hover:bg-purple-700 text-white p-3 text-left flex items-center gap-3 font-bold cursor-pointer shadow-sm"
+              >
+                <MessageSquare size={18} />
+                <span>Share to Community Lounge / Groups</span>
+              </button>
+
+              <div className="rounded-2xl border border-gray-150 p-3">
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">Send to user DM</label>
+                <div className="flex gap-2">
+                  <select
+                    value={shareTargetUserId}
+                    onChange={(e) => setShareTargetUserId(e.target.value)}
+                    className="min-w-0 grow rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-800 focus:outline-hidden focus:ring-2 focus:ring-red-500/20"
+                  >
+                    <option value="">Choose a creator...</option>
+                    {discoverableUsers.filter(u => u.id !== user?.id).map((target) => (
+                      <option key={target.id} value={target.id}>
+                        {target.displayName || target.id}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => selectedSharePin && handleShareToDirectMessage(selectedSharePin, shareTargetUserId)}
+                    disabled={!shareTargetUserId}
+                    className="rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-gray-300 text-white px-4 py-2 text-xs font-black cursor-pointer"
+                  >
+                    Send
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleNativeSharePin(selectedSharePin)}
+                className="w-full rounded-2xl bg-gray-950 hover:bg-black text-white p-3 text-left flex items-center gap-3 font-bold cursor-pointer"
+              >
+                <Share2 size={18} />
+                <span>Share to other apps / copy social link</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Pin details inspect modal */}
       {selectedPinId && (
         <PinDetailModal
@@ -2222,6 +2457,7 @@ export default function App() {
             handleViewUserProfile(authorId, authorName, authorAvatar);
             setSelectedPinId(null);
           }}
+          onSharePin={openShareSheet}
         />
       )}
 

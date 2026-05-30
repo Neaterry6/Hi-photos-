@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Pin, Board } from "../types";
-import { Heart, Folder, Check, Download, ImageOff } from "lucide-react";
+import { Heart, Folder, Check, Download, ImageOff, Share2, FileText } from "lucide-react";
 import { auth } from "../firebase";
 
 interface PinCardProps {
@@ -10,11 +10,12 @@ interface PinCardProps {
   onSaveToBoard: (pinId: string, boardId: string) => Promise<void>;
   onLikeToggle?: (pinId: string) => Promise<void>;
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
+  onSharePin?: (pin: Pin) => void;
 }
 
 const getPinLikesTotal = (pin: Pin) => Math.max(pin.likedBy?.length || 0, pin.likesCount || 0);
 
-export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeToggle, onViewUserProfile }: PinCardProps) {
+export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeToggle, onViewUserProfile, onSharePin }: PinCardProps) {
   const [showBoardDropdown, setShowBoardDropdown] = useState(false);
   const [hovered, setHovered] = useState(false);
   const user = auth.currentUser;
@@ -67,7 +68,23 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
     >
       {/* Absolute image container */}
       <div className="relative overflow-hidden rounded-3xl bg-gray-100 transition-all duration-300 shadow-xs hover:shadow-md border border-gray-100">
-        {pin.mediaType === "video" && pin.videoUrl ? (
+        {pin.mediaType === "text" ? (
+          <div className="relative min-h-64 overflow-hidden bg-linear-to-br from-red-50 via-white to-rose-50 p-5 flex flex-col justify-between border border-red-100">
+            <div className="absolute -right-8 -top-8 h-28 w-28 rounded-full bg-red-200/40 blur-2xl" />
+            <div className="absolute -left-10 bottom-8 h-24 w-24 rounded-full bg-rose-200/40 blur-2xl" />
+            <div className="relative z-10">
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-red-600 shadow-xs">
+                <FileText size={10} /> Text Post
+              </div>
+              <h3 className="text-lg font-black leading-tight text-gray-950 break-words line-clamp-4">{pin.title}</h3>
+              {pin.description && (
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700 break-words line-clamp-8">
+                  {pin.description}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : pin.mediaType === "video" && pin.videoUrl ? (
           <div className="relative w-full aspect-[4/5] overflow-hidden bg-black flex items-center justify-center">
             {hovered ? (
               <video
@@ -239,6 +256,18 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
             {/* Action buttons list */}
             <div className="flex items-center gap-1.5 ml-auto">
               <button
+                id={`share-card-pin-${pin.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSharePin?.(pin);
+                }}
+                title="Share Post"
+                className="w-8 h-8 rounded-full flex items-center justify-center bg-white/20 text-white hover:bg-white/40 transition-colors cursor-pointer"
+              >
+                <Share2 size={13} />
+              </button>
+
+              <button
                 id={`download-card-pin-${pin.id}`}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -280,6 +309,29 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
         <h3 className="text-xs font-semibold text-gray-800 line-clamp-1 leading-tight">
           {pin.title}
         </h3>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onViewUserProfile?.(pin.authorId, pin.authorName, pin.authorAvatar);
+          }}
+          className="mt-1 flex max-w-full items-center gap-1.5 text-[10px] font-semibold text-gray-500 hover:text-red-600 transition-colors cursor-pointer"
+          title={`View ${pin.authorName}'s profile`}
+        >
+          {pin.authorAvatar ? (
+            <img
+              src={pin.authorAvatar}
+              alt={pin.authorName}
+              className="h-4 w-4 rounded-full object-cover border border-gray-100 shrink-0"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <span className="h-4 w-4 rounded-full bg-red-500 text-white flex items-center justify-center text-[8px] font-bold shrink-0">
+              {pin.authorName[0]}
+            </span>
+          )}
+          <span className="truncate">{pin.authorName}</span>
+        </button>
         {pin.category && (
           <p className="text-[10px] font-medium text-gray-400 mt-0.5 uppercase tracking-wide">
             {pin.category}
