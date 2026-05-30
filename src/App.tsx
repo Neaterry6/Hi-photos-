@@ -58,7 +58,9 @@ import {
   Info,
   Menu,
   Moon,
-  Sun
+  Sun,
+  Bell,
+  BellOff
 } from "lucide-react";
 
 const MOBILE_BOTTOM_TABS = [
@@ -74,7 +76,9 @@ const LOCAL_KEYS = {
   pins: "hi_photo_local_pins",
   boards: "hi_photo_local_boards",
   follows: "hi_photo_local_follows",
-  users: "hi_photo_local_users"
+  users: "hi_photo_local_users",
+  notifications: "hi_photo_notifications",
+  notificationEnabled: "hi_photo_notifications_enabled"
 };
 
 const readLocalArray = <T,>(key: string): T[] => {
@@ -152,11 +156,51 @@ export default function App() {
     setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
   };
 
+  const saveLocalNotification = (item: any) => {
+    setNotifications(prev => {
+      const next = [item, ...prev.filter(n => n.id !== item.id)].slice(0, 80);
+      writeLocalArray(LOCAL_KEYS.notifications, next);
+      return next;
+    });
+  };
+
+  const createNotification = async (targetUserId: string, payload: any) => {
+    if (!targetUserId || targetUserId === user?.id) return;
+    const notification = {
+      id: payload.id || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      targetUserId,
+      actorId: user?.id || payload.actorId || "system",
+      actorName: user?.displayName || payload.actorName || "Hi Photos",
+      actorAvatar: user?.photoURL || payload.actorAvatar || "",
+      read: false,
+      createdAt: new Date().toISOString(),
+      ...payload
+    };
+    saveLocalNotification(notification);
+    try {
+      await setDoc(doc(db, "notifications", notification.id), notification);
+    } catch (err) {
+      console.warn("Notification kept locally because Firestore is unavailable:", err);
+    }
+  };
+
+  const markNotificationsRead = () => {
+    setNotifications(prev => {
+      const next = prev.map(n => n.targetUserId === user?.id ? { ...n, read: true } : n);
+      writeLocalArray(LOCAL_KEYS.notifications, next);
+      return next;
+    });
+  };
+
   // Detailed Modal pinpoint
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
 
   // Direct Messaging target user state
   const [dmTargetUser, setDmTargetUser] = useState<UserProfile | null>(null);
+  const [notifications, setNotifications] = useState<any[]>(() => readLocalArray<any>(LOCAL_KEYS.notifications));
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() => localStorage.getItem(LOCAL_KEYS.notificationEnabled) !== "false");
+  const unreadNotificationCount = notifications.filter(n => !n.read && n.targetUserId === user?.id).length;
 
   // Follow states and tallies
   const [followsCatalog, setFollowsCatalog] = useState<any[]>([]);
@@ -184,7 +228,7 @@ export default function App() {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
 
   // Custom Settings configuration states (Screenshot 5 / 7 details)
-  const [currentTheme, setCurrentTheme] = useState<"white" | "dark" | "warm" | "ocean" | "forest" | "sunset">(() => {
+  const [currentTheme, setCurrentTheme] = useState<"white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal">(() => {
     return (localStorage.getItem("hi_photo_theme") as any) || "white";
   });
   const [gridDensity, setGridDensity] = useState<"comfort" | "cozy">(() => {
@@ -389,6 +433,27 @@ export default function App() {
   useEffect(() => {
     writeLocalArray(LOCAL_KEYS.follows, localFollows);
   }, [localFollows]);
+
+
+  useEffect(() => {
+    localStorage.setItem(LOCAL_KEYS.notificationEnabled, notificationsEnabled ? "true" : "false");
+  }, [notificationsEnabled]);
+
+  useEffect(() => {
+    if (!user) return;
+    const localItems = readLocalArray<any>(LOCAL_KEYS.notifications).filter(n => n.targetUserId === user.id);
+    setNotifications(prev => mergeById(prev, localItems));
+    const unsubscribe = onSnapshot(query(collection(db, "notifications"), where("targetUserId", "==", user.id), orderBy("createdAt", "desc")), (snapshot) => {
+      const items: any[] = [];
+      snapshot.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
+      setNotifications(prev => {
+        const next = mergeById(items, prev).slice(0, 80);
+        writeLocalArray(LOCAL_KEYS.notifications, next);
+        return next;
+      });
+    }, (err) => console.warn("Notifications listener offline:", err));
+    return () => unsubscribe();
+  }, [user]);
 
   const boards = mergeById(localBoards, dbBoards);
 
@@ -647,7 +712,9 @@ export default function App() {
           authorAvatar: pin.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${pin.id}`,
           likesCount: updatedLikedBy.length,
           likedBy: updatedLikedBy,
-          createdAt: pin.createdAt || new Date().toISOString()
+          createdAt: pin.createdAt || new Date().toISOString(),
+          taggedUserIds: pin.taggedUserIds || [],
+          taggedUsers: pin.taggedUsers || []
         });
       } else {
         await updateDoc(docRef, {
@@ -716,7 +783,9 @@ export default function App() {
             authorAvatar: pin.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${pin.id}`,
             likesCount: pin.likesCount || 0,
             likedBy: pin.likedBy || [],
-            createdAt: pin.createdAt || new Date().toISOString()
+            createdAt: pin.createdAt || new Date().toISOString(),
+            taggedUserIds: pin.taggedUserIds || [],
+            taggedUsers: pin.taggedUsers || []
           });
         }
       }
@@ -742,8 +811,10 @@ export default function App() {
       category = "Architecture",
       tags = [],
       videoUrl = "",
-      mediaType = "image"
-    } = pinData;
+      mediaType = "image",
+      taggedUserIds = [],
+      taggedUsers = []
+    } = pinData as any;
 
     // Ensure the profile picture copy is small and compressed to prevent size limits
     let rawAvatar = user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.id}`;
@@ -779,7 +850,9 @@ export default function App() {
       authorAvatar: rawAvatar,
       likesCount: 0,
       likedBy: [],
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      taggedUserIds,
+      taggedUsers
     };
 
     setLocalPins(prev => [newPin, ...prev.filter(p => p.id !== pinId)]);
@@ -787,6 +860,23 @@ export default function App() {
     if (boardId) {
       await handleSaveToBoard(pinId, boardId);
     }
+
+    taggedUserIds.forEach((targetId: string) => {
+      createNotification(targetId, {
+        type: "tag",
+        title: `${user.displayName || "A creator"} tagged you in a post`,
+        message: newPin.title,
+        pinId
+      });
+    });
+    followsCatalog
+      .filter(f => f.followingId === user.id)
+      .forEach(f => createNotification(f.followerId, {
+        type: "post",
+        title: `${user.displayName || "A creator"} posted a new photo`,
+        message: newPin.title,
+        pinId
+      }));
 
     try {
       await setDoc(doc(db, "pins", pinId), newPin);
@@ -878,6 +968,13 @@ export default function App() {
           followingId: targetId,
           createdAt: new Date().toISOString()
         });
+        await createNotification(targetId, {
+          id: `notif_follow_${user.id}_${targetId}_${Date.now()}`,
+          type: "follow",
+          title: `${user.displayName || "Someone"} followed you`,
+          message: "Tap to view their profile.",
+          profileUserId: user.id
+        });
       }
     } catch (err) {
       console.error("Error toggling follow:", err);
@@ -897,6 +994,22 @@ export default function App() {
     setDmTargetUser(null);
     setActiveTab(Tab.CHATROOM);
     showToast("Opening your DM inbox");
+  };
+
+
+  const handlePokeUser = async (targetUser: UserProfile) => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+    await createNotification(targetUser.id, {
+      id: `notif_poke_${user.id}_${targetUser.id}_${Date.now()}`,
+      type: "poke",
+      title: `${user.displayName || "Someone"} poked you 👋`,
+      message: "Tap to poke back or open their profile.",
+      profileUserId: user.id
+    });
+    showToast(`You poked ${targetUser.displayName || "this user"}`);
   };
 
   // Action: Update Bio text
@@ -981,6 +1094,9 @@ export default function App() {
 
   // Theme application class mapping
   const getThemeClass = () => {
+    if (currentTheme === "candy") return "bg-pink-50 text-pink-950 theme-candy";
+    if (currentTheme === "midnight") return "bg-indigo-950 text-indigo-50 theme-midnight";
+    if (currentTheme === "royal") return "bg-violet-50 text-violet-950 theme-royal";
     if (currentTheme === "dark") return "bg-neutral-900 text-gray-100 theme-dark";
     if (currentTheme === "warm") return "bg-[#faf8f5] text-amber-950 theme-warm";
     if (currentTheme === "ocean") return "bg-sky-50 text-sky-950 theme-ocean";
@@ -990,6 +1106,9 @@ export default function App() {
   };
 
   const getHeaderClass = () => {
+    if (currentTheme === "candy") return "bg-pink-100/95 border-pink-200 text-pink-950";
+    if (currentTheme === "midnight") return "bg-indigo-950/95 border-indigo-800 text-indigo-50";
+    if (currentTheme === "royal") return "bg-violet-100/95 border-violet-200 text-violet-950";
     if (currentTheme === "dark") return "bg-neutral-950/95 border-neutral-800 text-white";
     if (currentTheme === "warm") return "bg-[#f4efe8]/95 border-amber-200/50 text-amber-950";
     if (currentTheme === "ocean") return "bg-sky-100/95 border-sky-200 text-sky-950";
@@ -1141,6 +1260,56 @@ export default function App() {
             >
               <Bot size={16} />
             </button>
+          </div>
+
+          <div className="relative">
+            <button
+              id="navbar-notifications-btn"
+              type="button"
+              onClick={() => { setNotificationsOpen(prev => !prev); markNotificationsRead(); }}
+              className={`h-9 px-3 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                notificationsEnabled
+                  ? currentTheme === "dark" ? "bg-neutral-850 text-white border-neutral-700 hover:bg-neutral-800" : "bg-white text-gray-800 border-gray-200 hover:bg-gray-50"
+                  : "bg-gray-100 text-gray-400 border-gray-200"
+              }`}
+              title="Notifications"
+              aria-label="Notifications"
+            >
+              {notificationsEnabled ? <Bell size={15} /> : <BellOff size={15} />}
+              {unreadNotificationCount > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 rounded-full bg-red-600 text-white text-[9px] leading-4 text-center font-black">{unreadNotificationCount}</span>}
+            </button>
+            {notificationsOpen && (
+              <div className="absolute right-0 top-11 z-80 w-80 max-w-[calc(100vw-1rem)] rounded-3xl border border-gray-150 bg-white text-gray-900 shadow-2xl overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+                  <div>
+                    <p className="text-xs font-black">Notifications</p>
+                    <p className="text-[9px] text-gray-400">Messages, follows, tags, posts, and pokes</p>
+                  </div>
+                  <button onClick={() => setNotificationsEnabled(v => !v)} className="rounded-full bg-gray-100 px-2.5 py-1 text-[9px] font-bold">{notificationsEnabled ? "On" : "Off"}</button>
+                </div>
+                <div className="max-h-96 overflow-y-auto p-2">
+                  {!notificationsEnabled ? (
+                    <p className="p-4 text-center text-xs text-gray-400">Notifications are turned off.</p>
+                  ) : notifications.filter(n => n.targetUserId === user?.id).length === 0 ? (
+                    <p className="p-4 text-center text-xs text-gray-400">No notifications yet.</p>
+                  ) : notifications.filter(n => n.targetUserId === user?.id).map((item) => (
+                    <button key={item.id} onClick={() => {
+                      setNotificationsOpen(false);
+                      if (item.pinId) setSelectedPinId(item.pinId);
+                      else if (item.profileUserId) handleViewUserProfile(item.profileUserId, item.actorName, item.actorAvatar);
+                      else if (item.type === "message" && item.actorId) { const found = allUsersList.find(u => u.id === item.actorId) || { id: item.actorId, displayName: item.actorName, photoURL: item.actorAvatar, createdAt: item.createdAt }; handleStartDirectChat(found as UserProfile); }
+                    }} className="w-full text-left rounded-2xl p-3 hover:bg-gray-50 flex gap-2 border border-transparent hover:border-gray-100">
+                      <img src={item.actorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${item.actorId}`} alt={item.actorName} className="w-9 h-9 rounded-full object-cover bg-gray-100 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold truncate">{item.title}</p>
+                        <p className="text-[10px] text-gray-500 line-clamp-2">{item.message}</p>
+                        <p className="mt-1 text-[8px] font-mono text-gray-400">{item.createdAt ? new Date(item.createdAt).toLocaleString() : "Now"}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <button
@@ -1591,6 +1760,7 @@ export default function App() {
               }
             }}
             onStartDirectChat={handleStartDirectChat}
+            onPokeUser={handlePokeUser}
             followerCount={(viewingUserProfile ? Math.max(followsCatalog.filter(f => f.followingId === viewingUserProfile.id).length, viewingUserProfile.followerBoost || 0) : Math.max(followsCatalog.filter(f => f.followingId === user?.id).length, user?.followerBoost || 0))}
             followingCount={(viewingUserProfile ? Math.max(followsCatalog.filter(f => f.followerId === viewingUserProfile.id).length, viewingUserProfile.followingBoost || 0) : Math.max(followsCatalog.filter(f => f.followerId === user?.id).length, user?.followingBoost || 0))}
           />
@@ -1634,6 +1804,7 @@ export default function App() {
             </div>
             <CreatePinView
               boards={boards}
+              taggableUsers={allUsersList.filter(u => u.id !== user?.id && (followingIds.includes(u.id) || followsCatalog.some(f => f.followerId === u.id && f.followingId === user?.id)))}
               onCreatePin={handleCreatePin}
               onNavigateToTab={(tab) => {
                 setActiveTab(tab);
@@ -1645,7 +1816,7 @@ export default function App() {
 
         {/* Live Community chatroom lounge */}
         {activeTab === Tab.CHATROOM && (
-          <div className="w-full h-full flex flex-col">
+          <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col">
             <div className="w-full max-w-6xl mx-auto px-4 pt-4 shrink-0 font-sans">
               <button
                 id="chatroom-back-btn"
@@ -1661,13 +1832,14 @@ export default function App() {
               onViewUserProfile={handleViewUserProfile}
               directMessageTarget={dmTargetUser}
               onResetDirectMessageTarget={() => setDmTargetUser(null)}
+              onNotifyUser={(targetUserId, payload) => createNotification(targetUserId, payload)}
             />
           </div>
         )}
 
         {/* Inspirational AI Assistant "Pina" */}
         {activeTab === Tab.AI_INSPIRE && (
-          <div className="w-full h-full flex flex-col">
+          <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col">
             <div className="w-full max-w-4xl mx-auto px-4 pt-4 shrink-0 font-sans bg-transparent">
               <button
                 id="ai-back-btn"
