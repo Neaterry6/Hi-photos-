@@ -46,6 +46,7 @@ interface CommunityChatroomProps {
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
   directMessageTarget?: any | null;
   onResetDirectMessageTarget?: () => void;
+  onNotifyUser?: (targetUserId: string, payload: any) => void;
 }
 
 const DEMO_CHAT_USERS: any[] = [
@@ -109,7 +110,8 @@ const initialLoungeMessages = (): ChatMessage[] => [
 export default function CommunityChatroom({ 
   onViewUserProfile,
   directMessageTarget = null,
-  onResetDirectMessageTarget
+  onResetDirectMessageTarget,
+  onNotifyUser
 }: CommunityChatroomProps) {
   const user = auth.currentUser;
   const [activeMode, setActiveMode] = useState<"groups" | "dms">("dms");
@@ -153,6 +155,8 @@ export default function CommunityChatroom({
   const [collageStyle, setCollageStyle] = useState<"grid" | "hero" | "strips">("grid");
   const [collagePreview, setCollagePreview] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState("");
+  const [activeCall, setActiveCall] = useState<any | null>(null);
+  const [blockedIds, setBlockedIds] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("hi_photo_blocked_users") || "[]"); } catch { return []; } });
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const dmEndRef = useRef<HTMLDivElement>(null);
@@ -340,6 +344,14 @@ export default function CommunityChatroom({
   };
 
   const isVerified = (usr: any) => usr.isVerified || usr.id === "admin" || usr.id === "ai_assistant" || usr.displayName?.toLowerCase().includes("akewusholaabdulbakri");
+  const isBlocked = (targetId: string) => blockedIds.includes(targetId);
+  const toggleBlockUser = (targetId: string) => {
+    setBlockedIds(prev => {
+      const next = prev.includes(targetId) ? prev.filter(id => id !== targetId) : [...prev, targetId];
+      localStorage.setItem("hi_photo_blocked_users", JSON.stringify(next));
+      return next;
+    });
+  };
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -410,6 +422,10 @@ export default function CommunityChatroom({
 
   const sendDMMessageWithAttachments = async (text: string, attachedImg: string | null = null, attachedVid: string | null = null, voiceDuration?: string) => {
     if (!user || !selectedActiveUser) return;
+    if (isBlocked(selectedActiveUser.id)) {
+      setActionMessage(`Unblock ${selectedActiveUser.displayName || "this user"} before sending messages.`);
+      return;
+    }
 
     let defaultText = text.trim();
     if (voiceDuration) defaultText = "🎤 [Sent a voice note]";
@@ -451,6 +467,14 @@ export default function CommunityChatroom({
     } catch (err) {
       console.warn("DM saved locally because Firestore write is unavailable:", err);
     }
+
+    onNotifyUser?.(selectedActiveUser.id, {
+      id: `notif_msg_${newMessageDocId}`,
+      type: "message",
+      title: `${user.displayName || "Someone"} sent you a message`,
+      message: defaultText,
+      profileUserId: user.uid
+    });
 
     const isChattingWithAI = selectedActiveUser.id === "ai_assistant";
     if (defaultText.toLowerCase().includes("@ai") || isChattingWithAI) {
@@ -527,6 +551,25 @@ export default function CommunityChatroom({
     .filter(story => story.authorId === targetId)
     .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
 
+  const openStoryViewer = (story: any) => {
+    let nextStory = story;
+    if (user && story.authorId !== user.uid) {
+      const viewer = { id: user.uid, displayName: user.displayName || "Viewer", photoURL: user.photoURL || "", viewedAt: new Date().toISOString() };
+      const stories = readStories().map((item) => {
+        if (item.id !== story.id) return item;
+        const viewers = Array.isArray(item.viewers) ? item.viewers : [];
+        if (!viewers.some((v: any) => v.id === viewer.id)) {
+          nextStory = { ...item, viewers: [viewer, ...viewers] };
+          return nextStory;
+        }
+        nextStory = item;
+        return item;
+      });
+      writeStories(stories);
+    }
+    setStoryViewer(nextStory);
+  };
+
   const saveStory = (image: string, title = "Shared a new status") => {
     if (!user) {
       setActionMessage("Log in from Profile before uploading a story.");
@@ -539,11 +582,12 @@ export default function CommunityChatroom({
       authorAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       imageUrl: image,
       title,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      viewers: []
     };
     const next = [story, ...readStories()].slice(0, 80);
     writeStories(next);
-    setStoryViewer(story);
+    openStoryViewer(story);
     setActionMessage("Story posted. Tap your profile/status ring to view it again.");
   };
 
@@ -646,7 +690,7 @@ export default function CommunityChatroom({
     if (stories.length > 0) {
       const wantsStatus = window.confirm(`${usr.displayName || "This user"} has a status. Press OK to view status, or Cancel to open profile.`);
       if (wantsStatus) {
-        setStoryViewer(stories[0]);
+        openStoryViewer(stories[0]);
         return;
       }
     }
@@ -837,8 +881,8 @@ export default function CommunityChatroom({
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <button type="button" onClick={() => setActionMessage("Voice call will use secure Hi Photos calling when enabled for your account.")} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Call"><Phone size={15} /></button>
-            <button type="button" onClick={() => setActionMessage("Video call will use secure Hi Photos calling when enabled for your account.")} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Video"><Video size={15} /></button>
+            <button type="button" onClick={() => setActiveCall({ type: "voice", user: selectedActiveUser, startedAt: Date.now() })} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Call"><Phone size={15} /></button>
+            <button type="button" onClick={() => setActiveCall({ type: "video", user: selectedActiveUser, startedAt: Date.now() })} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Video"><Video size={15} /></button>
             <button type="button" onClick={() => handleProfileOrStatus(selectedActiveUser)} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="Profile/status"><UserCircle size={15} /></button>
             <button type="button" onClick={() => setSettingsOpen(true)} className={`p-2 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800 text-slate-300" : "hover:bg-gray-100 text-gray-600"}`} title="DM settings"><SlidersHorizontal size={15} /></button>
             {renderThemeToggle()}
@@ -883,9 +927,9 @@ export default function CommunityChatroom({
               <button type="button" disabled={dmRecording} onClick={() => dmMediaInputRef.current?.click()} className={`p-3 rounded-2xl border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title="Add image or video"><Plus size={15} /></button>
               <input type="file" ref={dmMediaInputRef} onChange={handleDmMediaSelect} accept="image/*,video/*" className="hidden" />
               <button type="button" className={`hidden sm:flex p-3 rounded-2xl border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title="Emoji"><Smile size={15} /></button>
-              <input type="text" required={!dmAttachedImage && !dmAttachedVideo} disabled={dmRecording} placeholder={dmRecording ? `Recording voice audio (${dmRecordingSeconds}s)...` : `Message ${selectedActiveUser.displayName || "creator"}...`} value={dmRecording ? "" : newDmText} onChange={(e) => setNewDmText(e.target.value)} className={`min-w-0 grow text-xs px-4 py-3 rounded-2xl border focus:outline-hidden focus:ring-2 ${dmRecording ? "bg-purple-50 border-purple-200 text-purple-700 italic animate-pulse" : inputClass}`} />
+              <input type="text" required={!dmAttachedImage && !dmAttachedVideo} disabled={dmRecording || isBlocked(selectedActiveUser.id)} placeholder={isBlocked(selectedActiveUser.id) ? "You blocked this user. Unblock in DM settings to chat." : dmRecording ? `Recording voice audio (${dmRecordingSeconds}s)...` : `Message ${selectedActiveUser.displayName || "creator"}...`} value={dmRecording ? "" : newDmText} onChange={(e) => setNewDmText(e.target.value)} className={`min-w-0 grow text-xs px-4 py-3 rounded-2xl border focus:outline-hidden focus:ring-2 ${dmRecording ? "bg-purple-50 border-purple-200 text-purple-700 italic animate-pulse" : inputClass}`} />
               <button type="button" onClick={handleTriggerDmVoiceRecord} className={`p-3 rounded-2xl border transition-all cursor-pointer shrink-0 ${dmRecording ? "bg-purple-600 text-white border-purple-600 animate-pulse" : isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title={dmRecording ? "Stop & send audio" : "Voice note"}><Mic size={15} /></button>
-              <button type="submit" disabled={dmRecording || (!newDmText.trim() && !dmAttachedImage && !dmAttachedVideo)} className="p-3 bg-linear-to-br from-sky-500 to-purple-600 hover:from-sky-600 hover:to-purple-700 disabled:from-gray-300 disabled:to-gray-300 text-white rounded-2xl shadow-md transition-transform active:scale-95 shrink-0 cursor-pointer" title="Send"><Send size={15} /></button>
+              <button type="submit" disabled={isBlocked(selectedActiveUser.id) || dmRecording || (!newDmText.trim() && !dmAttachedImage && !dmAttachedVideo)} className="p-3 bg-linear-to-br from-sky-500 to-purple-600 hover:from-sky-600 hover:to-purple-700 disabled:from-gray-300 disabled:to-gray-300 text-white rounded-2xl shadow-md transition-transform active:scale-95 shrink-0 cursor-pointer" title="Send"><Send size={15} /></button>
             </form>
           ) : (
             <div className={`rounded-2xl p-3 text-[11px] text-center ${isDark ? "bg-amber-500/10 text-amber-200 border border-amber-400/20" : "bg-amber-50 text-amber-800 border border-amber-100"}`}>Please log in or sign up inside the Profile section to send direct messages.</div>
@@ -985,6 +1029,12 @@ export default function CommunityChatroom({
             </div>
             <img src={storyViewer.imageUrl} alt="Story status" className="max-h-[70vh] w-full object-contain bg-black" />
             <p className="p-3 text-center text-xs font-semibold">{storyViewer.title}</p>
+            {Array.isArray(storyViewer.viewers) && storyViewer.viewers.length > 0 && (
+              <div className="border-t border-white/10 p-3 text-[10px] text-white/70">
+                <p className="mb-1 font-bold text-white">Viewed by {storyViewer.viewers.length}</p>
+                <div className="max-h-24 overflow-y-auto space-y-1">{storyViewer.viewers.map((viewer: any) => <p key={viewer.id}>• {viewer.displayName || viewer.id}</p>)}</div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1020,6 +1070,23 @@ export default function CommunityChatroom({
         </div>
       )}
 
+      {activeCall && (
+        <div className="fixed inset-0 z-70 flex items-center justify-center bg-slate-950/95 p-4 text-white">
+          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/10 p-6 text-center shadow-2xl backdrop-blur">
+            <div className="mx-auto mb-4 flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-white/20 bg-black/30">
+              {activeCall.type === "video" ? <Video size={34} /> : <Phone size={34} />}
+            </div>
+            <h3 className="text-lg font-black">{activeCall.type === "video" ? "Video" : "Voice"} call with {activeCall.user.displayName}</h3>
+            <p className="mt-2 text-xs text-white/70">Secure Hi Photos call session is ready. This in-app call screen keeps the conversation full-page.</p>
+            <div className="mt-5 flex justify-center gap-3">
+              <button type="button" onClick={() => setActionMessage("Microphone toggled for this demo call.")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold hover:bg-white/20">Mic</button>
+              <button type="button" onClick={() => setActiveCall(null)} className="rounded-full bg-red-600 px-5 py-2 text-xs font-black text-white hover:bg-red-700">End call</button>
+              {activeCall.type === "video" && <button type="button" onClick={() => setActionMessage("Camera toggled for this demo call.")} className="rounded-full bg-white/10 px-4 py-2 text-xs font-bold hover:bg-white/20">Camera</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
       {settingsOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className={`w-full max-w-sm rounded-3xl border p-4 shadow-2xl ${isDark ? "bg-slate-950 border-slate-800 text-white" : "bg-white border-gray-100 text-gray-900"}`}>
@@ -1028,6 +1095,7 @@ export default function CommunityChatroom({
               <button onClick={() => setTheme(prev => prev === "dark" ? "light" : "dark")} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Toggle chat theme</button>
               <button onClick={() => { localStorage.removeItem(selectedActiveUser && user ? `hi_photo_dm_${[user.uid, selectedActiveUser.id].sort().join("_")}` : ""); setDmMessagesList([]); }} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Clear this chat locally</button>
               <button onClick={() => selectedActiveUser && handleProfileOrStatus(selectedActiveUser)} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Open profile/status</button>
+              {selectedActiveUser && <button onClick={() => toggleBlockUser(selectedActiveUser.id)} className="w-full rounded-2xl border px-4 py-3 text-left font-bold text-red-600">{isBlocked(selectedActiveUser.id) ? "Unblock this user" : "Block this user"}</button>}
             </div>
           </div>
         </div>

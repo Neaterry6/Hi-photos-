@@ -11,7 +11,8 @@ import {
   MessageCircle,
   UserPlus,
   UserCheck,
-  ExternalLink
+  ExternalLink,
+  Hand
 } from "lucide-react";
 import { UserProfile, Board, Pin } from "../types";
 import BoardView from "./BoardView";
@@ -24,7 +25,7 @@ interface ProfileLayoutProps {
   boards: Board[];
   pinsCatalog: Pin[];
   onSelectPin: (pinId: string) => void;
-  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset";
+  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal";
   handleProfileImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   updatingProfile: boolean;
   onCreateBoard: (name: string, description: string) => Promise<void>;
@@ -36,6 +37,7 @@ interface ProfileLayoutProps {
   onStartDirectChat?: (targetUser: UserProfile) => void;
   followerCount?: number;
   followingCount?: number;
+  onPokeUser?: (targetUser: UserProfile) => void;
 }
 
 export default function ProfileLayout({
@@ -56,7 +58,8 @@ export default function ProfileLayout({
   onFollowToggle,
   onStartDirectChat,
   followerCount = 0,
-  followingCount = 0
+  followingCount = 0,
+  onPokeUser
 }: ProfileLayoutProps) {
   const [profileSubTab, setProfileSubTab] = useState<"created" | "saved">("created");
   const [bioExpanded, setBioExpanded] = useState(false);
@@ -280,7 +283,7 @@ export default function ProfileLayout({
               Edit profile
             </button>
           ) : (
-            <div className="flex gap-3 mb-8">
+            <div className="flex flex-wrap justify-center gap-3 mb-8">
               {/* Follow Button */}
               <button
                 id="profile-follow-btn"
@@ -302,6 +305,16 @@ export default function ProfileLayout({
                     <span>Follow</span>
                   </>
                 )}
+              </button>
+
+
+              <button
+                id="profile-poke-btn"
+                onClick={() => onPokeUser?.(viewingUserProfile)}
+                className="px-6 py-2.5 text-xs font-bold rounded-full transition-transform active:scale-95 cursor-pointer flex items-center gap-1.5 bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-200"
+              >
+                <Hand size={14} />
+                <span>Poke</span>
               </button>
 
               {/* Message Button */}
@@ -424,6 +437,12 @@ export default function ProfileLayout({
             </div>
             <img src={storyViewer.imageUrl} alt="Story status" className="max-h-[70vh] w-full object-contain bg-black" />
             <p className="p-3 text-center text-xs font-semibold">{storyViewer.title}</p>
+            {Array.isArray(storyViewer.viewers) && storyViewer.viewers.length > 0 && (
+              <div className="border-t border-white/10 p-3 text-[10px] text-white/70">
+                <p className="mb-1 font-bold text-white">Viewed by {storyViewer.viewers.length}</p>
+                <div className="max-h-24 overflow-y-auto space-y-1">{storyViewer.viewers.map((viewer: any) => <p key={viewer.id}>• {viewer.displayName || viewer.id}</p>)}</div>
+              </div>
+            )}
           </div>
         </div>
       )}
