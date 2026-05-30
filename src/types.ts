@@ -32,7 +32,7 @@ export interface Pin {
   likedBy: string[]; // array of user UIDs
   createdAt: string; // ISO String
   videoUrl?: string;
-  mediaType?: "image" | "video";
+  mediaType?: "image" | "video" | "text";
   commentBoostCount?: number;
   taggedUserIds?: string[];
   taggedUsers?: { id: string; displayName: string; photoURL?: string }[];
