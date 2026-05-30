@@ -66,6 +66,11 @@ export interface ChatMessage {
   createdAt: string; // ISO String
   attachedImage?: string; // Base64 or Unsplash media attachments
   voiceDuration?: string; // e.g. "0:14" to render voice tracks
+  replyTo?: {
+    id: string;
+    authorName: string;
+    text: string;
+  };
 }
 
 export interface AIChatMessage {
@@ -76,6 +81,11 @@ export interface AIChatMessage {
   attachedImage?: string; // Supporting imagery in AI Chat
   generatedImageUrl?: string; // AI generated image output
   voiceDuration?: string; 
+  replyTo?: {
+    id: string;
+    authorName: string;
+    text: string;
+  };
 }
 
 export enum Tab {

@@ -358,6 +358,9 @@ export default function App() {
           writeLocalArray(LOCAL_KEYS.users, mergeById([currentUserProfile], storedUsers));
           setBioInput(currentUserProfile.bio || "");
           setDisplayNameInput(currentUserProfile.displayName || "");
+          if (!initialAuth) {
+            showToast(`Welcome to hi photo, ${currentUserProfile.displayName || "creator"}!`);
+          }
           
           // Redirect user to homepage (Tab.EXPLORE) after login/signup
           setActiveTab(Tab.EXPLORE);
@@ -1279,7 +1282,7 @@ export default function App() {
               {unreadNotificationCount > 0 && <span className="absolute -top-1 -right-1 min-w-4 h-4 rounded-full bg-red-600 text-white text-[9px] leading-4 text-center font-black">{unreadNotificationCount}</span>}
             </button>
             {notificationsOpen && (
-              <div className="absolute right-0 top-11 z-80 w-80 max-w-[calc(100vw-1rem)] rounded-3xl border border-gray-150 bg-white text-gray-900 shadow-2xl overflow-hidden">
+              <div className="fixed inset-x-3 top-16 z-80 w-auto max-h-[calc(100vh-5rem)] rounded-3xl border border-gray-150 bg-white text-gray-900 shadow-2xl overflow-hidden sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-80 sm:max-w-[calc(100vw-1rem)]">
                 <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                   <div>
                     <p className="text-xs font-black">Notifications</p>
@@ -1287,7 +1290,7 @@ export default function App() {
                   </div>
                   <button onClick={() => setNotificationsEnabled(v => !v)} className="rounded-full bg-gray-100 px-2.5 py-1 text-[9px] font-bold">{notificationsEnabled ? "On" : "Off"}</button>
                 </div>
-                <div className="max-h-96 overflow-y-auto p-2">
+                <div className="max-h-[calc(100vh-10rem)] overflow-y-auto p-2 sm:max-h-96">
                   {!notificationsEnabled ? (
                     <p className="p-4 text-center text-xs text-gray-400">Notifications are turned off.</p>
                   ) : notifications.filter(n => n.targetUserId === user?.id).length === 0 ? (
@@ -1816,8 +1819,8 @@ export default function App() {
 
         {/* Live Community chatroom lounge */}
         {activeTab === Tab.CHATROOM && (
-          <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col">
-            <div className="w-full max-w-6xl mx-auto px-4 pt-4 shrink-0 font-sans">
+          <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col overflow-hidden">
+            <div className="w-full px-3 sm:px-4 pt-3 shrink-0 font-sans">
               <button
                 id="chatroom-back-btn"
                 onClick={() => setActiveTab(Tab.EXPLORE)}
@@ -1839,8 +1842,8 @@ export default function App() {
 
         {/* Inspirational AI Assistant "Pina" */}
         {activeTab === Tab.AI_INSPIRE && (
-          <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col">
-            <div className="w-full max-w-4xl mx-auto px-4 pt-4 shrink-0 font-sans bg-transparent">
+          <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col overflow-hidden">
+            <div className="w-full px-3 sm:px-4 pt-3 shrink-0 font-sans bg-transparent">
               <button
                 id="ai-back-btn"
                 onClick={() => setActiveTab(Tab.EXPLORE)}
@@ -2250,7 +2253,7 @@ export default function App() {
       {/* Dynamic Slide-Up Toast Notification for actions */}
       <div 
         id="toast-notification-banner"
-        className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-55 transform transition-all duration-300 pointer-events-none flex items-center justify-center ${
+        className={`fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-55 transform transition-all duration-300 pointer-events-none flex items-center justify-center ${
           toast.show ? "translate-y-0 opacity-100 scale-100 font-sans" : "translate-y-4 opacity-0 scale-90"
         }`}
       >
