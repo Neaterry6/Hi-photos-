@@ -25,7 +25,7 @@ import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, 
 import { UserProfile, Pin, Board } from "../types";
 
 interface AdminDashboardProps {
-  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset";
+  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal";
   onBackToFeed: () => void;
   pinsCatalog: Pin[];
   boards: Board[];

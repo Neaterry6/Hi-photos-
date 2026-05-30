@@ -12,7 +12,7 @@ import {
   updateDoc
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "../firebase";
-import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff } from "lucide-react";
+import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign } from "lucide-react";
 
 interface PinDetailModalProps {
   pinId: string;
@@ -478,6 +478,20 @@ export default function PinDetailModal({
                   </span>
                 </div>
               </div>
+
+              {pin.taggedUsers && pin.taggedUsers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-4 pl-0.5">
+                  {pin.taggedUsers.map((tagged) => (
+                    <button
+                      key={tagged.id}
+                      onClick={() => onViewUserProfile?.(tagged.id, tagged.displayName, tagged.photoURL)}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-700 py-1 px-2.5 rounded-full border border-purple-100"
+                    >
+                      <AtSign size={10} /> {tagged.displayName}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Tag Badges */}
               {pin.tags && pin.tags.length > 0 && (
