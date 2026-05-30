@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Board, Pin } from "../types";
-import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X } from "lucide-react";
+import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X, FileText } from "lucide-react";
 import { auth } from "../firebase";
 import { compressImage } from "../utils/imageCompressor";
 
@@ -12,6 +12,9 @@ interface CreatePinViewProps {
 }
 
 // Curated beautiful UHD image presets that represent high-fashion, high-architecture ideas!
+
+const TEXT_POST_PLACEHOLDER_IMAGE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='1200' viewBox='0 0 1200 1200'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23fff1f2'/%3E%3Cstop offset='0.52' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23fee2e2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='1200' rx='96' fill='url(%23g)'/%3E%3Ctext x='600' y='570' text-anchor='middle' font-family='Arial,sans-serif' font-size='72' font-weight='800' fill='%23dc2626'%3EHi Photos%3C/text%3E%3Ctext x='600' y='655' text-anchor='middle' font-family='Arial,sans-serif' font-size='38' font-weight='600' fill='%239f1239'%3EText Post%3C/text%3E%3C/svg%3E";
+
 const INSPIRATIONAL_PRESETS = [
   {
     title: "Brutalist Concrete Library Escalator",
@@ -80,7 +83,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
 
   // New Media & Upload States
   const [uploadMethod, setUploadMethod] = useState<"file" | "url">("file");
-  const [mediaType, setMediaType] = useState<"image" | "video">("image");
+  const [mediaType, setMediaType] = useState<"image" | "video" | "text">("image");
   const [videoUrl, setVideoUrl] = useState("");
   const [processingMedia, setProcessingMedia] = useState(false);
 
@@ -340,6 +343,11 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       return;
     }
 
+    if (mediaType === "text" && !description.trim()) {
+      setStatusMsg({ type: "error", text: "Please write the text you want to post in the description box." });
+      return;
+    }
+
     setSubmitting(true);
     setStatusMsg(null);
 
@@ -351,7 +359,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     const pinPayload = {
       title: title.trim(),
       description: description.trim() || "",
-      imageUrl: imageUrl.trim() || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80",
+      imageUrl: mediaType === "text" ? TEXT_POST_PLACEHOLDER_IMAGE : (imageUrl.trim() || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80"),
       category,
       tags,
       videoUrl: videoUrl.trim() || "",
@@ -364,7 +372,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       await onCreatePin(pinPayload, targetBoardId || undefined);
       setStatusMsg({
         type: "success",
-        text: "Pin successfully created! Redirecting to explore..."
+        text: mediaType === "text" ? "Text post successfully created! Redirecting to explore..." : "Pin successfully created! Redirecting to explore..."
       });
       setTimeout(() => {
         onNavigateToTab("explore");
@@ -407,7 +415,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                 setMediaType("image");
               }}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                uploadMethod === "file"
+                uploadMethod === "file" && mediaType !== "text"
                   ? "bg-red-600 text-white shadow-xs"
                   : "bg-gray-100 hover:bg-gray-150 text-gray-650"
               }`}
@@ -423,12 +431,28 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                 setMediaType("image");
               }}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                uploadMethod === "url"
+                uploadMethod === "url" && mediaType !== "text"
                   ? "bg-red-600 text-white shadow-xs"
                   : "bg-gray-100 hover:bg-gray-150 text-gray-650"
               }`}
             >
               Use External URL Link
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUploadMethod("url");
+                setImageUrl("");
+                setVideoUrl("");
+                setMediaType("text");
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                mediaType === "text"
+                  ? "bg-red-600 text-white shadow-xs"
+                  : "bg-gray-100 hover:bg-gray-150 text-gray-650"
+              }`}
+            >
+              Write Text Post
             </button>
           </div>
 
@@ -467,7 +491,19 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   </div>
                 )}
 
-                {mediaType === "video" && videoUrl.trim() ? (
+                {mediaType === "text" ? (
+                  <div className="my-auto w-full rounded-3xl border border-red-100 bg-linear-to-br from-red-50 via-white to-rose-50 p-5 text-left shadow-inner">
+                    <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[9px] font-black uppercase tracking-widest text-red-600 shadow-xs">
+                      <FileText size={11} /> Text Post
+                    </div>
+                    <h3 className="text-lg font-black leading-tight text-gray-950 break-words">
+                      {title.trim() || "Your text post title"}
+                    </h3>
+                    <p className="mt-3 line-clamp-6 whitespace-pre-wrap text-xs leading-relaxed text-gray-600 break-words">
+                      {description.trim() || "Write words, thoughts, quotes, updates, or announcements. They will appear on the feed as a styled card."}
+                    </p>
+                  </div>
+                ) : mediaType === "video" && videoUrl.trim() ? (
                   <video
                     src={videoUrl}
                     controls
@@ -515,7 +551,12 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
  
               {/* URL & Title inputs */}
               <div className="col-span-2 space-y-4">
-                {uploadMethod === "file" ? (
+                {mediaType === "text" ? (
+                  <div className="rounded-2xl border border-red-100 bg-red-50/70 p-4 text-xs text-red-800">
+                    <p className="font-black uppercase tracking-wider">Text-only feed post</p>
+                    <p className="mt-1 leading-relaxed">Use the title and description fields. Your words will render in a polished card on Explore and can be shared to DMs, Community, or other apps.</p>
+                  </div>
+                ) : uploadMethod === "file" ? (
                   <div>
                     <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5 font-mono">
                       Drag & Drop or Click to Browse
@@ -635,14 +676,14 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
             <div className="space-y-4">
               <div>
                 <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                  Pin Description (Optional)
+                  {mediaType === "text" ? "Text Post Body" : "Pin Description (Optional)"}
                 </label>
                 <div className="relative">
                   <textarea
                     id="pin-desc-input"
-                    rows={3}
-                    maxLength={500}
-                    placeholder="Explain this idea... use @ to tag friends"
+                    rows={mediaType === "text" ? 6 : 3}
+                    maxLength={mediaType === "text" ? 950 : 500}
+                    placeholder={mediaType === "text" ? "Write your words, quote, update, announcement, or story... use @ to tag friends" : "Explain this idea... use @ to tag friends"}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900 resize-none"
@@ -741,14 +782,14 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
               <button
                 id="create-pin-submit-btn"
                 type="submit"
-                disabled={submitting || (!imageUrl.trim() && !videoUrl.trim()) || !title.trim()}
+                disabled={submitting || !title.trim() || (mediaType === "text" ? !description.trim() : (!imageUrl.trim() && !videoUrl.trim()))}
                 className="px-8 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-sm rounded-full disabled:bg-gray-300 shadow-lg shadow-red-100 cursor-pointer transition-colors flex items-center justify-center gap-1.5"
               >
                 {submitting ? (
                   <span className="inline-block w-4 h-4 rounded-full border-2 border-white/20 border-t-white animate-spin"></span>
                 ) : (
                   <>
-                    <Plus size={16} /> Create Pin
+                    <Plus size={16} /> {mediaType === "text" ? "Post Text" : "Create Pin"}
                   </>
                 )}
               </button>

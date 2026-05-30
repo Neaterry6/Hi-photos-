@@ -12,7 +12,7 @@ import {
   updateDoc
 } from "firebase/firestore";
 import { auth, db, handleFirestoreError, OperationType } from "../firebase";
-import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign } from "lucide-react";
+import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign, FileText } from "lucide-react";
 
 interface PinDetailModalProps {
   pinId: string;
@@ -24,6 +24,7 @@ interface PinDetailModalProps {
   onSelectPin: (pinId: string) => void;
   onSelectTag?: (tag: string) => void;
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
+  onSharePin?: (pin: Pin) => void;
 }
 
 export default function PinDetailModal({
@@ -35,7 +36,8 @@ export default function PinDetailModal({
   onLikeToggle,
   onSelectPin,
   onSelectTag,
-  onViewUserProfile
+  onViewUserProfile,
+  onSharePin
 }: PinDetailModalProps) {
   const [comments, setComments] = useState<PinComment[]>([]);
   const [newCommentText, setNewCommentText] = useState("");
@@ -213,6 +215,11 @@ export default function PinDetailModal({
   };
 
   const handleShare = () => {
+    if (onSharePin) {
+      onSharePin(pin);
+      return;
+    }
+
     const shareUrl = `${window.location.origin}${window.location.pathname}?pinId=${pin.id}`;
     navigator.clipboard.writeText(shareUrl).then(() => {
       setCopied(true);
@@ -284,7 +291,17 @@ export default function PinDetailModal({
           
           {/* Column 1: Media container (Image or Video) */}
           <div className="relative bg-neutral-950 flex items-center justify-center min-h-[300px] md:min-h-[500px] md:rounded-l-3xl overflow-hidden self-stretch">
-            {pin.mediaType === "video" && pin.videoUrl ? (
+            {pin.mediaType === "text" ? (
+              <div className="m-6 w-full max-w-md rounded-[2rem] border border-red-100 bg-linear-to-br from-red-50 via-white to-rose-50 p-8 text-left shadow-2xl">
+                <div className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-widest text-red-600 shadow-xs">
+                  <FileText size={11} /> Text Post
+                </div>
+                <h2 className="text-3xl font-black leading-tight text-gray-950 break-words">{pin.title}</h2>
+                {pin.description && (
+                  <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-gray-700 break-words">{pin.description}</p>
+                )}
+              </div>
+            ) : pin.mediaType === "video" && pin.videoUrl ? (
               <video
                 src={pin.videoUrl}
                 controls
@@ -302,7 +319,7 @@ export default function PinDetailModal({
             )}
             {/* 4K/HD Tag indicator */}
             <span className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-xs text-[10px] uppercase font-bold text-white px-2.5 py-1 rounded-full tracking-widest border border-white/20 shadow-xs">
-              {imageFailed ? "Fallback preview loaded" : (pin.mediaType === "video" ? "UHD 4K Video Assets" : "UHD 4K Reference")}
+              {pin.mediaType === "text" ? "Shareable Text Card" : (imageFailed ? "Fallback preview loaded" : (pin.mediaType === "video" ? "UHD 4K Video Assets" : "UHD 4K Reference"))}
             </span>
           </div>
 
