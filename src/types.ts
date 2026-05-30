@@ -34,6 +34,8 @@ export interface Pin {
   videoUrl?: string;
   mediaType?: "image" | "video";
   commentBoostCount?: number;
+  taggedUserIds?: string[];
+  taggedUsers?: { id: string; displayName: string; photoURL?: string }[];
 }
 
 export interface PinComment {

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Board, Pin } from "../types";
-import { Plus, Image as ImageIcon, Sparkles, Folder, Check } from "lucide-react";
+import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X } from "lucide-react";
 import { auth } from "../firebase";
 import { compressImage } from "../utils/imageCompressor";
 
 interface CreatePinViewProps {
   boards: Board[];
+  taggableUsers?: any[];
   onCreatePin: (pinData: Omit<Pin, "id" | "authorId" | "authorName" | "authorAvatar" | "likesCount" | "likedBy" | "createdAt">, boardId?: string) => Promise<void>;
   onNavigateToTab: (tab: any) => void;
 }
@@ -50,7 +51,7 @@ const INSPIRATIONAL_PRESETS = [
   }
 ];
 
-export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: CreatePinViewProps) {
+export default function CreatePinView({ boards, taggableUsers = [], onCreatePin, onNavigateToTab }: CreatePinViewProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -59,6 +60,23 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
   const [targetBoardId, setTargetBoardId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [taggedUsers, setTaggedUsers] = useState<any[]>([]);
+
+
+  const mentionSearch = (() => {
+    const match = description.match(/@([\w .-]{0,24})$/);
+    return match ? match[1].toLowerCase().trim() : null;
+  })();
+  const mentionSuggestions = mentionSearch === null ? [] : taggableUsers
+    .filter((u) => !taggedUsers.some(t => t.id === u.id))
+    .filter((u) => (u.displayName || u.id || "").toLowerCase().includes(mentionSearch))
+    .slice(0, 6);
+
+  const addTaggedUser = (selected: any) => {
+    setTaggedUsers(prev => prev.some(u => u.id === selected.id) ? prev : [...prev, selected]);
+    const label = `@${(selected.displayName || selected.id || "user").replace(/\s+/g, "")}`;
+    setDescription(prev => prev.replace(/@[\w .-]{0,24}$/, label + " "));
+  };
 
   // New Media & Upload States
   const [uploadMethod, setUploadMethod] = useState<"file" | "url">("file");
@@ -337,7 +355,9 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
       category,
       tags,
       videoUrl: videoUrl.trim() || "",
-      mediaType: mediaType
+      mediaType: mediaType,
+      taggedUserIds: taggedUsers.map((u) => u.id),
+      taggedUsers: taggedUsers.map((u) => ({ id: u.id, displayName: u.displayName || "Hi Photos User", photoURL: u.photoURL }))
     };
 
     try {
@@ -617,15 +637,36 @@ export default function CreatePinView({ boards, onCreatePin, onNavigateToTab }: 
                 <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
                   Pin Description (Optional)
                 </label>
-                <textarea
-                  id="pin-desc-input"
-                  rows={3}
-                  maxLength={500}
-                  placeholder="Explain what this photographic idea represents..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900 resize-none"
-                />
+                <div className="relative">
+                  <textarea
+                    id="pin-desc-input"
+                    rows={3}
+                    maxLength={500}
+                    placeholder="Explain this idea... use @ to tag friends"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900 resize-none"
+                  />
+                  {mentionSuggestions.length > 0 && (
+                    <div className="absolute z-20 left-2 right-2 top-full mt-1 rounded-2xl border border-red-100 bg-white shadow-xl overflow-hidden">
+                      {mentionSuggestions.map((candidate) => (
+                        <button key={candidate.id} type="button" onClick={() => addTaggedUser(candidate)} className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-red-50 text-xs">
+                          <img src={candidate.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${candidate.id}`} alt={candidate.displayName} className="w-7 h-7 rounded-full object-cover" />
+                          <span className="font-bold">{candidate.displayName || "Hi Photos User"}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {taggedUsers.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {taggedUsers.map((tagged) => (
+                      <button key={tagged.id} type="button" onClick={() => setTaggedUsers(prev => prev.filter(u => u.id !== tagged.id))} className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold text-red-700 border border-red-100">
+                        <AtSign size={10} />{tagged.displayName || "User"}<X size={10} />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Inputs row */}

@@ -44,8 +44,8 @@ export type SettingsView =
 
 interface SettingsPanelProps {
   user: UserProfile | null;
-  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset";
-  setCurrentTheme: (theme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset") => void;
+  currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal";
+  setCurrentTheme: (theme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal") => void;
   gridDensity: "comfort" | "cozy";
   setGridDensity: (density: "comfort" | "cozy") => void;
   displayNameInput: string;
@@ -449,6 +449,37 @@ export default function SettingsPanel({
                         }`}
                       >
                         Forest Glow
+                      </button>
+
+                      <button
+                        onClick={() => setCurrentTheme("candy")}
+                        className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
+                          currentTheme === "candy"
+                            ? "bg-pink-600 border-pink-600 text-white"
+                            : "bg-pink-50 hover:bg-pink-100 text-pink-900 border-pink-200"
+                        }`}
+                      >
+                        Candy Bloom
+                      </button>
+                      <button
+                        onClick={() => setCurrentTheme("midnight")}
+                        className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
+                          currentTheme === "midnight"
+                            ? "bg-indigo-950 border-indigo-950 text-white"
+                            : "bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200"
+                        }`}
+                      >
+                        Midnight Pro
+                      </button>
+                      <button
+                        onClick={() => setCurrentTheme("royal")}
+                        className={`py-2 text-[11px] font-bold rounded-xl border transition-all ${
+                          currentTheme === "royal"
+                            ? "bg-violet-700 border-violet-700 text-white"
+                            : "bg-violet-50 hover:bg-violet-100 text-violet-900 border-violet-200"
+                        }`}
+                      >
+                        Royal Violet
                       </button>
                       <button
                         onClick={() => setCurrentTheme("sunset")}
