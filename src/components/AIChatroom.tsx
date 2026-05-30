@@ -16,6 +16,7 @@ import {
   Check, 
   HelpCircle,
   Copy,
+  Reply,
   Moon,
   Sun
 } from "lucide-react";
@@ -102,6 +103,8 @@ export default function AIChatroom() {
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
+  const swipeStartXRef = useRef<number | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() => localStorage.getItem("hi_photo_ai_theme") === "dark" ? "dark" : "light");
   const isDark = theme === "dark";
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -188,6 +191,28 @@ export default function AIChatroom() {
     }
   };
 
+  const toReplyPreviewText = (msg: AIChatMessage) => {
+    if (msg.voiceDuration) return `Voice memo • ${msg.voiceDuration}`;
+    if (msg.attachedImage && !msg.content.trim()) return "Image attachment";
+    return (msg.content || "Message").replace(/\s+/g, " ").slice(0, 140);
+  };
+
+  const handleSelectReply = (msg: AIChatMessage) => {
+    setReplyingTo({
+      id: msg.id,
+      authorName: msg.role === "user" ? "You" : activePersona.name,
+      text: toReplyPreviewText(msg)
+    });
+  };
+
+  const handleSwipeReply = (msg: AIChatMessage, clientX: number) => {
+    if (swipeStartXRef.current === null) return;
+    if (Math.abs(clientX - swipeStartXRef.current) > 48) {
+      handleSelectReply(msg);
+    }
+    swipeStartXRef.current = null;
+  };
+
   const handleSendSimulatedVoice = async (durationText: string) => {
     setSubmitting(true);
     const voiceMsgId = "voicemsg_" + Math.random().toString(36).substr(2, 9);
@@ -197,10 +222,12 @@ export default function AIChatroom() {
       role: "user",
       content: "🎤 [Shared a voice note]",
       createdAt: new Date().toISOString(),
-      voiceDuration: durationText
+      voiceDuration: durationText,
+      replyTo: replyingTo || undefined
     };
 
     setMessages((prev) => [...prev, userMsg]);
+    setReplyingTo(null);
 
     try {
       // Build system prompt based on config
@@ -247,13 +274,15 @@ export default function AIChatroom() {
       role: "user",
       content: msgText.trim() || "[Sent an uploaded design image]",
       createdAt: new Date().toISOString(),
-      attachedImage: attachedImage || undefined
+      attachedImage: attachedImage || undefined,
+      replyTo: replyingTo || undefined
     };
 
     // Clean states
     setMessages((prev) => [...prev, userMsg]);
     setNewMessageText("");
     setAttachedImage(null);
+    setReplyingTo(null);
 
     try {
       let finalPrompt = activePersona.systemInstruction;
@@ -265,7 +294,7 @@ export default function AIChatroom() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: userMsg.content,
+          message: userMsg.replyTo ? `Replying to ${userMsg.replyTo.authorName}: "${userMsg.replyTo.text}"\n\n${userMsg.content}` : userMsg.content,
           history: messages.filter(m => m.id !== "ai_init").slice(-6), // Keep context short & relevant
           attachedImage: userMsg.attachedImage,
           systemInstruction: finalPrompt,
@@ -350,7 +379,7 @@ export default function AIChatroom() {
   };
 
   return (
-    <div id="ai-inspire-screen" className={`w-full max-w-4xl mx-auto py-4 px-4 select-none flex flex-col h-[calc(100vh-130px)] min-h-[550px] ${isDark ? "text-slate-100" : "text-gray-900"}`}>
+    <div id="ai-inspire-screen" className={`w-full flex-1 min-h-0 py-2 px-2 sm:px-4 select-none flex flex-col ${isDark ? "text-slate-100" : "text-gray-900"}`}>
       
       {/* Persona Header Switcher */}
       <div className={`border rounded-t-3xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
@@ -469,7 +498,11 @@ export default function AIChatroom() {
             <div 
               id={`pina-msg-${msg.id}`}
               key={msg.id} 
-              className={`flex gap-3 max-w-[88%] sm:max-w-[82%] min-w-0 ${isUser ? "self-end flex-row-reverse" : "self-start"}`}
+              onTouchStart={(e) => { swipeStartXRef.current = e.touches[0]?.clientX ?? null; }}
+              onTouchEnd={(e) => handleSwipeReply(msg, e.changedTouches[0]?.clientX ?? 0)}
+              onPointerDown={(e) => { if (e.pointerType !== "mouse") swipeStartXRef.current = e.clientX; }}
+              onPointerUp={(e) => { if (e.pointerType !== "mouse") handleSwipeReply(msg, e.clientX); }}
+              className={`group flex gap-3 max-w-[88%] sm:max-w-[82%] min-w-0 touch-pan-y ${isUser ? "self-end flex-row-reverse" : "self-start"}`}
             >
               {/* Profile block */}
               <div 
@@ -491,6 +524,15 @@ export default function AIChatroom() {
                       : isDark ? "bg-slate-950 text-slate-100 rounded-tl-none border border-slate-800" : "bg-white text-gray-800 rounded-tl-none border border-gray-200"
                   }`}
                 >
+                  {msg.replyTo && (
+                    <div className={`mb-2 rounded-xl border-l-4 px-3 py-2 text-[10px] ${
+                      isUser ? "border-white/60 bg-white/15 text-white/85" : isDark ? "border-purple-400 bg-slate-900 text-slate-300" : "border-purple-500 bg-purple-50 text-purple-800"
+                    }`}>
+                      <p className="font-black uppercase tracking-wider">Replying to {msg.replyTo.authorName}</p>
+                      <p className="mt-0.5 line-clamp-2 break-words opacity-85">{msg.replyTo.text}</p>
+                    </div>
+                  )}
+
                   {/* Thumbnail attachment render */}
                   {msg.attachedImage && (
                     <div className="mb-2 max-w-xs rounded-xl overflow-hidden border border-white/10 relative">
@@ -580,6 +622,18 @@ export default function AIChatroom() {
                       )}
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => handleSelectReply(msg)}
+                      className={`flex items-center gap-1 cursor-pointer hover:font-bold sm:opacity-0 sm:group-hover:opacity-100 transition-opacity ${
+                        isUser ? "text-gray-300 hover:text-white" : "text-gray-400 hover:text-purple-600"
+                      }`}
+                      title="Reply to this message"
+                    >
+                      <Reply size={8} />
+                      <span>Reply</span>
+                    </button>
+
                     <span className="text-gray-400">
                       {new Date(msg.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                     </span>
@@ -605,6 +659,16 @@ export default function AIChatroom() {
         )}
         <div ref={scrollRef} />
       </div>
+
+      {replyingTo && (
+        <div className={`border-x px-4 py-2 flex items-center justify-between gap-3 shrink-0 font-sans ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
+          <div className="min-w-0 border-l-4 border-purple-500 pl-3">
+            <p className="text-[10px] font-black uppercase tracking-wider text-purple-600">Replying to {replyingTo.authorName}</p>
+            <p className={`text-[10px] truncate ${isDark ? "text-slate-300" : "text-gray-500"}`}>{replyingTo.text}</p>
+          </div>
+          <button onClick={() => setReplyingTo(null)} className={`p-1 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800" : "hover:bg-gray-100"}`} title="Cancel reply"><X size={14} /></button>
+        </div>
+      )}
 
       {/* Floating attachment and recording indicator */}
       {attachedImage && (

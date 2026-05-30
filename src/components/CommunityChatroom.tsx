@@ -38,7 +38,8 @@ import {
   LayoutTemplate,
   CalendarDays,
   UserCircle,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Reply
 } from "lucide-react";
 
 interface CommunityChatroomProps {
@@ -155,6 +156,8 @@ export default function CommunityChatroom({
   const [collageStyle, setCollageStyle] = useState<"grid" | "hero" | "strips">("grid");
   const [collagePreview, setCollagePreview] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState("");
+  const [loungeReplyTo, setLoungeReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
+  const [dmReplyTo, setDmReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [activeCall, setActiveCall] = useState<any | null>(null);
   const [blockedIds, setBlockedIds] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("hi_photo_blocked_users") || "[]"); } catch { return []; } });
 
@@ -167,6 +170,7 @@ export default function CommunityChatroom({
   const collageCanvasRef = useRef<HTMLCanvasElement>(null);
   const recordIntervalRef = useRef<any>(null);
   const dmRecordIntervalRef = useRef<any>(null);
+  const swipeStartXRef = useRef<number | null>(null);
 
   const panel = isDark
     ? "bg-slate-950 border-slate-800 text-slate-100"
@@ -360,6 +364,31 @@ export default function CommunityChatroom({
     });
   };
 
+  const toReplyPreviewText = (item: any) => {
+    if (item.voiceDuration) return `Voice message • ${item.voiceDuration}`;
+    if (item.attachedVideo && !item.text) return "Video attachment";
+    if (item.attachedImage && !item.text) return "Photo attachment";
+    return (item.text || "Message").replace(/\s+/g, " ").slice(0, 140);
+  };
+
+  const handleSelectReply = (item: any, scope: "dm" | "lounge") => {
+    const replyPreview = {
+      id: item.id,
+      authorName: item.senderName || "Creator",
+      text: toReplyPreviewText(item)
+    };
+    if (scope === "dm") setDmReplyTo(replyPreview);
+    else setLoungeReplyTo(replyPreview);
+  };
+
+  const handleSwipeReply = (item: any, scope: "dm" | "lounge", clientX: number) => {
+    if (swipeStartXRef.current === null) return;
+    if (Math.abs(clientX - swipeStartXRef.current) > 48) {
+      handleSelectReply(item, scope);
+    }
+    swipeStartXRef.current = null;
+  };
+
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) fileToDataUrl(file, setAttachedImage);
@@ -389,11 +418,13 @@ export default function CommunityChatroom({
       senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       createdAt: new Date().toISOString(),
       attachedImage: attachedImage || undefined,
-      voiceDuration
+      voiceDuration,
+      replyTo: loungeReplyTo || undefined
     };
 
     setNewMessageText("");
     setAttachedImage(null);
+    setLoungeReplyTo(null);
     setMessages(prev => {
       const combined = [...prev, payload];
       localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
@@ -437,6 +468,7 @@ export default function CommunityChatroom({
     setNewDmText("");
     setDmAttachedImage(null);
     setDmAttachedVideo(null);
+    setDmReplyTo(null);
 
     const chatId = [user.uid, selectedActiveUser.id].sort().join("_");
     const newMessageDocId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -453,7 +485,8 @@ export default function CommunityChatroom({
       createdAt: new Date().toISOString(),
       attachedImage: attachedImg || undefined,
       attachedVideo: attachedVid || undefined,
-      voiceDuration
+      voiceDuration,
+      replyTo: dmReplyTo || undefined
     };
 
     setDmMessagesList(prev => {
@@ -484,7 +517,7 @@ export default function CommunityChatroom({
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              message: defaultText.replace(/@ai/ig, "").trim() || "Help me with this photo chat.",
+              message: payload.replyTo ? `Replying to ${payload.replyTo.authorName}: "${payload.replyTo.text}"\n\n${defaultText.replace(/@ai/ig, "").trim() || "Help me with this photo chat."}` : (defaultText.replace(/@ai/ig, "").trim() || "Help me with this photo chat."),
               uid: user.uid,
               attachedImage: attachedImg || undefined,
               systemInstruction: "You are Hi AI Photo Bot inside Hi Photos direct messages. Use Gemini vision to analyze any attached image and describe what is visible. If the user asks to generate/send/create an image, return an image generated through the configured FluxPro API. Give concise help with captions, filters, edits, photo ideas, and friendly chat."
@@ -808,8 +841,16 @@ export default function CommunityChatroom({
     </div>
   );
 
-  const renderBubbleBody = (item: any, isMine: boolean, copyId: string) => (
+  const renderBubbleBody = (item: any, isMine: boolean, copyId: string, scope: "dm" | "lounge") => (
     <div className={`rounded-3xl px-4 py-3 text-xs leading-relaxed shadow-3xs min-w-0 max-w-full ${isMine ? "bg-linear-to-br from-sky-500 to-purple-600 text-white rounded-br-md" : isDark ? "bg-slate-900 text-slate-100 border border-slate-800 rounded-bl-md" : "bg-white text-gray-800 border border-gray-150 rounded-bl-md"}`}>
+      {item.replyTo && (
+        <div className={`mb-2 rounded-xl border-l-4 px-3 py-2 text-[10px] ${
+          isMine ? "border-white/60 bg-white/15 text-white/85" : isDark ? "border-purple-400 bg-slate-950 text-slate-300" : "border-purple-500 bg-purple-50 text-purple-800"
+        }`}>
+          <p className="font-black uppercase tracking-wider">Replying to {item.replyTo.authorName}</p>
+          <p className="mt-0.5 line-clamp-2 break-words opacity-85">{item.replyTo.text}</p>
+        </div>
+      )}
       {item.attachedImage && (
         <div className="mb-2 max-w-xs rounded-2xl overflow-hidden border border-white/10">
           <img src={item.attachedImage} alt="Chat attachment" className="w-full object-cover max-h-56" />
@@ -845,6 +886,10 @@ export default function CommunityChatroom({
       <div className={`flex items-center justify-between gap-4 mt-2 border-t pt-1.5 text-[8px] ${isMine ? "border-white/15 text-white/75" : isDark ? "border-slate-800 text-slate-500" : "border-gray-100 text-gray-400"}`}>
         <button type="button" onClick={() => handleCopy(copyId, item.text || "")} className="flex items-center gap-1 hover:font-bold cursor-pointer">
           {copiedMsgId === copyId ? <span className="text-emerald-400">Copied!</span> : <><Copy size={8} /><span>Copy</span></>}
+        </button>
+        <button type="button" onClick={() => handleSelectReply(item, scope)} className="flex items-center gap-1 hover:font-bold cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" title="Reply to this message">
+          <Reply size={8} />
+          <span>Reply</span>
         </button>
         <span>{item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Now"}</span>
       </div>
@@ -899,14 +944,31 @@ export default function CommunityChatroom({
           ) : dmMessagesList.map((m) => {
             const isSelf = m.senderId === user?.uid;
             return (
-              <div key={m.id} className={`flex gap-2.5 max-w-[88%] sm:max-w-[78%] min-w-0 ${isSelf ? "self-end flex-row-reverse" : "self-start"}`}>
+              <div
+                key={m.id}
+                onTouchStart={(e) => { swipeStartXRef.current = e.touches[0]?.clientX ?? null; }}
+                onTouchEnd={(e) => handleSwipeReply(m, "dm", e.changedTouches[0]?.clientX ?? 0)}
+                onPointerDown={(e) => { if (e.pointerType !== "mouse") swipeStartXRef.current = e.clientX; }}
+                onPointerUp={(e) => { if (e.pointerType !== "mouse") handleSwipeReply(m, "dm", e.clientX); }}
+                className={`group flex gap-2.5 max-w-[88%] sm:max-w-[78%] min-w-0 touch-pan-y ${isSelf ? "self-end flex-row-reverse" : "self-start"}`}
+              >
                 <img src={isSelf ? (user?.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.uid}`) : (selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`)} alt="Sender" referrerPolicy="no-referrer" className="w-7 h-7 rounded-full border border-white/20 shrink-0 object-cover bg-white self-end" />
-                <div className="min-w-0">{renderBubbleBody(m, isSelf, m.id)}</div>
+                <div className="min-w-0">{renderBubbleBody(m, isSelf, m.id, "dm")}</div>
               </div>
             );
           })}
           <div ref={dmEndRef} />
         </div>
+
+        {dmReplyTo && (
+          <div className={`border-t px-4 py-2 flex items-center justify-between gap-3 shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
+            <div className="min-w-0 border-l-4 border-purple-500 pl-3">
+              <p className="text-[10px] font-black uppercase tracking-wider text-purple-600">Replying to {dmReplyTo.authorName}</p>
+              <p className={`text-[10px] truncate ${mutedText}`}>{dmReplyTo.text}</p>
+            </div>
+            <button onClick={() => setDmReplyTo(null)} className={`p-1 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800" : "hover:bg-gray-100"}`} title="Cancel reply"><X size={14} /></button>
+          </div>
+        )}
 
         {(dmAttachedImage || dmAttachedVideo) && (
           <div className={`border-t px-4 py-2 flex items-center justify-between gap-4 shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
@@ -940,8 +1002,8 @@ export default function CommunityChatroom({
   };
 
   return (
-    <div className={`w-full max-w-6xl mx-auto py-2 px-2 md:px-4 animate-fade-in flex flex-col h-[calc(100vh-130px)] min-h-[560px] ${isDark ? "text-slate-100" : "text-gray-900"}`}>
-      <div className={`flex p-1.5 rounded-full mb-4 max-w-sm mx-auto shadow-2xs gap-1 select-none ${isDark ? "bg-slate-900 border border-slate-800" : "bg-gray-100"}`}>
+    <div className={`w-full flex-1 min-h-0 py-2 px-2 md:px-4 animate-fade-in flex flex-col ${isDark ? "text-slate-100" : "text-gray-900"}`}>
+      <div className={`flex p-1.5 rounded-full mb-3 w-full max-w-sm mx-auto shadow-2xs gap-1 select-none shrink-0 ${isDark ? "bg-slate-900 border border-slate-800" : "bg-gray-100"}`}>
         <button onClick={() => setActiveMode("dms")} className={`flex-1 py-2 text-xs font-bold rounded-full transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeMode === "dms" ? isDark ? "bg-purple-600 text-white shadow-xs" : "bg-white text-gray-950 shadow-xs" : mutedText}`}>
           <MessageSquare size={14} />
           <span>Chats</span>
@@ -977,17 +1039,34 @@ export default function CommunityChatroom({
             {messages.map((msg) => {
               const isMe = msg.senderId === user?.uid;
               return (
-                <div key={msg.id} className={`flex gap-3 max-w-[88%] sm:max-w-[78%] min-w-0 ${isMe ? "self-end flex-row-reverse" : "self-start"}`}>
+                <div
+                  key={msg.id}
+                  onTouchStart={(e) => { swipeStartXRef.current = e.touches[0]?.clientX ?? null; }}
+                  onTouchEnd={(e) => handleSwipeReply(msg, "lounge", e.changedTouches[0]?.clientX ?? 0)}
+                  onPointerDown={(e) => { if (e.pointerType !== "mouse") swipeStartXRef.current = e.clientX; }}
+                  onPointerUp={(e) => { if (e.pointerType !== "mouse") handleSwipeReply(msg, "lounge", e.clientX); }}
+                  className={`group flex gap-3 max-w-[88%] sm:max-w-[78%] min-w-0 touch-pan-y ${isMe ? "self-end flex-row-reverse" : "self-start"}`}
+                >
                   <img src={msg.senderAvatar} alt={msg.senderName} onClick={() => onViewUserProfile?.(msg.senderId, msg.senderName, msg.senderAvatar)} className="w-8 h-8 rounded-full object-cover border border-white/20 shrink-0 self-end cursor-pointer hover:ring-2 hover:ring-purple-400" referrerPolicy="no-referrer" />
                   <div className="min-w-0">
                     {!isMe && <span onClick={() => onViewUserProfile?.(msg.senderId, msg.senderName, msg.senderAvatar)} className={`text-[10px] font-bold ml-1 block mb-0.5 hover:text-purple-500 hover:underline cursor-pointer ${mutedText}`}>{msg.senderName}</span>}
-                    {renderBubbleBody(msg, isMe, msg.id)}
+                    {renderBubbleBody(msg, isMe, msg.id, "lounge")}
                   </div>
                 </div>
               );
             })}
             <div ref={chatEndRef} />
           </div>
+
+          {loungeReplyTo && (
+            <div className={`border-t px-4 py-2 flex items-center justify-between gap-3 shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
+              <div className="min-w-0 border-l-4 border-purple-500 pl-3">
+                <p className="text-[10px] font-black uppercase tracking-wider text-purple-600">Replying to {loungeReplyTo.authorName}</p>
+                <p className={`text-[10px] truncate ${mutedText}`}>{loungeReplyTo.text}</p>
+              </div>
+              <button onClick={() => setLoungeReplyTo(null)} className={`p-1 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800" : "hover:bg-gray-100"}`} title="Cancel reply"><X size={14} /></button>
+            </div>
+          )}
 
           {attachedImage && (
             <div className={`border-t px-4 py-2 flex items-center justify-between gap-4 shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
