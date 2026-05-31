@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Pin, Board } from "../types";
 import { Heart, Folder, Check, Download, ImageOff, Share2, FileText } from "lucide-react";
-import { auth } from "../firebase";
+import { auth } from "../supabase";
 
 interface PinCardProps {
   pin: Pin;

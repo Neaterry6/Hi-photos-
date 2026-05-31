@@ -10,8 +10,8 @@ import {
   getDoc,
   deleteDoc,
   updateDoc
-} from "firebase/firestore";
-import { auth, db, handleFirestoreError, OperationType } from "../firebase";
+} from "../supabase";
+import { auth, db, handleSupabaseError, OperationType } from "../supabase";
 import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign, FileText } from "lucide-react";
 
 interface PinDetailModalProps {
@@ -87,7 +87,7 @@ export default function PinDetailModal({
         return merged;
       });
     }, (error) => {
-      console.warn("Firestore connection: comments subcollection offline mode.", error);
+      console.warn("Supabase connection: comments offline mode.", error);
     });
 
     return () => unsubscribe();
@@ -176,7 +176,7 @@ export default function PinDetailModal({
     try {
       await addDoc(collection(db, "pins", pin.id, "comments"), commentPayload);
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, path);
+      handleSupabaseError(err, OperationType.CREATE, path);
     } finally {
       setSubmittingComment(false);
     }
@@ -192,7 +192,7 @@ export default function PinDetailModal({
     try {
       await deleteDoc(doc(db, "pins", pin.id, "comments", commentDocId));
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, path);
+      handleSupabaseError(err, OperationType.DELETE, path);
     }
   };
 
@@ -250,7 +250,7 @@ export default function PinDetailModal({
       setReportSuccess(true);
       setReportDetails("");
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, "reports");
+      handleSupabaseError(err, OperationType.CREATE, "reports");
     } finally {
       setSubmittingReport(false);
     }
