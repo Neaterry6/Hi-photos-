@@ -1,5 +1,5 @@
 export interface UserProfile {
-  id: string; // matches Firebase auth UID
+  id: string; // matches Supabase auth user ID
   displayName: string;
   photoURL?: string;
   bio?: string;

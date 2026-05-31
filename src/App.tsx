@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { onAuthStateChanged, signOut } from "firebase/auth";
+import { onAuthStateChanged, signOut } from "./supabase";
 import { 
   collection, 
   query, 
@@ -11,8 +11,8 @@ import {
   doc,
   updateDoc,
   deleteDoc
-} from "firebase/firestore";
-import { auth, db, handleFirestoreError, OperationType } from "./firebase";
+} from "./supabase";
+import { auth, db, handleSupabaseError, OperationType } from "./supabase";
 import { Pin, Board, Tab, UserProfile } from "./types";
 import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
@@ -137,7 +137,7 @@ export default function App() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Firestore & local pins state
+  // Supabase & local pins state
   const [dbPins, setDbPins] = useState<Pin[]>([]);
   const [profilePins, setProfilePins] = useState<Pin[]>([]);
   const [localPins, setLocalPins] = useState<Pin[]>(() => readLocalArray<Pin>(LOCAL_KEYS.pins));
@@ -184,7 +184,7 @@ export default function App() {
     try {
       await setDoc(doc(db, "notifications", notification.id), notification);
     } catch (err) {
-      console.warn("Notification kept locally because Firestore is unavailable:", err);
+      console.warn("Notification kept locally because Supabase is unavailable:", err);
     }
   };
 
@@ -324,17 +324,17 @@ export default function App() {
   // Sync auth state & direct user to homepage upon login/signup
   useEffect(() => {
     let initialAuth = true;
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (supabaseUser) => {
       setAuthChecking(true);
-      if (fbUser) {
-        const userDocRef = doc(db, "users", fbUser.uid);
+      if (supabaseUser) {
+        const userDocRef = doc(db, "users", supabaseUser.uid);
         try {
           const docSnap = await getDoc(userDocRef);
           let currentUserProfile: UserProfile;
           if (docSnap.exists()) {
-            currentUserProfile = { ...(docSnap.data() as UserProfile), id: fbUser.uid };
+            currentUserProfile = { ...(docSnap.data() as UserProfile), id: supabaseUser.uid };
             
-            // Auto-recovery for pre-existing oversized profile photos (keeps Firestore docs small)
+            // Auto-recovery for pre-existing oversized profile photos (keeps Supabase rows small)
             if (currentUserProfile.photoURL && currentUserProfile.photoURL.startsWith("data:image/") && currentUserProfile.photoURL.length > 150000) {
               try {
                 const legacyPhoto = currentUserProfile.photoURL;
@@ -349,9 +349,9 @@ export default function App() {
             }
           } else {
             currentUserProfile = {
-              id: fbUser.uid,
-              displayName: fbUser.displayName || "Creations Explorer",
-              photoURL: fbUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${fbUser.uid}`,
+              id: supabaseUser.uid,
+              displayName: supabaseUser.displayName || "Creations Explorer",
+              photoURL: supabaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${supabaseUser.uid}`,
               bio: "Just exploring beautiful inspirations on hi photo.",
               createdAt: new Date().toISOString()
             };
@@ -359,7 +359,7 @@ export default function App() {
           }
           
           // Auto-escalate the platform admin email
-          const isAdminEmail = fbUser.email === "akewusholaabdulbakri101@gmail.com";
+          const isAdminEmail = supabaseUser.email === "akewusholaabdulbakri101@gmail.com";
           if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isVerified || !currentUserProfile.followerBoost)) {
             currentUserProfile = {
               ...currentUserProfile,
@@ -551,7 +551,7 @@ export default function App() {
       });
       setDbPins(pinsList);
     }, (error) => {
-      console.warn("Firestore connection: local profile mode activated for pins feed details.", error);
+      console.warn("Supabase connection: local profile mode activated for pins feed details.", error);
     });
 
     return () => unsubscribe();
@@ -594,7 +594,7 @@ export default function App() {
       });
       setDbBoards(boardsList);
     }, (error) => {
-      console.warn("Firestore connection: offline mode activated for boards list.", error);
+      console.warn("Supabase connection: offline mode activated for boards list.", error);
     });
 
     return () => unsubscribe();
@@ -814,7 +814,7 @@ export default function App() {
         });
       }
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `pins/${pinId}`);
+      handleSupabaseError(err, OperationType.WRITE, `pins/${pinId}`);
     }
   };
 
@@ -881,7 +881,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `boards/${boardId}`);
+      handleSupabaseError(err, OperationType.WRITE, `boards/${boardId}`);
     }
   };
 
@@ -926,7 +926,7 @@ export default function App() {
     try {
       await setDoc(doc(db, "chatroom", message.id), message);
     } catch (err) {
-      console.warn("Shared to local Community because Firestore is unavailable:", err);
+      console.warn("Shared to local Community because Supabase is unavailable:", err);
     }
 
     showToast("Shared post to Community Lounge.");
@@ -974,7 +974,7 @@ export default function App() {
     try {
       await setDoc(doc(db, "dms", messageId), message);
     } catch (err) {
-      console.warn("Shared to local DM because Firestore is unavailable:", err);
+      console.warn("Shared to local DM because Supabase is unavailable:", err);
     }
 
     createNotification(targetUser.id, {
@@ -1020,7 +1020,7 @@ export default function App() {
 
     const pinId = "pin_" + Math.random().toString(36).substr(2, 9);
 
-    // Deconstruct fields with secure defaults to avoid passing undefined values to Firestore
+    // Deconstruct fields with secure defaults to avoid passing undefined values to Supabase
     const {
       title = "",
       description = "",
@@ -1104,7 +1104,7 @@ export default function App() {
     try {
       await setDoc(doc(db, "pins", pinId), newPin);
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `pins/${pinId}`);
+      handleSupabaseError(err, OperationType.CREATE, `pins/${pinId}`);
     }
   };
 
@@ -1129,7 +1129,7 @@ export default function App() {
     try {
       await setDoc(doc(db, "boards", boardId), newBoard);
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `boards/${boardId}`);
+      handleSupabaseError(err, OperationType.CREATE, `boards/${boardId}`);
     }
   };
 
@@ -1139,7 +1139,7 @@ export default function App() {
     try {
       await deleteDoc(doc(db, "boards", boardId));
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `boards/${boardId}`);
+      handleSupabaseError(err, OperationType.DELETE, `boards/${boardId}`);
     }
   };
 
@@ -1167,7 +1167,7 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
-  // Action: Toggle follow relationship in Firestore
+  // Action: Toggle follow relationship in Supabase
   const handleFollowToggle = async (targetId: string) => {
     if (!user) {
       alert("Please sign in or create an account to follow creators!");
@@ -1258,7 +1258,7 @@ export default function App() {
       setUser(updatedProfile);
       alert("Bio parameters stored successfully!");
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${user.id}`);
+      handleSupabaseError(err, OperationType.WRITE, `users/${user.id}`);
     } finally {
       setUpdatingProfile(false);
     }
@@ -1314,7 +1314,7 @@ export default function App() {
       return;
     }
 
-    // Open the best-known profile immediately so Firestore latency or permissions never block navigation.
+    // Open the best-known profile immediately so Supabase latency or permissions never block navigation.
     setViewingUserProfile(fallbackProfile);
     setActiveTab(Tab.PROFILE);
     setAuthChecking(true);

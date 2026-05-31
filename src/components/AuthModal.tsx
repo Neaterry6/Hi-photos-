@@ -1,14 +1,14 @@
 import React, { useState } from "react";
 import { 
-  signInWithPopup, 
-  GoogleAuthProvider, 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword,
-  updateProfile
-} from "firebase/auth";
-import { doc, setDoc, getDoc } from "firebase/firestore";
-import { auth, db } from "../firebase";
-import { LogIn, Mail, Lock, User, HelpCircle } from "lucide-react";
+  updateProfile,
+  doc,
+  setDoc,
+  auth,
+  db
+} from "../supabase";
+import { Mail, Lock, User, CheckCircle2 } from "lucide-react";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -21,48 +21,15 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleGoogleSignIn = async () => {
-    setError(null);
-    setLoading(true);
-    const provider = new GoogleAuthProvider();
-    try {
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-      
-      // Check if user document already exists in firestore public profiles
-      const userDocRef = doc(db, "users", user.uid);
-      const userDocSnap = await getDoc(userDocRef);
-      
-      if (!userDocSnap.exists()) {
-        await setDoc(userDocRef, {
-          id: user.uid,
-          displayName: user.displayName || "Hi Photos Explorer",
-          photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-          bio: "Just exploring beautiful inspirations.",
-          createdAt: new Date().toISOString()
-        });
-      }
-      onClose();
-    } catch (err: any) {
-      console.error("Google Auth Error:", err);
-      // Fallback hint for iframes
-      setError(
-        err.code === "auth/popup-blocked" 
-          ? "The login popup was blocked by your browser. Please try signing in using the Email & Password option instead, which works perfectly inside the sandbox!"
-          : err.message
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccess(null);
     setLoading(true);
 
     if (!email || !password) {
@@ -80,29 +47,34 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     try {
       if (isSignUp) {
         // Sign Up
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        const userCredential = await createUserWithEmailAndPassword(auth, email, password, name);
         const user = userCredential.user;
         
-        await updateProfile(user, {
-          displayName: name,
-          photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`
-        });
+        if (user && userCredential.session) {
+          await updateProfile(user, {
+            displayName: name,
+            photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`
+          });
 
-        // Save public user info
-        await setDoc(doc(db, "users", user.uid), {
-          id: user.uid,
-          displayName: name,
-          photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-          bio: "Just exploring beautiful inspirations on Pin.",
-          createdAt: new Date().toISOString()
-        });
+          await setDoc(doc(db, "users", user.uid), {
+            id: user.uid,
+            displayName: name,
+            photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+            bio: "Just exploring beautiful inspirations on Pin.",
+            createdAt: new Date().toISOString()
+          });
 
-        // Save private email PII safely isolated
-        await setDoc(doc(db, "users", user.uid, "private", "info"), {
-          email: email,
-          emailVerified: false,
-          updatedAt: new Date().toISOString()
-        });
+          await setDoc(doc(db, "users", user.uid, "private", "info"), {
+            email: email,
+            emailVerified: user.emailVerified,
+            updatedAt: new Date().toISOString()
+          });
+        }
+
+        setSuccess("Account created. Check your email for the Supabase confirmation code or link, confirm your account, then log in here.");
+        setIsSignUp(false);
+        setPassword("");
+        return;
 
       } else {
         // Sign In
@@ -111,14 +83,15 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       onClose();
     } catch (err: any) {
       console.error("Email Auth Error:", err);
-      if (err.code === "auth/weak-password") {
+      const message = err.message || "An authentication error occurred.";
+      if (message.toLowerCase().includes("password")) {
         setError("The password must be at least 6 characters.");
-      } else if (err.code === "auth/email-already-in-use") {
-        setError("This email represents a pre-registered account.");
-      } else if (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found" || err.code === "auth/wrong-password") {
-        setError("Invalid credentials. Please verify your email and password.");
+      } else if (message.toLowerCase().includes("already")) {
+        setError("This email already has an account. Please log in or confirm your email first.");
+      } else if (message.toLowerCase().includes("invalid") || message.toLowerCase().includes("confirm")) {
+        setError("Invalid credentials or unconfirmed email. Confirm your account from your email code/link, then log in.");
       } else {
-        setError(err.message || "An authentication error occurred.");
+        setError(message);
       }
     } finally {
       setLoading(false);
@@ -150,6 +123,16 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             <div>
               <span className="font-semibold block">A connection issue occurred:</span>
               <span>{error}</span>
+            </div>
+          </div>
+        )}
+
+        {success && (
+          <div className="w-full bg-emerald-50 text-emerald-700 text-xs rounded-xl p-3 mb-4 leading-relaxed border border-emerald-100 flex gap-2">
+            <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold block">Confirm your email</span>
+              <span>{success}</span>
             </div>
           </div>
         )}
@@ -231,48 +214,10 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           </button>
         </form>
 
-        {/* Divider */}
-        <div className="w-full flex items-center my-6">
-          <hr className="grow border-gray-200" />
-          <span className="px-3 text-xs uppercase text-gray-400 tracking-wider font-semibold">
-            or
-          </span>
-          <hr className="grow border-gray-200" />
-        </div>
-
-        {/* Google Authentication Option */}
-        <button
-          id="auth-google-btn"
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-          type="button"
-          className="w-full py-3 border border-gray-300 rounded-2xl text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 hover:border-gray-400 transition-all cursor-pointer flex items-center justify-center gap-2"
-        >
-          <svg className="w-4 h-4 mr-1" viewBox="0 0 24 24">
-            <path
-              fill="#EA4335"
-              d="M12 5.04c1.8 0 3.42.62 4.69 1.83l3.51-3.51C17.93 1.13 15.17.2 12 .2c-4.75 0-8.81 2.68-10.84 6.6l4.14 3.2C6.28 6.94 8.92 5.04 12 5.04z"
-            />
-            <path
-              fill="#4285F4"
-              d="M23.5 12.28c0-.8-.07-1.57-.2-2.31H12v4.4h6.47c-.28 1.48-1.12 2.73-2.38 3.58l3.71 2.88c2.17-2 3.42-4.94 3.42-8.55z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.3 14.15c-.24-.71-.38-1.47-.38-2.26s.14-1.55.38-2.26L1.16 6.43C.42 7.94 0 9.63 0 11.4s.42 3.46 1.16 4.97l4.14-3.22z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23.5c3.24 0 5.97-1.07 7.96-2.91l-3.71-2.88c-1.11.75-2.52 1.19-4.25 1.19-3.08 0-5.72-1.9-6.7-4.96l-4.14 3.22c2.03 3.92 6.09 6.6 10.84 6.6z"
-            />
-          </svg>
-          Continue with Google
-        </button>
-
-        {/* Sandbox tip for iframe */}
-        <div className="mt-4 flex items-center gap-1.5 text-xs text-amber-600 bg-amber-50 p-2 rounded-xl">
-          <HelpCircle size={14} className="shrink-0" />
-          <span>If Google popups are blocked in the iframe sandbox, please use Email option.</span>
+        {/* Email confirmation notice */}
+        <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
+          <CheckCircle2 size={14} className="shrink-0" />
+          <span>Sign up with email and password. Supabase will send a confirmation code/link before you can log in.</span>
         </div>
 
         {/* Toggle Trigger */}
@@ -281,6 +226,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           onClick={() => {
             setIsSignUp(!isSignUp);
             setError(null);
+            setSuccess(null);
           }}
           type="button"
           className="mt-6 text-xs font-semibold text-gray-500 hover:text-red-600 transition-colors cursor-pointer"
