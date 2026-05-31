@@ -29,6 +29,7 @@ import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
 import { motion } from "motion/react";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
+import { realtimeSocket } from "./utils/realtimeSocket";
 
 // Icons
 import { 
@@ -178,6 +179,7 @@ export default function App() {
       ...payload
     };
     saveLocalNotification(notification);
+    realtimeSocket.emit("notification:send", notification);
     try {
       await setDoc(doc(db, "notifications", notification.id), notification);
     } catch (err) {
@@ -278,7 +280,10 @@ export default function App() {
 
     try {
       const urlObj = new URL(rawValue.startsWith("http") ? rawValue : `http://localhost/${rawValue.replace(/^\?/, "")}`);
-      return urlObj.searchParams.get("userid") || urlObj.searchParams.get("userId") || urlObj.searchParams.get("profileUserId");
+      const queryUserId = urlObj.searchParams.get("userid") || urlObj.searchParams.get("userId") || urlObj.searchParams.get("profileUserId");
+      if (queryUserId) return queryUserId;
+      const profilePathMatch = urlObj.pathname.match(/\/(?:profile|user)\/([^/?#]+)/i);
+      return profilePathMatch ? decodeURIComponent(profilePathMatch[1]) : null;
     } catch {
       return null;
     }
@@ -291,25 +296,28 @@ export default function App() {
     const queryLower = normalizeUserSearchQuery(searchQuery);
     const urlUserId = extractProfileUserIdFromSearch(searchQuery);
 
-    return usersCatalog.filter(u => {
-      const userId = (u.id || "").toLowerCase();
-      const displayName = (u.displayName || "").toLowerCase();
-      const compactDisplayName = displayName.replace(/\s+/g, "");
-      const bio = (u.bio || "").toLowerCase();
-      const email = (u.email || "").toLowerCase();
+    const registeredUserIds = new Set(allUsersList.map(u => u.id));
+    return usersCatalog
+      .filter(u => {
+        const userId = (u.id || "").toLowerCase();
+        const displayName = (u.displayName || "").toLowerCase();
+        const compactDisplayName = displayName.replace(/\s+/g, "");
+        const bio = (u.bio || "").toLowerCase();
+        const email = (u.email || "").toLowerCase();
 
-      if (urlUserId && userId === urlUserId.toLowerCase()) {
-        return true;
-      }
+        if (urlUserId && userId === urlUserId.toLowerCase()) {
+          return true;
+        }
 
-      return (
-        displayName.includes(queryLower) ||
-        compactDisplayName.includes(queryLower.replace(/\s+/g, "")) ||
-        bio.includes(queryLower) ||
-        userId.includes(queryLower) ||
-        email === queryLower
-      );
-    });
+        return (
+          displayName.includes(queryLower) ||
+          compactDisplayName.includes(queryLower.replace(/\s+/g, "")) ||
+          bio.includes(queryLower) ||
+          userId.includes(queryLower) ||
+          email === queryLower
+        );
+      })
+      .sort((a, b) => Number(registeredUserIds.has(b.id)) - Number(registeredUserIds.has(a.id)));
   };
 
   // Sync auth state & direct user to homepage upon login/signup
@@ -470,6 +478,33 @@ export default function App() {
     }, (err) => console.warn("Notifications listener offline:", err));
     return () => unsubscribe();
   }, [user]);
+
+  useEffect(() => {
+    realtimeSocket.connect();
+    const offConnected = realtimeSocket.on("socket:connected", () => {
+      if (user?.id) realtimeSocket.emit("join:user", { userId: user.id });
+    });
+    const offNotification = realtimeSocket.on("notification:new", (notification) => {
+      if (!notification?.id || notification.targetUserId !== user?.id) return;
+      saveLocalNotification(notification);
+      if (notificationsEnabled) {
+        showToast(notification.title || "New notification");
+      }
+    });
+    const offPin = realtimeSocket.on("pin:new", (pin: Pin) => {
+      if (!pin?.id) return;
+      setDbPins(prev => [pin, ...prev.filter(p => p.id !== pin.id)]);
+      if (pin.authorId !== user?.id) {
+        showToast(`${pin.authorName || "A creator"} posted: ${pin.title}`);
+      }
+    });
+    if (user?.id) realtimeSocket.emit("join:user", { userId: user.id });
+    return () => {
+      offConnected();
+      offNotification();
+      offPin();
+    };
+  }, [notificationsEnabled, user?.id]);
 
   const boards = mergeById(localBoards, dbBoards);
 
@@ -676,7 +711,9 @@ export default function App() {
       createdAt: pin.createdAt || new Date().toISOString()
     }));
   const discoverableUsers = mergeById(allUsersList, pinAuthorProfiles);
-  const matchedUsers = getSearchedUsers(discoverableUsers);
+  const appUserIds = new Set(allUsersList.map(u => u.id));
+  const appFirstDiscoverableUsers = [...discoverableUsers].sort((a, b) => Number(appUserIds.has(b.id)) - Number(appUserIds.has(a.id)));
+  const matchedUsers = getSearchedUsers(appFirstDiscoverableUsers);
   const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
 
   const isUserAdmin = !!(user && (
@@ -833,7 +870,7 @@ export default function App() {
 
   const openShareSheet = (pin: Pin) => {
     setSharePinId(pin.id);
-    setShareTargetUserId(discoverableUsers.find(u => u.id !== user?.id)?.id || "");
+    setShareTargetUserId(appFirstDiscoverableUsers.find(u => u.id !== user?.id)?.id || "");
   };
 
   const handleShareToCommunity = async (pin: Pin) => {
@@ -859,6 +896,8 @@ export default function App() {
       localStorage.setItem("hi_photo_lounge_messages", JSON.stringify([message]));
     }
 
+    realtimeSocket.emit("lounge:send", message);
+
     try {
       await setDoc(doc(db, "chatroom", message.id), message);
     } catch (err) {
@@ -875,7 +914,7 @@ export default function App() {
       return;
     }
 
-    const targetUser = discoverableUsers.find(u => u.id === targetUserId);
+    const targetUser = appFirstDiscoverableUsers.find(u => u.id === targetUserId);
     if (!targetUser) {
       showToast("Choose a user to send this post to.");
       return;
@@ -904,6 +943,8 @@ export default function App() {
     } catch {
       localStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify([message]));
     }
+
+    realtimeSocket.emit("dm:send", message);
 
     try {
       await setDoc(doc(db, "dms", messageId), message);
@@ -1007,7 +1048,9 @@ export default function App() {
     };
 
     setLocalPins(prev => [newPin, ...prev.filter(p => p.id !== pinId)]);
-    showToast("Pin created locally and added to your profile.");
+    setDbPins(prev => [newPin, ...prev.filter(p => p.id !== pinId)]);
+    realtimeSocket.emit("pin:publish", newPin);
+    showToast("Post created and shared live to everyone in the app.");
     if (boardId) {
       await handleSaveToBoard(pinId, boardId);
     }
@@ -1201,10 +1244,29 @@ export default function App() {
     }
   };
 
+  const getProfileShareUrl = (profileUserId: string) => `${window.location.origin}${window.location.pathname}?userId=${encodeURIComponent(profileUserId)}`;
+
+  const setProfileUrlParam = (profileUserId: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("userId", profileUserId);
+    window.history.replaceState({}, "", url.toString());
+  };
+
+  const clearProfileUrlParam = () => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("userId") && !url.searchParams.has("userid") && !url.searchParams.has("profileUserId")) return;
+    url.searchParams.delete("userId");
+    url.searchParams.delete("userid");
+    url.searchParams.delete("profileUserId");
+    window.history.replaceState({}, "", url.toString());
+  };
+
   // Access user account lookup handler
   const handleViewUserProfile = async (userId: string, userName: string, userAvatar?: string) => {
     const cachedUser = allUsersList.find(u => u.id === userId);
     const authoredPin = pinsCatalog.find(pin => pin.authorId === userId);
+    setProfileUrlParam(userId);
+
     const fallbackProfile: UserProfile = {
       id: userId,
       displayName: cachedUser?.displayName || userName || authoredPin?.authorName || "Aesthetic Creator",
@@ -1242,6 +1304,19 @@ export default function App() {
       setAuthChecking(false);
     }
   };
+
+  useEffect(() => {
+    const openProfileFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const profileUserId = params.get("userId") || params.get("userid") || params.get("profileUserId");
+      if (!profileUserId) return;
+      const cachedProfile = appFirstDiscoverableUsers.find(u => u.id === profileUserId);
+      handleViewUserProfile(profileUserId, cachedProfile?.displayName || "Aesthetic Creator", cachedProfile?.photoURL);
+    };
+    openProfileFromUrl();
+    window.addEventListener("popstate", openProfileFromUrl);
+    return () => window.removeEventListener("popstate", openProfileFromUrl);
+  }, [appFirstDiscoverableUsers.length, user?.id]);
 
   const handleClearCachedSettings = () => {
     if (confirm("Flush local search histories and chat threads?")) {
@@ -1899,6 +1974,7 @@ export default function App() {
             user={user}
             viewingUserProfile={viewingUserProfile}
             onNavigateBack={() => {
+              clearProfileUrlParam();
               if (viewingUserProfile) {
                 setViewingUserProfile(null);
               } else {
@@ -1914,6 +1990,7 @@ export default function App() {
             updatingProfile={updatingProfile}
             onCreateBoard={handleCreateBoard}
             onDeleteBoard={handleDeleteBoard}
+            profileShareUrl={getProfileShareUrl((viewingUserProfile || user)?.id || "")}
             
             isFollowing={viewingUserProfile ? followingIds.includes(viewingUserProfile.id) : false}
             onFollowToggle={async () => {
@@ -2404,7 +2481,7 @@ export default function App() {
                     className="min-w-0 grow rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-800 focus:outline-hidden focus:ring-2 focus:ring-red-500/20"
                   >
                     <option value="">Choose a creator...</option>
-                    {discoverableUsers.filter(u => u.id !== user?.id).map((target) => (
+                    {appFirstDiscoverableUsers.filter(u => u.id !== user?.id).map((target) => (
                       <option key={target.id} value={target.id}>
                         {target.displayName || target.id}
                       </option>

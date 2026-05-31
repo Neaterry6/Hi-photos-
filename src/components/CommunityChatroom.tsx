@@ -11,6 +11,7 @@ import {
   setDoc
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { realtimeSocket } from "../utils/realtimeSocket";
 import { 
   Send, 
   Users, 
@@ -156,6 +157,7 @@ export default function CommunityChatroom({
   const [collageStyle, setCollageStyle] = useState<"grid" | "hero" | "strips">("grid");
   const [collagePreview, setCollagePreview] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState("");
+  const [socketConnected, setSocketConnected] = useState(false);
   const [loungeReplyTo, setLoungeReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [dmReplyTo, setDmReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [activeCall, setActiveCall] = useState<any | null>(null);
@@ -181,9 +183,76 @@ export default function CommunityChatroom({
     ? "bg-slate-900 border-slate-700 text-slate-100 placeholder-slate-500 focus:bg-slate-950 focus:ring-purple-500/40"
     : "bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400 focus:bg-white focus:ring-purple-500/40";
 
+  const storeDmMessage = (message: any) => {
+    if (!message?.chatId || !message?.id) return;
+    const key = `hi_photo_dm_${message.chatId}`;
+    let cached: any[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+      cached = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      cached = [];
+    }
+    const next = [...cached.filter((item) => item.id !== message.id), message]
+      .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+    localStorage.setItem(key, JSON.stringify(next));
+  };
+
+  const upsertDmMessage = (message: any) => {
+    if (!message?.id) return;
+    storeDmMessage(message);
+    setDmMessagesList(prev => {
+      const next = [...prev.filter((item) => item.id !== message.id), message]
+        .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+      return next;
+    });
+  };
+
   useEffect(() => {
     localStorage.setItem("hi_photo_chat_theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    realtimeSocket.connect();
+    const offConnected = realtimeSocket.on("socket:connected", () => {
+      setSocketConnected(true);
+      realtimeSocket.emit("join:lounge");
+      if (user?.uid) realtimeSocket.emit("join:user", { userId: user.uid });
+      if (selectedActiveUser && user?.uid) {
+        realtimeSocket.emit("join:chat", { chatId: [user.uid, selectedActiveUser.id].sort().join("_") });
+      }
+    });
+    const offDisconnected = realtimeSocket.on("socket:disconnected", () => setSocketConnected(false));
+    const offLounge = realtimeSocket.on("lounge:message", (message) => {
+      if (!message?.id) return;
+      setMessages(prev => {
+        const next = [...prev.filter((item) => item.id !== message.id), message]
+          .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+        localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(next));
+        return next;
+      });
+    });
+    const offDm = realtimeSocket.on("dm:message", (message) => {
+      if (!message?.id || !message?.chatId) return;
+      storeDmMessage(message);
+      const activeChatId = user && selectedActiveUser ? [user.uid, selectedActiveUser.id].sort().join("_") : "";
+      if (message.chatId === activeChatId) upsertDmMessage(message);
+    });
+    return () => {
+      offConnected();
+      offDisconnected();
+      offLounge();
+      offDm();
+    };
+  }, [selectedActiveUser?.id, user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid || !selectedActiveUser) return;
+    const chatId = [user.uid, selectedActiveUser.id].sort().join("_");
+    realtimeSocket.emit("join:user", { userId: user.uid });
+    realtimeSocket.emit("join:chat", { chatId });
+    return () => realtimeSocket.emit("leave:chat", { chatId });
+  }, [selectedActiveUser?.id, user?.uid]);
 
   useEffect(() => {
     if (directMessageTarget) {
@@ -431,6 +500,8 @@ export default function CommunityChatroom({
       return combined;
     });
 
+    realtimeSocket.emit("lounge:send", payload);
+
     try {
       await addDoc(collection(db, "chatroom"), payload);
     } catch (err) {
@@ -489,11 +560,8 @@ export default function CommunityChatroom({
       replyTo: dmReplyTo || undefined
     };
 
-    setDmMessagesList(prev => {
-      const next = [...prev, payload].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
-      localStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify(next));
-      return next;
-    });
+    upsertDmMessage(payload);
+    realtimeSocket.emit("dm:send", payload);
 
     try {
       await setDoc(doc(db, "dms", newMessageDocId), payload);
@@ -539,11 +607,8 @@ export default function CommunityChatroom({
             createdAt: new Date().toISOString(),
             attachedImage: resData.generatedImageUrl || undefined
           };
-          setDmMessagesList(prev => {
-            const next = [...prev, aiReplyPayload].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
-            localStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify(next));
-            return next;
-          });
+          upsertDmMessage(aiReplyPayload);
+          realtimeSocket.emit("dm:send", aiReplyPayload);
           try {
             await setDoc(doc(db, "dms", replyDocId), aiReplyPayload);
           } catch (err) {
@@ -1030,7 +1095,7 @@ export default function CommunityChatroom({
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <div className="hidden sm:flex items-center gap-1.5 bg-green-50 text-green-700 text-[8px] font-bold px-2 py-1 rounded-full border border-green-100 tracking-wider"><span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-ping" />LIVE</div>
+              <div className={`hidden sm:flex items-center gap-1.5 text-[8px] font-bold px-2 py-1 rounded-full border tracking-wider ${socketConnected ? "bg-green-50 text-green-700 border-green-100" : "bg-amber-50 text-amber-700 border-amber-100"}`}><span className={`w-1.5 h-1.5 rounded-full ${socketConnected ? "bg-green-500 animate-ping" : "bg-amber-500"}`} />{socketConnected ? "LIVE SOCKET" : "RECONNECTING"}</div>
               {renderThemeToggle()}
             </div>
           </div>
