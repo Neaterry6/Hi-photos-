@@ -1,5 +1,9 @@
 import express from "express";
 import path from "path";
+import { createServer } from "http";
+import { createHash } from "crypto";
+import type { IncomingMessage } from "http";
+import type { Socket } from "net";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
@@ -9,9 +13,211 @@ dotenv.config();
 import { searchPins } from "./pinterest_module";
 
 const app = express();
+const httpServer = createServer(app);
 const PORT = 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: "12mb" }));
+
+
+type RealtimeClient = {
+  id: string;
+  socket: Socket;
+  rooms: Set<string>;
+  buffer: Buffer;
+};
+
+const realtimeClients = new Map<string, RealtimeClient>();
+const realtimeRooms = new Map<string, Set<string>>();
+
+function writeSocketFrame(socket: Socket, value: unknown) {
+  const payload = Buffer.from(JSON.stringify(value));
+  let header: Buffer;
+  if (payload.length < 126) {
+    header = Buffer.from([0x81, payload.length]);
+  } else if (payload.length <= 0xffff) {
+    header = Buffer.alloc(4);
+    header[0] = 0x81;
+    header[1] = 126;
+    header.writeUInt16BE(payload.length, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[0] = 0x81;
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(payload.length), 2);
+  }
+  socket.write(Buffer.concat([header, payload]));
+}
+
+function emitRealtime(room: string, event: string, data: unknown) {
+  const clientIds = realtimeRooms.get(room);
+  if (!clientIds) return;
+  clientIds.forEach((clientId) => {
+    const client = realtimeClients.get(clientId);
+    if (client && !client.socket.destroyed) {
+      writeSocketFrame(client.socket, { event, data });
+    }
+  });
+}
+
+function broadcastRealtime(event: string, data: unknown) {
+  realtimeClients.forEach((client) => {
+    if (!client.socket.destroyed) {
+      writeSocketFrame(client.socket, { event, data });
+    }
+  });
+}
+
+function joinRealtimeRoom(client: RealtimeClient, room: string) {
+  if (!room) return;
+  client.rooms.add(room);
+  const members = realtimeRooms.get(room) || new Set<string>();
+  members.add(client.id);
+  realtimeRooms.set(room, members);
+}
+
+function leaveRealtimeRoom(client: RealtimeClient, room: string) {
+  client.rooms.delete(room);
+  const members = realtimeRooms.get(room);
+  if (!members) return;
+  members.delete(client.id);
+  if (members.size === 0) realtimeRooms.delete(room);
+}
+
+function cleanupRealtimeClient(client: RealtimeClient) {
+  [...client.rooms].forEach((room) => leaveRealtimeRoom(client, room));
+  realtimeClients.delete(client.id);
+}
+
+function decodeSocketFrames(client: RealtimeClient, chunk: Buffer) {
+  client.buffer = Buffer.concat([client.buffer, chunk]);
+
+  while (client.buffer.length >= 2) {
+    const firstByte = client.buffer[0];
+    const opcode = firstByte & 0x0f;
+    const secondByte = client.buffer[1];
+    const masked = (secondByte & 0x80) === 0x80;
+    let payloadLength = secondByte & 0x7f;
+    let offset = 2;
+
+    if (payloadLength === 126) {
+      if (client.buffer.length < offset + 2) return;
+      payloadLength = client.buffer.readUInt16BE(offset);
+      offset += 2;
+    } else if (payloadLength === 127) {
+      if (client.buffer.length < offset + 8) return;
+      const bigLength = client.buffer.readBigUInt64BE(offset);
+      if (bigLength > BigInt(Number.MAX_SAFE_INTEGER)) {
+        client.socket.destroy();
+        return;
+      }
+      payloadLength = Number(bigLength);
+      offset += 8;
+    }
+
+    const maskLength = masked ? 4 : 0;
+    if (client.buffer.length < offset + maskLength + payloadLength) return;
+
+    const mask = masked ? client.buffer.subarray(offset, offset + 4) : null;
+    offset += maskLength;
+    const payload = client.buffer.subarray(offset, offset + payloadLength);
+    client.buffer = client.buffer.subarray(offset + payloadLength);
+
+    if (opcode === 0x8) {
+      if (!client.socket.destroyed) client.socket.write(Buffer.from([0x88, 0x00]));
+      client.socket.end();
+      cleanupRealtimeClient(client);
+      return;
+    }
+    if (opcode !== 0x1) continue;
+
+    const unmasked = Buffer.alloc(payloadLength);
+    for (let i = 0; i < payloadLength; i += 1) {
+      unmasked[i] = mask ? payload[i] ^ mask[i % 4] : payload[i];
+    }
+
+    try {
+      const parsed = JSON.parse(unmasked.toString("utf8"));
+      handleRealtimeEvent(client, parsed.event, parsed.data);
+    } catch (err) {
+      console.warn("Invalid realtime socket payload ignored:", err);
+    }
+  }
+}
+
+function handleRealtimeEvent(client: RealtimeClient, event: string, data: any) {
+  if (event === "join:user" && data?.userId) {
+    joinRealtimeRoom(client, `user:${data.userId}`);
+    return;
+  }
+  if (event === "join:lounge") {
+    joinRealtimeRoom(client, "lounge");
+    return;
+  }
+  if (event === "join:chat" && data?.chatId) {
+    joinRealtimeRoom(client, `chat:${data.chatId}`);
+    return;
+  }
+  if (event === "leave:chat" && data?.chatId) {
+    leaveRealtimeRoom(client, `chat:${data.chatId}`);
+    return;
+  }
+  if (event === "lounge:send" && data?.id) {
+    emitRealtime("lounge", "lounge:message", data);
+    return;
+  }
+  if (event === "dm:send" && data?.id && data?.chatId) {
+    emitRealtime(`chat:${data.chatId}`, "dm:message", data);
+    if (data.receiverId) emitRealtime(`user:${data.receiverId}`, "dm:message", data);
+    return;
+  }
+  if (event === "notification:send" && data?.id && data?.targetUserId) {
+    emitRealtime(`user:${data.targetUserId}`, "notification:new", data);
+    return;
+  }
+  if (event === "pin:publish" && data?.id) {
+    broadcastRealtime("pin:new", data);
+  }
+}
+
+httpServer.on("upgrade", (req: IncomingMessage, socket: Socket) => {
+  if (req.url !== "/realtime") {
+    socket.destroy();
+    return;
+  }
+
+  const key = req.headers["sec-websocket-key"];
+  if (!key || Array.isArray(key)) {
+    socket.destroy();
+    return;
+  }
+
+  const acceptKey = createHash("sha1")
+    .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+    .digest("base64");
+
+  socket.write([
+    "HTTP/1.1 101 Switching Protocols",
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    `Sec-WebSocket-Accept: ${acceptKey}`,
+    "",
+    ""
+  ].join("\r\n"));
+
+  const client: RealtimeClient = {
+    id: `client_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+    socket,
+    rooms: new Set(),
+    buffer: Buffer.alloc(0)
+  };
+  realtimeClients.set(client.id, client);
+  writeSocketFrame(socket, { event: "socket:ready", data: { id: client.id } });
+
+  socket.on("data", (chunk) => decodeSocketFrames(client, chunk));
+  socket.on("close", () => cleanupRealtimeClient(client));
+  socket.on("error", () => cleanupRealtimeClient(client));
+});
+
 
 // Local Intelligent Design Companion fallback generator for resilient interactions
 function generateLocalFallbackAIResponse(message: string, systemInstruction: string): string {
@@ -616,7 +822,7 @@ async function setupVite() {
 }
 
 setupVite().then(() => {
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
   });
 });
