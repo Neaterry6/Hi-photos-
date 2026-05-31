@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Board, Pin } from "../types";
 import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X, FileText } from "lucide-react";
-import { auth } from "../firebase";
+import { auth } from "../supabase";
 import { compressImage } from "../utils/imageCompressor";
 
 interface CreatePinViewProps {

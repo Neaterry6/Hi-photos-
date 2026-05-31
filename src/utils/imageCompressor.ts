@@ -1,5 +1,5 @@
 /**
- * Helper to compress base64 image strings using HTML5 Canvas to keep Firestore documents under the 1MB limit.
+ * Helper to compress base64 image strings using HTML5 Canvas to keep Supabase rows under the 1MB limit.
  */
 export const compressImage = (
   base64Str: string,
@@ -36,7 +36,7 @@ export const compressImage = (
 
       const ctx = canvas.getContext("2d");
       if (!ctx) {
-        // Fallback for canvas error. If massive, truncated to avoid crashing Firestore
+        // Fallback for canvas error. If massive, truncated to avoid crashing Supabase writes
         resolve(base64Str.length > 300000 ? base64Str.slice(0, 100000) : base64Str);
         return;
       }
