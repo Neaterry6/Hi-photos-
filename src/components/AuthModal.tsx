@@ -46,7 +46,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
     try {
       if (isSignUp) {
-        // Sign Up
+        // Sign Up locally (no network required)
         const userCredential = await createUserWithEmailAndPassword(auth, email, password, name);
         const user = userCredential.user;
         
@@ -71,9 +71,8 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           });
         }
 
-        setSuccess("Account created. Check your email for the Supabase confirmation code or link, confirm your account, then log in here.");
-        setIsSignUp(false);
-        setPassword("");
+        setSuccess("Account created locally. You are logged in and ready to create boards.");
+        onClose();
         return;
 
       } else {
@@ -84,12 +83,12 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     } catch (err: any) {
       console.error("Email Auth Error:", err);
       const message = err.message || "An authentication error occurred.";
-      if (message.toLowerCase().includes("password")) {
+      if (message.toLowerCase().includes("invalid")) {
+        setError("Invalid email or password. Please try again.");
+      } else if (message.toLowerCase().includes("password")) {
         setError("The password must be at least 6 characters.");
       } else if (message.toLowerCase().includes("already")) {
-        setError("This email already has an account. Please log in or confirm your email first.");
-      } else if (message.toLowerCase().includes("invalid") || message.toLowerCase().includes("confirm")) {
-        setError("Invalid credentials or unconfirmed email. Confirm your account from your email code/link, then log in.");
+        setError("This email already has a local account. Please log in instead.");
       } else {
         setError(message);
       }
@@ -121,7 +120,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         {error && (
           <div className="w-full bg-red-50 text-red-600 text-xs rounded-xl p-3 mb-4 leading-relaxed border border-red-100 flex gap-2">
             <div>
-              <span className="font-semibold block">A connection issue occurred:</span>
+              <span className="font-semibold block">Login issue:</span>
               <span>{error}</span>
             </div>
           </div>
@@ -131,7 +130,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           <div className="w-full bg-emerald-50 text-emerald-700 text-xs rounded-xl p-3 mb-4 leading-relaxed border border-emerald-100 flex gap-2">
             <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold block">Confirm your email</span>
+              <span className="font-semibold block">Local account ready</span>
               <span>{success}</span>
             </div>
           </div>
@@ -214,10 +213,10 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           </button>
         </form>
 
-        {/* Email confirmation notice */}
+        {/* Local account notice */}
         <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
           <CheckCircle2 size={14} className="shrink-0" />
-          <span>Sign up with email and password. Supabase will send a confirmation code/link before you can log in.</span>
+          <span>Sign up with email and password. Your account stays on this device using local storage, so no network request is required.</span>
         </div>
 
         {/* Toggle Trigger */}

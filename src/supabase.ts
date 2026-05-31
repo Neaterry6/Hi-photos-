@@ -1,27 +1,25 @@
-const supabaseUrl = import.meta.env.EXPO_PUBLIC_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
+const SESSION_KEY = "hi_photos_local_session";
+const ACCOUNTS_KEY = "hi_photos_local_accounts";
+const TABLE_PREFIX = "hi_photos_local_table_";
+const LOCAL_CHANGE_EVENT = "hi-photos-local-db-change";
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn("Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to your environment.");
-}
-
-const SUPABASE_URL = (supabaseUrl || "https://example.supabase.co").replace(/\/$/, "");
-const SUPABASE_ANON_KEY = supabaseAnonKey || "missing-anon-key";
-const SESSION_KEY = "hi_photos_supabase_session";
-
-type StoredSession = {
-  access_token: string;
-  refresh_token?: string;
-  expires_at?: number;
-  user?: SupabaseAuthUser;
-};
-
-type SupabaseAuthUser = {
+type LocalAuthUser = {
   id: string;
   email?: string;
   email_confirmed_at?: string | null;
   user_metadata?: Record<string, any>;
   identities?: { provider?: string }[];
+};
+
+type StoredSession = {
+  user: LocalAuthUser;
+  created_at: string;
+};
+
+type StoredAccount = {
+  user: LocalAuthUser;
+  passwordHash: string;
+  createdAt: string;
 };
 
 export type SupabaseCompatUser = {
@@ -38,14 +36,16 @@ export type SupabaseCompatUser = {
 
 const authListeners = new Set<(user: SupabaseCompatUser | null) => void | Promise<void>>();
 
-const readSession = (): StoredSession | null => {
+const safeParse = <T,>(value: string | null, fallback: T): T => {
+  if (!value) return fallback;
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
+    return JSON.parse(value) as T;
   } catch {
-    return null;
+    return fallback;
   }
 };
+
+const readSession = (): StoredSession | null => safeParse<StoredSession | null>(localStorage.getItem(SESSION_KEY), null);
 
 const writeSession = (session: StoredSession | null) => {
   if (!session) {
@@ -55,19 +55,36 @@ const writeSession = (session: StoredSession | null) => {
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
 };
 
-const toCompatUser = (user: SupabaseAuthUser | null | undefined): SupabaseCompatUser | null => {
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+const readAccounts = (): StoredAccount[] => safeParse<StoredAccount[]>(localStorage.getItem(ACCOUNTS_KEY), []);
+
+const writeAccounts = (accounts: StoredAccount[]) => {
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+};
+
+const hashPassword = async (password: string) => {
+  if (window.crypto?.subtle) {
+    const bytes = new TextEncoder().encode(password);
+    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+  return btoa(unescape(encodeURIComponent(password)));
+};
+
+const toCompatUser = (user: LocalAuthUser | null | undefined): SupabaseCompatUser | null => {
   if (!user) return null;
   const metadata = user.user_metadata || {};
   return {
     uid: user.id,
     id: user.id,
     email: user.email || null,
-    emailVerified: Boolean(user.email_confirmed_at),
+    emailVerified: true,
     displayName: metadata.displayName || metadata.full_name || metadata.name || null,
     photoURL: metadata.photoURL || metadata.avatar_url || null,
     isAnonymous: false,
     tenantId: null,
-    providerData: (user.identities || []).map(identity => ({
+    providerData: (user.identities || [{ provider: "local" }]).map(identity => ({
       providerId: identity.provider,
       email: user.email || null,
     })),
@@ -80,130 +97,93 @@ const notifyAuth = () => {
   authListeners.forEach(listener => void listener(auth.currentUser));
 };
 
-const authHeaders = (token?: string) => ({
-  apikey: SUPABASE_ANON_KEY,
-  Authorization: `Bearer ${token || readSession()?.access_token || SUPABASE_ANON_KEY}`,
-  "Content-Type": "application/json",
-});
-
-const restHeaders = (prefer?: string) => ({
-  apikey: SUPABASE_ANON_KEY,
-  Authorization: `Bearer ${readSession()?.access_token || SUPABASE_ANON_KEY}`,
-  "Content-Type": "application/json",
-  ...(prefer ? { Prefer: prefer } : {}),
-});
-
-const parseResponse = async (response: Response) => {
-  const text = await response.text();
-  const body = text ? JSON.parse(text) : null;
-  if (!response.ok) {
-    throw new Error(body?.error_description || body?.msg || body?.message || response.statusText);
-  }
-  return body;
-};
-
-const hydrateCurrentUser = async () => {
-  const session = readSession();
-  if (!session?.access_token) {
-    auth.currentUser = null;
-    return null;
-  }
-  try {
-    const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: authHeaders(session.access_token) });
-    const user = await parseResponse(response) as SupabaseAuthUser;
-    writeSession({ ...session, user });
-    auth.currentUser = toCompatUser(user);
-    return auth.currentUser;
-  } catch {
-    writeSession(null);
-    auth.currentUser = null;
-    return null;
-  }
-};
-
-void hydrateCurrentUser().then(notifyAuth);
-
 export const onAuthStateChanged = (
   _auth: typeof auth,
   callback: (user: SupabaseCompatUser | null) => void | Promise<void>
 ) => {
   authListeners.add(callback);
-  void hydrateCurrentUser().then(() => callback(auth.currentUser));
+  void callback(auth.currentUser);
   return () => {
     authListeners.delete(callback);
   };
 };
 
 export const signOut = async (_auth: typeof auth) => {
-  const session = readSession();
-  if (session?.access_token) {
-    await fetch(`${SUPABASE_URL}/auth/v1/logout`, { method: "POST", headers: authHeaders(session.access_token) }).catch(() => undefined);
-  }
   writeSession(null);
   auth.currentUser = null;
   notifyAuth();
 };
 
-const saveAuthPayload = (payload: any) => {
-  const session = payload?.access_token ? {
-    access_token: payload.access_token,
-    refresh_token: payload.refresh_token,
-    expires_at: payload.expires_at,
-    user: payload.user,
-  } : null;
+export const signInWithEmailAndPassword = async (_auth: typeof auth, email: string, password: string) => {
+  const cleanEmail = normalizeEmail(email);
+  const passwordHash = await hashPassword(password);
+  const account = readAccounts().find(item => normalizeEmail(item.user.email || "") === cleanEmail);
 
-  if (session) {
-    writeSession(session);
-    auth.currentUser = toCompatUser(payload?.user);
-  } else {
-    auth.currentUser = null;
+  if (!account || account.passwordHash !== passwordHash) {
+    throw new Error("Invalid email or password.");
   }
 
+  writeSession({ user: account.user, created_at: new Date().toISOString() });
+  auth.currentUser = toCompatUser(account.user);
   notifyAuth();
-  return { user: session ? auth.currentUser : toCompatUser(payload?.user), session };
-};
-
-export const signInWithEmailAndPassword = async (_auth: typeof auth, email: string, password: string) => {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({ email, password }),
-  });
-  return saveAuthPayload(await parseResponse(response));
+  return { user: auth.currentUser, session: readSession() };
 };
 
 export const createUserWithEmailAndPassword = async (_auth: typeof auth, email: string, password: string, displayName?: string) => {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({
-      email,
-      password,
-      data: {
-        displayName: displayName || email.split("@")[0],
-        photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(email)}`,
-      },
-    }),
-  });
-  return saveAuthPayload(await parseResponse(response));
+  const cleanEmail = normalizeEmail(email);
+  if (password.length < 6) throw new Error("The password must be at least 6 characters.");
+
+  const accounts = readAccounts();
+  if (accounts.some(item => normalizeEmail(item.user.email || "") === cleanEmail)) {
+    throw new Error("This email already has a local account.");
+  }
+
+  const id = `local_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const user: LocalAuthUser = {
+    id,
+    email: cleanEmail,
+    email_confirmed_at: new Date().toISOString(),
+    identities: [{ provider: "local" }],
+    user_metadata: {
+      displayName: displayName || cleanEmail.split("@")[0],
+      photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(id)}`,
+    },
+  };
+
+  const account: StoredAccount = {
+    user,
+    passwordHash: await hashPassword(password),
+    createdAt: new Date().toISOString(),
+  };
+
+  writeAccounts([...accounts, account]);
+  writeSession({ user, created_at: new Date().toISOString() });
+  auth.currentUser = toCompatUser(user);
+  notifyAuth();
+  return { user: auth.currentUser, session: readSession() };
 };
 
 export const updateProfile = async (user: SupabaseCompatUser | null, profile: { displayName?: string; photoURL?: string }) => {
   if (!user) throw new Error("No authenticated user available to update.");
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    method: "PUT",
-    headers: authHeaders(),
-    body: JSON.stringify({
-      data: {
-        displayName: profile.displayName ?? user.displayName,
-        photoURL: profile.photoURL ?? user.photoURL,
+  const accounts = readAccounts();
+  const nextAccounts = accounts.map(account => {
+    if (account.user.id !== user.uid) return account;
+    return {
+      ...account,
+      user: {
+        ...account.user,
+        user_metadata: {
+          ...(account.user.user_metadata || {}),
+          displayName: profile.displayName ?? user.displayName,
+          photoURL: profile.photoURL ?? user.photoURL,
+        },
       },
-    }),
+    };
   });
-  const updatedUser = await parseResponse(response) as SupabaseAuthUser;
-  const session = readSession();
-  if (session) writeSession({ ...session, user: updatedUser });
-  auth.currentUser = toCompatUser(updatedUser);
+  writeAccounts(nextAccounts);
+  const updated = nextAccounts.find(account => account.user.id === user.uid)?.user || readSession()?.user;
+  if (updated) writeSession({ user: updated, created_at: readSession()?.created_at || new Date().toISOString() });
+  auth.currentUser = toCompatUser(updated);
   notifyAuth();
 };
 
@@ -214,7 +194,7 @@ type Constraint =
 
 type Ref = { path: string[]; table: string; id?: string; parentFilters: Record<string, unknown>; constraints: Constraint[] };
 
-export const db = { provider: "supabase" };
+export const db = { provider: "localStorage" };
 
 const tableForPath = (path: string[]) => {
   if (path.length >= 4 && path[0] === "pins" && path[2] === "comments") return "pin_comments";
@@ -253,27 +233,13 @@ export const orderBy = (field: string, direction: "asc" | "desc" = "asc"): Const
 export const limit = (count: number): Constraint => ({ type: "limit", count });
 export const query = (ref: Ref, ...constraints: Constraint[]): Ref => ({ ...ref, constraints: [...ref.constraints, ...constraints] });
 
-const encodeValue = (value: unknown) => String(value);
+const tableKey = (table: string) => `${TABLE_PREFIX}${table}`;
 
-const urlForRef = (ref: Ref, single = false) => {
-  const url = new URL(`${SUPABASE_URL}/rest/v1/${ref.table}`);
-  url.searchParams.set("select", "*");
-  Object.entries(ref.parentFilters).forEach(([field, value]) => url.searchParams.set(field, `eq.${encodeValue(value)}`));
-  if (ref.id) url.searchParams.set("id", `eq.${encodeValue(ref.id)}`);
-  ref.constraints.forEach((constraint) => {
-    if (constraint.type === "where") {
-      const opMap: Record<string, string> = { "==": "eq", "!=": "neq", ">": "gt", ">=": "gte", "<": "lt", "<=": "lte", "array-contains": "cs" };
-      const op = opMap[constraint.op] || "eq";
-      const value = constraint.op === "array-contains" ? JSON.stringify([constraint.value]) : constraint.value;
-      url.searchParams.set(constraint.field, `${op}.${encodeValue(value)}`);
-    } else if (constraint.type === "orderBy") {
-      url.searchParams.set("order", `${constraint.field}.${constraint.direction || "asc"}`);
-    } else if (constraint.type === "limit") {
-      url.searchParams.set("limit", String(constraint.count));
-    }
-  });
-  if (single) url.searchParams.set("limit", "1");
-  return url;
+const readTable = (table: string): Record<string, any> => safeParse<Record<string, any>>(localStorage.getItem(tableKey(table)), {});
+
+const writeTable = (table: string, rows: Record<string, any>) => {
+  localStorage.setItem(tableKey(table), JSON.stringify(rows));
+  window.dispatchEvent(new CustomEvent(LOCAL_CHANGE_EVENT, { detail: { table } }));
 };
 
 const cleanData = (data: Record<string, any>) => JSON.parse(JSON.stringify(data));
@@ -286,45 +252,65 @@ const snapshotFromRows = (rows: any[]) => ({
   size: rows.length,
 });
 
+const compareValues = (actual: any, op: string, expected: unknown) => {
+  if (op === "==") return actual === expected;
+  if (op === "!=") return actual !== expected;
+  if (op === ">") return actual > expected;
+  if (op === ">=") return actual >= expected;
+  if (op === "<") return actual < expected;
+  if (op === "<=") return actual <= expected;
+  if (op === "array-contains") return Array.isArray(actual) && actual.includes(expected);
+  return actual === expected;
+};
+
+const rowsForRef = (ref: Ref) => {
+  let rows = Object.values(readTable(ref.table));
+  Object.entries(ref.parentFilters).forEach(([field, value]) => {
+    rows = rows.filter((row: any) => row?.[field] === value);
+  });
+  if (ref.id) rows = rows.filter((row: any) => row?.id === ref.id);
+  ref.constraints.forEach((constraint) => {
+    if (constraint.type === "where") {
+      rows = rows.filter((row: any) => compareValues(row?.[constraint.field], constraint.op, constraint.value));
+    } else if (constraint.type === "orderBy") {
+      rows = [...rows].sort((a: any, b: any) => {
+        const result = String(a?.[constraint.field] ?? "").localeCompare(String(b?.[constraint.field] ?? ""));
+        return constraint.direction === "desc" ? -result : result;
+      });
+    } else if (constraint.type === "limit") {
+      rows = rows.slice(0, constraint.count);
+    }
+  });
+  return rows;
+};
+
 export const getDoc = async (ref: Ref) => {
-  const response = await fetch(urlForRef(ref, true), { headers: { ...restHeaders(), Accept: "application/vnd.pgrst.object+json" } });
-  if (response.status === 406 || response.status === 404) return { id: ref.id, data: () => null, exists: () => false };
-  const data = await parseResponse(response);
+  const data = rowsForRef(ref)[0] || null;
   return { id: ref.id, data: () => data, exists: () => Boolean(data) };
 };
 
-export const getDocs = async (ref: Ref) => {
-  const response = await fetch(urlForRef(ref), { headers: restHeaders() });
-  const data = await parseResponse(response);
-  return snapshotFromRows(Array.isArray(data) ? data : []);
-};
+export const getDocs = async (ref: Ref) => snapshotFromRows(rowsForRef(ref));
 
 export const setDoc = async (ref: Ref, data: Record<string, any>, options?: { merge?: boolean }) => {
-  let payload = dataWithPathFields(ref, data);
-  if (options?.merge && ref.id) {
-    const existing = await getDoc(ref);
-    payload = { ...(existing.exists() ? existing.data() : {}), ...payload };
-  }
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/${ref.table}`, {
-    method: "POST",
-    headers: restHeaders("resolution=merge-duplicates"),
-    body: JSON.stringify(payload),
-  });
-  await parseResponse(response);
+  const rows = readTable(ref.table);
+  const id = ref.id || data.id || `${ref.table}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const payload = dataWithPathFields({ ...ref, id }, data);
+  rows[id] = options?.merge ? { ...(rows[id] || {}), ...payload } : payload;
+  writeTable(ref.table, rows);
 };
 
 export const updateDoc = async (ref: Ref, data: Record<string, any>) => {
-  const url = new URL(`${SUPABASE_URL}/rest/v1/${ref.table}`);
-  url.searchParams.set("id", `eq.${encodeValue(ref.id)}`);
-  const response = await fetch(url, { method: "PATCH", headers: restHeaders(), body: JSON.stringify(cleanData(data)) });
-  await parseResponse(response);
+  if (!ref.id) throw new Error("Cannot update a document without an id.");
+  const rows = readTable(ref.table);
+  rows[ref.id] = { ...(rows[ref.id] || { id: ref.id, ...ref.parentFilters }), ...cleanData(data) };
+  writeTable(ref.table, rows);
 };
 
 export const deleteDoc = async (ref: Ref) => {
-  const url = new URL(`${SUPABASE_URL}/rest/v1/${ref.table}`);
-  url.searchParams.set("id", `eq.${encodeValue(ref.id)}`);
-  const response = await fetch(url, { method: "DELETE", headers: restHeaders() });
-  await parseResponse(response);
+  if (!ref.id) return;
+  const rows = readTable(ref.table);
+  delete rows[ref.id];
+  writeTable(ref.table, rows);
 };
 
 export const addDoc = async (ref: Ref, data: Record<string, any>) => {
@@ -335,24 +321,27 @@ export const addDoc = async (ref: Ref, data: Record<string, any>) => {
 
 export const onSnapshot = (ref: Ref, next: (snapshot: ReturnType<typeof snapshotFromRows>) => void, error?: (err: unknown) => void) => {
   let active = true;
-  let lastPayload = "";
-  const emit = async () => {
+  const emit = () => {
     try {
-      const snap = await getDocs(ref);
-      const payload = JSON.stringify(snap.docs.map(doc => doc.data()));
-      if (active && payload !== lastPayload) {
-        lastPayload = payload;
-        next(snap);
-      }
+      if (active) next(snapshotFromRows(rowsForRef(ref)));
     } catch (err) {
       if (active) error?.(err);
     }
   };
-  void emit();
-  const interval = window.setInterval(emit, 5000);
+  emit();
+  const handleLocalChange = (event: Event) => {
+    const table = (event as CustomEvent<{ table?: string }>).detail?.table;
+    if (!table || table === ref.table) emit();
+  };
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === tableKey(ref.table)) emit();
+  };
+  window.addEventListener(LOCAL_CHANGE_EVENT, handleLocalChange);
+  window.addEventListener("storage", handleStorage);
   return () => {
     active = false;
-    window.clearInterval(interval);
+    window.removeEventListener(LOCAL_CHANGE_EVENT, handleLocalChange);
+    window.removeEventListener("storage", handleStorage);
   };
 };
 
@@ -394,7 +383,6 @@ export function handleSupabaseError(error: unknown, operationType: OperationType
     path,
   };
 
-  console.error("Supabase exception thrown:", JSON.stringify(errInfo));
+  console.error("Local storage data exception thrown:", JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
