@@ -289,7 +289,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
         setImageUrl("https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80");
         setStatusMsg({
           type: "success",
-          text: `Successfully captured local video track "${file.name}" for instant deployment!`
+          text: `Video ready "${file.name}" for instant deployment!`
         });
         setProcessingMedia(false);
       } else {
@@ -300,7 +300,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
           setVideoUrl("");
           setStatusMsg({
             type: "success",
-            text: `Successfully optimized and compressed local photo "${file.name}" to fit database guidelines perfectly!`
+            text: `Photo ready "${file.name}" to fit database guidelines perfectly!`
           });
         } catch (err) {
           setImageUrl(base64Str);
@@ -329,22 +329,22 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     if (!user) return;
 
     if (!title.trim()) {
-      setStatusMsg({ type: "error", text: "Please declare a valid title." });
+      setStatusMsg({ type: "error", text: "Please add a short title." });
       return;
     }
 
     if (mediaType === "image" && !imageUrl.trim()) {
-      setStatusMsg({ type: "error", text: "Please enter a valid image content or URL path." });
+      setStatusMsg({ type: "error", text: "Please upload a photo or paste an image URL." });
       return;
     }
 
     if (mediaType === "video" && !videoUrl.trim()) {
-      setStatusMsg({ type: "error", text: "Please enter a valid video content src link or upload a file." });
+      setStatusMsg({ type: "error", text: "Please upload a video or paste a video URL." });
       return;
     }
 
     if (mediaType === "text" && !description.trim()) {
-      setStatusMsg({ type: "error", text: "Please write the text you want to post in the description box." });
+      setStatusMsg({ type: "error", text: "Please write your post in the text box." });
       return;
     }
 
@@ -372,7 +372,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       await onCreatePin(pinPayload, targetBoardId || undefined);
       setStatusMsg({
         type: "success",
-        text: mediaType === "text" ? "Text post successfully created! Redirecting to explore..." : "Pin successfully created! Redirecting to explore..."
+        text: mediaType === "text" ? "Text post created! Taking you to Explore..." : "Post created! Taking you to Explore..."
       });
       setTimeout(() => {
         onNavigateToTab("explore");
@@ -381,7 +381,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       console.error(err);
       setStatusMsg({
         type: "error",
-        text: err.message || "Failed to create pin. Check your credentials and database permissions."
+        text: err.message || "Could not create the post. Please check your account and try again."
       });
     } finally {
       setSubmitting(false);
@@ -392,11 +392,24 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     <div className="w-full max-w-5xl mx-auto py-6 px-4 animate-fade-in">
       <div className="mb-6">
         <h1 className="text-2xl font-display font-bold text-gray-900 tracking-tight">
-          Create New Pin
+          Create a post
         </h1>
         <p className="text-xs text-gray-400 mt-1 font-sans">
-          Upload or reference high-resolution photography and video collections
+          Choose a photo/video or write a text post. Fill in the title, then press Create.
         </p>
+      </div>
+
+      <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {[
+          "1. Choose upload, link, or text",
+          "2. Add a clear title",
+          "3. Tap Create to share"
+        ].map((step) => (
+          <div key={step} className="flex items-center gap-2 rounded-2xl border border-red-100 bg-red-50/60 px-4 py-3 text-xs font-bold text-red-700">
+            <Check size={14} className="shrink-0" />
+            <span>{step}</span>
+          </div>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -420,7 +433,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   : "bg-gray-100 hover:bg-gray-150 text-gray-650"
               }`}
             >
-              Upload Local File (Photo/Video)
+              Upload photo/video
             </button>
             <button
               type="button"
@@ -436,7 +449,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   : "bg-gray-100 hover:bg-gray-150 text-gray-650"
               }`}
             >
-              Use External URL Link
+              Paste a link
             </button>
             <button
               type="button"
@@ -452,7 +465,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   : "bg-gray-100 hover:bg-gray-150 text-gray-650"
               }`}
             >
-              Write Text Post
+              Write text
             </button>
           </div>
 
@@ -517,7 +530,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                         alt="Aesthetic preview" 
                         className="w-full h-full object-cover rounded-xl"
                         onError={() => {
-                          setStatusMsg({ type: "error", text: "Target Image URL could not be loaded. Please enter a valid photographic URL link." });
+                          setStatusMsg({ type: "error", text: "Target Photo link could not be loaded. Please enter a valid photographic URL link." });
                         }}
                         referrerPolicy="no-referrer"
                       />
@@ -543,7 +556,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   <div className="my-auto flex flex-col items-center">
                     <ImageIcon className="text-gray-300 w-12 h-12 mb-2 animate-pulse" />
                     <span className="text-[11px] text-gray-400 font-sans">
-                      Media Preview
+                      Preview appears here
                     </span>
                   </div>
                 )}
@@ -553,13 +566,13 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
               <div className="col-span-2 space-y-4">
                 {mediaType === "text" ? (
                   <div className="rounded-2xl border border-red-100 bg-red-50/70 p-4 text-xs text-red-800">
-                    <p className="font-black uppercase tracking-wider">Text-only feed post</p>
-                    <p className="mt-1 leading-relaxed">Use the title and description fields. Your words will render in a polished card on Explore and can be shared to DMs, Community, or other apps.</p>
+                    <p className="font-black uppercase tracking-wider">Text post</p>
+                    <p className="mt-1 leading-relaxed">Just add a title and write your message below. It will appear as a clean card in Explore.</p>
                   </div>
                 ) : uploadMethod === "file" ? (
                   <div>
                     <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5 font-mono">
-                      Drag & Drop or Click to Browse
+                      Choose a file
                     </label>
                     <label className={`flex flex-col justify-center items-center w-full px-4 py-8 rounded-2xl border-2 border-dashed border-gray-200 cursor-pointer text-center group transition-colors ${
                       processingMedia ? "bg-red-500/5 border-red-300 pointer-events-none" : "hover:border-red-500/40 hover:bg-neutral-50/50"
@@ -574,9 +587,9 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                         )}
                       </div>
                       <span className="text-xs font-semibold text-gray-700">
-                        {processingMedia ? "Compressing & parsing file asset..." : "Select any image or video file"}
+                        {processingMedia ? "Compressing & parsing file asset..." : "Tap to upload from your device"}
                       </span>
-                      <span className="text-[10px] text-gray-450 mt-1">Supports JPG, PNG, WEBP, MP4, WebM</span>
+                      <span className="text-[10px] text-gray-450 mt-1">Photos work best. Small videos are supported.</span>
                       <input
                         type="file"
                         accept="image/*,video/*"
@@ -622,7 +635,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                     {mediaType === "image" ? (
                       <div>
                         <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                          Image URL
+                          Photo link
                         </label>
                         <input
                           id="pin-url-input"
@@ -637,7 +650,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                     ) : (
                       <div>
                         <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                          Video URL
+                          Video link
                         </label>
                         <input
                           id="pin-video-url-input"
@@ -655,14 +668,14 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
 
                 <div>
                   <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                    Pin Title
+                    Title
                   </label>
                   <input
                     id="pin-title-input"
                     type="text"
                     required
                     maxLength={100}
-                    placeholder="Declare the name of this artwork/design..."
+                    placeholder="Example: My cozy room idea"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900"
@@ -676,14 +689,14 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
             <div className="space-y-4">
               <div>
                 <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                  {mediaType === "text" ? "Text Post Body" : "Pin Description (Optional)"}
+                  {mediaType === "text" ? "Write your post" : "Description (optional)"}
                 </label>
                 <div className="relative">
                   <textarea
                     id="pin-desc-input"
                     rows={mediaType === "text" ? 6 : 3}
                     maxLength={mediaType === "text" ? 950 : 500}
-                    placeholder={mediaType === "text" ? "Write your words, quote, update, announcement, or story... use @ to tag friends" : "Explain this idea... use @ to tag friends"}
+                    placeholder={mediaType === "text" ? "Write your message, quote, update, or story... use @ to tag friends" : "Say what this is about... use @ to tag friends"}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900 resize-none"
@@ -714,7 +727,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                    Category Type
+                    Category
                   </label>
                   <select
                     id="pin-category-select"
@@ -732,12 +745,12 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
 
                 <div>
                   <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                    Pin Tags (Comma Separated)
+                    Tags (optional)
                   </label>
                   <input
                     id="pin-tags-input"
                     type="text"
-                    placeholder="e.g. brutalism, modern, wood, vintage"
+                    placeholder="e.g. cozy, room, travel"
                     value={tagsInput}
                     onChange={(e) => setTagsInput(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900"
@@ -748,7 +761,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
               {/* Folder Board assignment row */}
               <div>
                 <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
-                  Save directly to Board
+                  Save to a board (optional)
                 </label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
@@ -760,7 +773,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                     onChange={(e) => setTargetBoardId(e.target.value)}
                     className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900 bg-white"
                   >
-                    <option value="">-- No board (Post on global stream only) --</option>
+                    <option value="">No board — post to Explore</option>
                     {boards.map((b) => (
                       <option key={b.id} value={b.id}>
                         Save inside \"{b.name}\"
@@ -770,7 +783,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                 </div>
                 {boards.length === 0 && (
                   <span className="text-[10px] text-gray-400 pl-1 mt-1 block">
-                    No folders created. Creating boards first in profile allows cataloging pins immediately.
+                    You can create boards later from your profile.
                   </span>
                 )}
               </div>
@@ -789,7 +802,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   <span className="inline-block w-4 h-4 rounded-full border-2 border-white/20 border-t-white animate-spin"></span>
                 ) : (
                   <>
-                    <Plus size={16} /> {mediaType === "text" ? "Post Text" : "Create Pin"}
+                    <Plus size={16} /> {mediaType === "text" ? "Post text" : "Create post"}
                   </>
                 )}
               </button>
@@ -803,10 +816,10 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
           <div className="bg-gray-50 border border-gray-150 rounded-3xl p-5">
             <h3 className="text-xs font-bold text-gray-900 uppercase tracking-widest mb-1.5 pl-0.5 flex items-center gap-1.5">
               <Sparkles size={14} className="text-red-500 fill-red-500/20" />
-              <span>Aesthetic presets</span>
+              <span>Examples</span>
             </h3>
             <p className="text-[11px] text-gray-400 pl-0.5 font-sans mb-4">
-              Select any curated 4K Unsplash reference to instantly seed files in 1 click!
+              Need a starting point? Pick one example, then edit the title or description.
             </p>
 
             <div className="space-y-3">
