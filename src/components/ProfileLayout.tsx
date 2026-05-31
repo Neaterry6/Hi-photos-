@@ -38,6 +38,7 @@ interface ProfileLayoutProps {
   followerCount?: number;
   followingCount?: number;
   onPokeUser?: (targetUser: UserProfile) => void;
+  profileShareUrl?: string;
 }
 
 export default function ProfileLayout({
@@ -59,7 +60,8 @@ export default function ProfileLayout({
   onStartDirectChat,
   followerCount = 0,
   followingCount = 0,
-  onPokeUser
+  onPokeUser,
+  profileShareUrl
 }: ProfileLayoutProps) {
   const [profileSubTab, setProfileSubTab] = useState<"created" | "saved">("created");
   const [bioExpanded, setBioExpanded] = useState(false);
@@ -114,12 +116,14 @@ export default function ProfileLayout({
       return bTime - aTime;
     });
 
+  const profileUrl = profileShareUrl || `${window.location.origin}${window.location.pathname}?userId=${encodeURIComponent(activeProfile.id)}`;
+
   const handleShareProfile = () => {
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
-      alert("Profile URL reference link copied to clipboard safely!");
+      navigator.clipboard.writeText(profileUrl);
+      alert("Profile link copied. Anyone who opens it will land on this profile.");
     } else {
-      alert(`Profile link: ${window.location.href}`);
+      alert(`Profile link: ${profileUrl}`);
     }
   };
 
@@ -225,10 +229,10 @@ export default function ProfileLayout({
 
           {/* Username reference (hi-photos/username signature format) */}
           <div className="mt-1 mb-3">
-            <span className="text-xs font-bold tracking-wider font-mono text-red-650 bg-red-500/10 dark:bg-red-500/15 border border-red-500/20 px-3 py-1 rounded-full inline-flex items-center gap-1 hover:scale-103 transition-transform cursor-pointer">
+            <button type="button" onClick={handleShareProfile} className="text-xs font-bold tracking-wider font-mono text-red-650 bg-red-500/10 dark:bg-red-500/15 border border-red-500/20 px-3 py-1 rounded-full inline-flex items-center gap-1 hover:scale-103 transition-transform cursor-pointer">
               <span>hi-photos/</span>
               <span className="font-extrabold">{rawUsername}</span>
-            </span>
+            </button>
           </div>
 
           {/* Stats count row from Pinterest ui */}
