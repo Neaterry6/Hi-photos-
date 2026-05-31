@@ -139,6 +139,7 @@ export default function App() {
 
   // Firestore & local pins state
   const [dbPins, setDbPins] = useState<Pin[]>([]);
+  const [profilePins, setProfilePins] = useState<Pin[]>([]);
   const [localPins, setLocalPins] = useState<Pin[]>(() => readLocalArray<Pin>(LOCAL_KEYS.pins));
   const [dbBoards, setDbBoards] = useState<Board[]>([]);
   const [localBoards, setLocalBoards] = useState<Board[]>(() => readLocalArray<Board>(LOCAL_KEYS.boards));
@@ -556,6 +557,28 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  // Keep the open profile hydrated with every post by that creator, even if the global feed snapshot is delayed.
+  useEffect(() => {
+    const activeProfileId = viewingUserProfile?.id || (activeTab === Tab.PROFILE ? user?.id : "");
+    if (!activeProfileId) {
+      setProfilePins([]);
+      return;
+    }
+
+    const q = query(collection(db, "pins"), where("authorId", "==", activeProfileId));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const pinsList: Pin[] = [];
+      snapshot.forEach((doc) => pinsList.push({ id: doc.id, ...doc.data() } as Pin));
+      pinsList.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+      setProfilePins(pinsList);
+    }, (error) => {
+      console.warn("Profile posts listener offline; using cached/global posts for this profile.", error);
+      setProfilePins([]);
+    });
+
+    return () => unsubscribe();
+  }, [activeTab, viewingUserProfile?.id, user?.id]);
+
   // Subscribe to boards
   useEffect(() => {
     if (!user) {
@@ -691,14 +714,16 @@ export default function App() {
   // Combine database-loaded pins with live API Pinterest pins & pre-defined pins
   const localPinIds = new Set(localPins.map((p) => p.id));
   const dbPinIds = new Set([...localPins, ...dbPins].map((p) => p.id));
+  const profilePinIds = new Set([...localPins, ...dbPins, ...profilePins].map((p) => p.id));
   const apiPinIds = new Set(apiPins.map((p) => p.id));
   
   const pinsCatalog: Pin[] = [
     ...localPins,
     ...dbPins.filter((p) => !localPinIds.has(p.id)),
-    ...apiPins.filter((p) => !dbPinIds.has(p.id)),
-    ...INITIAL_PINS.filter((p) => !dbPinIds.has(p.id) && !apiPinIds.has(p.id)),
-    ...infinityPins.filter((ip) => !dbPinIds.has(ip.id) && !apiPinIds.has(ip.id) && !INITIAL_PINS.some(p => p.id === ip.id))
+    ...profilePins.filter((p) => !dbPinIds.has(p.id)),
+    ...apiPins.filter((p) => !profilePinIds.has(p.id)),
+    ...INITIAL_PINS.filter((p) => !profilePinIds.has(p.id) && !apiPinIds.has(p.id)),
+    ...infinityPins.filter((ip) => !profilePinIds.has(ip.id) && !apiPinIds.has(ip.id) && !INITIAL_PINS.some(p => p.id === ip.id))
   ];
 
   const pinAuthorProfiles: UserProfile[] = pinsCatalog
@@ -1063,14 +1088,18 @@ export default function App() {
         pinId
       });
     });
-    followsCatalog
-      .filter(f => f.followingId === user.id)
-      .forEach(f => createNotification(f.followerId, {
-        type: "post",
-        title: `${user.displayName || "A creator"} posted a new ${newPin.mediaType === "text" ? "text update" : "photo"}`,
-        message: newPin.title,
-        pinId
-      }));
+    const globalPostAudience = new Set<string>([
+      ...allUsersList.map(u => u.id),
+      ...followsCatalog.filter(f => f.followingId === user.id).map(f => f.followerId)
+    ]);
+    globalPostAudience.delete(user.id);
+    taggedUserIds.forEach((targetId: string) => globalPostAudience.delete(targetId));
+    globalPostAudience.forEach(targetId => createNotification(targetId, {
+      type: "post",
+      title: `${user.displayName || "A creator"} posted a new ${newPin.mediaType === "text" ? "text update" : "photo"}`,
+      message: newPin.title,
+      pinId
+    }));
 
     try {
       await setDoc(doc(db, "pins", pinId), newPin);
@@ -1531,9 +1560,9 @@ export default function App() {
                   ) : notifications.filter(n => n.targetUserId === user?.id).map((item) => (
                     <button key={item.id} onClick={() => {
                       setNotificationsOpen(false);
-                      if (item.pinId) setSelectedPinId(item.pinId);
+                      if (item.type === "message" && item.actorId) { const found = allUsersList.find(u => u.id === item.actorId) || { id: item.actorId, displayName: item.actorName, photoURL: item.actorAvatar, createdAt: item.createdAt }; handleStartDirectChat(found as UserProfile); }
+                      else if (item.pinId) setSelectedPinId(item.pinId);
                       else if (item.profileUserId) handleViewUserProfile(item.profileUserId, item.actorName, item.actorAvatar);
-                      else if (item.type === "message" && item.actorId) { const found = allUsersList.find(u => u.id === item.actorId) || { id: item.actorId, displayName: item.actorName, photoURL: item.actorAvatar, createdAt: item.createdAt }; handleStartDirectChat(found as UserProfile); }
                     }} className="w-full text-left rounded-2xl p-3 hover:bg-gray-50 flex gap-2 border border-transparent hover:border-gray-100">
                       <img src={item.actorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${item.actorId}`} alt={item.actorName} className="w-9 h-9 rounded-full object-cover bg-gray-100 shrink-0" />
                       <div className="min-w-0">
