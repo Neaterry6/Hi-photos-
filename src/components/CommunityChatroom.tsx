@@ -8,7 +8,8 @@ import {
   onSnapshot, 
   addDoc, 
   doc,
-  setDoc
+  setDoc,
+  where
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { realtimeSocket } from "../utils/realtimeSocket";
@@ -183,16 +184,46 @@ export default function CommunityChatroom({
     ? "bg-slate-900 border-slate-700 text-slate-100 placeholder-slate-500 focus:bg-slate-950 focus:ring-purple-500/40"
     : "bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400 focus:bg-white focus:ring-purple-500/40";
 
+  const readDmMessagesByChatId = (chatId: string) => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(`hi_photo_dm_${chatId}`) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const buildUserFromDmMessage = (message: any) => {
+    if (!user?.uid || !message) return null;
+    if (message.senderId === user.uid) {
+      return message.receiverId ? {
+        id: message.receiverId,
+        displayName: message.receiverName || "Hi Photos User",
+        photoURL: message.receiverAvatar || "",
+        createdAt: message.createdAt || new Date().toISOString()
+      } : null;
+    }
+    if (message.receiverId === user.uid) {
+      return message.senderId ? {
+        id: message.senderId,
+        displayName: message.senderName || "Hi Photos User",
+        photoURL: message.senderAvatar || "",
+        createdAt: message.createdAt || new Date().toISOString()
+      } : null;
+    }
+    return null;
+  };
+
+  const rememberDmParticipant = (message: any) => {
+    const participant = buildUserFromDmMessage(message);
+    if (!participant?.id) return;
+    setAllUsers(prev => prev.some(u => u.id === participant.id) ? prev : [participant, ...prev]);
+  };
+
   const storeDmMessage = (message: any) => {
     if (!message?.chatId || !message?.id) return;
     const key = `hi_photo_dm_${message.chatId}`;
-    let cached: any[] = [];
-    try {
-      const parsed = JSON.parse(localStorage.getItem(key) || "[]");
-      cached = Array.isArray(parsed) ? parsed : [];
-    } catch {
-      cached = [];
-    }
+    const cached = readDmMessagesByChatId(message.chatId);
     const next = [...cached.filter((item) => item.id !== message.id), message]
       .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
     localStorage.setItem(key, JSON.stringify(next));
@@ -235,6 +266,7 @@ export default function CommunityChatroom({
     const offDm = realtimeSocket.on("dm:message", (message) => {
       if (!message?.id || !message?.chatId) return;
       storeDmMessage(message);
+      rememberDmParticipant(message);
       const activeChatId = user && selectedActiveUser ? [user.uid, selectedActiveUser.id].sort().join("_") : "";
       if (message.chatId === activeChatId) upsertDmMessage(message);
     });
@@ -329,13 +361,10 @@ export default function CommunityChatroom({
       setDmMessagesList([]);
     }
 
-    const unsubscribe = onSnapshot(collection(db, "dms"), (snapshot) => {
+    const dmQuery = query(collection(db, "dms"), where("chatId", "==", chatId));
+    const unsubscribe = onSnapshot(dmQuery, (snapshot) => {
       const msgs: any[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data.chatId === chatId) msgs.push({ id: docSnap.id, ...data });
-      });
-      msgs.sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+      snapshot.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
       setDmMessagesList(prev => {
         const merged = [...prev, ...msgs]
           .filter((message, index, arr) => arr.findIndex(m => m.id === message.id) === index)
@@ -382,24 +411,43 @@ export default function CommunityChatroom({
     reader.readAsDataURL(file);
   };
 
+  const getLocalDmMessages = (targetId: string) => {
+    if (!user) return [];
+    const chatId = [user.uid, targetId].sort().join("_");
+    return readDmMessagesByChatId(chatId);
+  };
+
+  const conversationUsers = useMemo(() => {
+    const byId = new Map<string, any>();
+    allUsers.forEach((usr) => {
+      if (usr?.id && usr.id !== user?.uid) byId.set(usr.id, usr);
+    });
+
+    if (user?.uid) {
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith("hi_photo_dm_") && key.includes(user.uid))
+        .forEach((key) => {
+          readDmMessagesByChatId(key.replace("hi_photo_dm_", "")).forEach((message) => {
+            const participant = buildUserFromDmMessage(message);
+            if (participant?.id && !byId.has(participant.id)) byId.set(participant.id, participant);
+          });
+        });
+    }
+
+    return Array.from(byId.values()).sort((a, b) => {
+      const aLast = getLocalDmMessages(a.id).at(-1)?.createdAt || a.createdAt || "";
+      const bLast = getLocalDmMessages(b.id).at(-1)?.createdAt || b.createdAt || "";
+      return bLast.localeCompare(aLast);
+    });
+  }, [allUsers, dmMessagesList, user?.uid]);
+
   const filteredUsersList = useMemo(() => {
     const term = selectedUserSearch.toLowerCase();
-    return allUsers.filter(u =>
+    return conversationUsers.filter(u =>
       (u.displayName || "").toLowerCase().includes(term) ||
       (u.bio || "").toLowerCase().includes(term)
     );
-  }, [allUsers, selectedUserSearch]);
-
-  const getLocalDmMessages = (targetId: string) => {
-    if (!user) return [];
-    try {
-      const chatId = [user.uid, targetId].sort().join("_");
-      const parsed = JSON.parse(localStorage.getItem(`hi_photo_dm_${chatId}`) || "[]");
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  };
+  }, [conversationUsers, selectedUserSearch]);
 
   const getConversationPreview = (target: any) => {
     const localMessages = getLocalDmMessages(target.id);
