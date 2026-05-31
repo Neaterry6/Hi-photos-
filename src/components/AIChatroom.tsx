@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { AIChatMessage } from "../types";
-import { auth } from "../firebase";
+import { auth } from "../supabase";
 import { 
   Sparkles, 
   Send, 

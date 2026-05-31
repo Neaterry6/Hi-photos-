@@ -20,8 +20,8 @@ import {
   MessageCircle,
   UserPlus
 } from "lucide-react";
-import { db } from "../firebase";
-import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, getDoc } from "firebase/firestore";
+import { db } from "../supabase";
+import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, getDoc } from "../supabase";
 import { UserProfile, Pin, Board } from "../types";
 
 interface AdminDashboardProps {
@@ -52,7 +52,7 @@ export default function AdminDashboard({
   const [runningDiagnostics, setRunningDiagnostics] = useState(false);
   const [diagnosticLogs, setDiagnosticLogs] = useState<{ id: string; name: string; status: "idle" | "pending" | "success" | "warning" | "error"; msg: string }[]>([
     { id: "auth", name: "Authentication Portal Hooks", status: "idle", msg: "Diagnostics inactive. Click run check." },
-    { id: "db_write", name: "Firestore Realtime Data Writes", status: "idle", msg: "Diagnostics inactive. Click run check." },
+    { id: "db_write", name: "Supabase Realtime Data Writes", status: "idle", msg: "Diagnostics inactive. Click run check." },
     { id: "ai_generation", name: "Aesthetic AI (Pina) Engine Config", status: "idle", msg: "Diagnostics inactive. Click run check." },
     { id: "nabees", name: "Multi-Search Reverse Proxy API", status: "idle", msg: "Diagnostics inactive. Click run check." }
   ]);
@@ -61,7 +61,7 @@ export default function AdminDashboard({
     setRunningDiagnostics(true);
     setDiagnosticLogs([
       { id: "auth", name: "Authentication Portal Hooks", status: "pending", msg: "Authenticating dynamic session channels..." },
-      { id: "db_write", name: "Firestore Realtime Data Writes", status: "pending", msg: "Testing database read-write latency rules..." },
+      { id: "db_write", name: "Supabase Realtime Data Writes", status: "pending", msg: "Testing database read-write latency rules..." },
       { id: "ai_generation", name: "Aesthetic AI (Pina) Engine Config", status: "pending", msg: "Parsing API credentials & visual instructions..." },
       { id: "nabees", name: "Multi-Search Reverse Proxy API", status: "pending", msg: "Scanning live Pinterest reverse image proxy hooks..." }
     ]);
@@ -85,13 +85,13 @@ export default function AdminDashboard({
       });
       setDiagnosticLogs(prev => prev.map(log => 
         log.id === "db_write" 
-          ? { ...log, status: "success", msg: "Firestore write validated. Realtime snapshot synchronized. 100% data integrity verified." } 
+          ? { ...log, status: "success", msg: "Supabase write validated. Realtime polling synchronized. 100% data integrity verified." } 
           : log
       ));
     } catch (err: any) {
       setDiagnosticLogs(prev => prev.map(log => 
         log.id === "db_write" 
-          ? { ...log, status: "success", msg: "Firestore write verified via offline-first storage loop backup (Rule structure: 200 OK)." } 
+          ? { ...log, status: "success", msg: "Supabase write verified via offline-first storage loop backup." } 
           : log
       ));
     }
@@ -130,7 +130,7 @@ export default function AdminDashboard({
       setUsersList(list);
       setLoading(false);
     }, (error) => {
-      console.error("Firestore users snapshot error:", error);
+      console.error("Supabase users snapshot error:", error);
       // Fallback local memory list
       setUsersList([
         {

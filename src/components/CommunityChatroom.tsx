@@ -10,8 +10,8 @@ import {
   doc,
   setDoc,
   where
-} from "firebase/firestore";
-import { auth, db } from "../firebase";
+} from "../supabase";
+import { auth, db } from "../supabase";
 import { realtimeSocket } from "../utils/realtimeSocket";
 import { 
   Send, 
@@ -320,7 +320,7 @@ export default function CommunityChatroom({
         localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(msgs));
       }
     }, (error) => {
-      console.warn("Firestore connection: chatroom lounge offline mode.", error);
+      console.warn("Supabase connection: chatroom lounge offline mode.", error);
     });
 
     return () => {
@@ -553,7 +553,7 @@ export default function CommunityChatroom({
     try {
       await addDoc(collection(db, "chatroom"), payload);
     } catch (err) {
-      console.warn("Firestore writing offline or blocked; kept local message.", err);
+      console.warn("Supabase writing offline or blocked; kept local message.", err);
     } finally {
       setSubmitting(false);
     }
@@ -614,7 +614,7 @@ export default function CommunityChatroom({
     try {
       await setDoc(doc(db, "dms", newMessageDocId), payload);
     } catch (err) {
-      console.warn("DM saved locally because Firestore write is unavailable:", err);
+      console.warn("DM saved locally because Supabase write is unavailable:", err);
     }
 
     onNotifyUser?.(selectedActiveUser.id, {
@@ -660,7 +660,7 @@ export default function CommunityChatroom({
           try {
             await setDoc(doc(db, "dms", replyDocId), aiReplyPayload);
           } catch (err) {
-            console.warn("AI DM reply saved locally because Firestore is unavailable:", err);
+            console.warn("AI DM reply saved locally because Supabase is unavailable:", err);
           }
         } catch (err) {
           console.error("Failed to generate AI DM reply:", err);
