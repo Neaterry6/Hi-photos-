@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { createServer } from "http";
 import { createHash } from "crypto";
@@ -15,6 +16,20 @@ import { searchPins } from "./pinterest_module";
 const app = express();
 const httpServer = createServer(app);
 const PORT = Number(process.env.PORT || 3000);
+const serverDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
+
+function resolveProductionDistPath() {
+  const candidates = [
+    serverDir,
+    path.join(process.cwd(), "dist"),
+  ];
+
+  const distPath = candidates.find((candidate) => {
+    return fs.existsSync(path.join(candidate, "index.html"));
+  });
+
+  return distPath || candidates[0];
+}
 
 app.use(express.json({ limit: "12mb" }));
 
@@ -813,12 +828,13 @@ app.get("/api/pinterest/feed", async (req, res) => {
 
 // Serve assets and setup Vite development or production assets
 async function setupVite() {
-  const distPath = path.join(process.cwd(), "dist");
   const isProductionServer = process.env.NODE_ENV === "production" || process.argv.some((arg) => arg.includes("dist/server.cjs"));
 
   if (isProductionServer) {
+    const distPath = resolveProductionDistPath();
+    console.log(`Serving production assets from ${distPath}`);
     app.use(express.static(distPath));
-    app.get("*", (req, res) => {
+    app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
     return;
