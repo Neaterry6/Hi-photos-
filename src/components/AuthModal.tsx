@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { 
-  signInWithEmailAndPassword, 
+import {
+  signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
   doc,
@@ -49,7 +49,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         // Sign up with Supabase Auth
         const userCredential = await createUserWithEmailAndPassword(auth, email, password, name);
         const user = userCredential.user;
-        
+
         if (user && userCredential.session) {
           await updateProfile(user, {
             displayName: name,
@@ -71,7 +71,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           });
         }
 
-        setSuccess("Account created with Supabase Auth. You are logged in and ready to create boards.");
+        setSuccess("Account created. You are logged in and can use the same email and password next time.");
         onClose();
         return;
 
@@ -99,7 +99,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div 
+      <div
         id="auth-card"
         className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl p-8 flex flex-col items-center animate-fade-in border border-gray-100"
       >
@@ -216,7 +216,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         {/* Local account notice */}
         <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
           <CheckCircle2 size={14} className="shrink-0" />
-          <span>Sign in with the Supabase account for this project. Admin access is granted automatically after the configured admin email logs in.</span>
+          <span>Sign in with the email and password you used to sign up. The built-in admin email can log in directly without creating an account.</span>
         </div>
 
         {/* Toggle Trigger */}

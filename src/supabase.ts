@@ -1,5 +1,8 @@
 const SESSION_KEY = "hi_photos_supabase_session";
 const LEGACY_SESSION_KEY = "hi_photos_local_session";
+const LOCAL_AUTH_ACCOUNTS_KEY = "hi_photos_local_auth_accounts";
+const ADMIN_EMAIL = "akewusholaabdulbakri101@gmail.com";
+const ADMIN_PASSWORD = "Makemoney@11";
 const TABLE_PREFIX = "hi_photos_local_table_";
 const LOCAL_CHANGE_EVENT = "hi-photos-local-db-change";
 
@@ -20,7 +23,17 @@ type StoredSession = {
   access_token: string;
   refresh_token?: string;
   expires_at?: number;
+  provider?: "supabase" | "local" | "admin";
   user: SupabaseAuthUser;
+};
+
+type StoredLocalAccount = {
+  id: string;
+  email: string;
+  password: string;
+  displayName: string;
+  photoURL: string;
+  isAdmin?: boolean;
 };
 
 type AuthResponse = {
@@ -75,6 +88,76 @@ const writeSession = (session: StoredSession | null) => {
 };
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+const localAccountId = (email: string) => `local_${normalizeEmail(email).replace(/[^a-z0-9]/g, "_")}`;
+
+const readLocalAccounts = (): Record<string, StoredLocalAccount> => (
+  safeParse<Record<string, StoredLocalAccount>>(localStorage.getItem(LOCAL_AUTH_ACCOUNTS_KEY), {})
+);
+
+const writeLocalAccounts = (accounts: Record<string, StoredLocalAccount>) => {
+  localStorage.setItem(LOCAL_AUTH_ACCOUNTS_KEY, JSON.stringify(accounts));
+};
+
+const adminAccount = (): StoredLocalAccount => ({
+  id: "admin",
+  email: ADMIN_EMAIL,
+  password: ADMIN_PASSWORD,
+  displayName: "Abdulbakri Admin (Hi Photos)",
+  photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=admin",
+  isAdmin: true,
+});
+
+const toLocalAuthUser = (account: StoredLocalAccount): SupabaseAuthUser => ({
+  id: account.id,
+  email: account.email,
+  email_confirmed_at: new Date().toISOString(),
+  confirmed_at: new Date().toISOString(),
+  identities: [{ provider: account.isAdmin ? "admin" : "local" }],
+  app_metadata: { provider: account.isAdmin ? "admin" : "local" },
+  user_metadata: {
+    displayName: account.displayName,
+    full_name: account.displayName,
+    photoURL: account.photoURL,
+    avatar_url: account.photoURL,
+    isAdmin: account.isAdmin,
+  },
+});
+
+const writeLocalSession = (account: StoredLocalAccount, provider: "local" | "admin" = account.isAdmin ? "admin" : "local") => {
+  const session: StoredSession = {
+    access_token: `${provider}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+    provider,
+    user: toLocalAuthUser(account),
+  };
+  writeSession(session);
+  auth.currentUser = toCompatUser(session.user);
+  notifyAuth();
+  return session;
+};
+
+const saveLocalAccount = (email: string, password: string, displayName?: string): StoredLocalAccount => {
+  const normalizedEmail = normalizeEmail(email);
+  const existing = readLocalAccounts();
+  const account: StoredLocalAccount = {
+    ...(existing[normalizedEmail] || {}),
+    id: existing[normalizedEmail]?.id || localAccountId(normalizedEmail),
+    email: normalizedEmail,
+    password,
+    displayName: displayName || existing[normalizedEmail]?.displayName || normalizedEmail.split("@")[0],
+    photoURL: existing[normalizedEmail]?.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${localAccountId(normalizedEmail)}`,
+  };
+  existing[normalizedEmail] = account;
+  writeLocalAccounts(existing);
+  return account;
+};
+
+const getMatchingLocalAccount = (email: string, password: string): StoredLocalAccount | null => {
+  const normalizedEmail = normalizeEmail(email);
+  if (normalizedEmail === ADMIN_EMAIL && password === ADMIN_PASSWORD) return adminAccount();
+  const account = readLocalAccounts()[normalizedEmail];
+  return account && account.password === password ? account : null;
+};
 
 const authHeaders = (accessToken?: string) => ({
   apikey: supabaseAnonKey,
@@ -147,6 +230,10 @@ const notifyAuth = () => {
 const refreshCurrentUser = async () => {
   const session = readSession();
   if (!session?.access_token) return null;
+  if (session.provider === "local" || session.provider === "admin") {
+    auth.currentUser = toCompatUser(session.user);
+    return auth.currentUser;
+  }
 
   try {
     const user = await requestAuth<SupabaseAuthUser & AuthResponse>("/user", { method: "GET" }, session.access_token);
@@ -178,7 +265,7 @@ export const onAuthStateChanged = (
 
 export const signOut = async (_auth: typeof auth) => {
   const session = readSession();
-  if (session?.access_token) {
+  if (session?.access_token && session.provider !== "local" && session.provider !== "admin") {
     try {
       await requestAuth<AuthResponse>("/logout", { method: "POST" }, session.access_token);
     } catch (error) {
@@ -191,46 +278,84 @@ export const signOut = async (_auth: typeof auth) => {
 };
 
 export const signInWithEmailAndPassword = async (_auth: typeof auth, email: string, password: string) => {
-  const payload = await requestAuth<AuthResponse>("/token?grant_type=password", {
-    method: "POST",
-    body: JSON.stringify({ email: normalizeEmail(email), password }),
-  });
-  const session = sessionFromAuthResponse(payload);
-  writeSession(session);
-  auth.currentUser = toCompatUser(session.user);
-  notifyAuth();
-  return { user: auth.currentUser, session };
+  const localAccount = getMatchingLocalAccount(email, password);
+  if (localAccount?.isAdmin) {
+    const session = writeLocalSession(localAccount, "admin");
+    return { user: auth.currentUser, session };
+  }
+
+  try {
+    const payload = await requestAuth<AuthResponse>("/token?grant_type=password", {
+      method: "POST",
+      body: JSON.stringify({ email: normalizeEmail(email), password }),
+    });
+    const session = sessionFromAuthResponse(payload);
+    writeSession({ ...session, provider: "supabase" });
+    auth.currentUser = toCompatUser(session.user);
+    notifyAuth();
+    return { user: auth.currentUser, session };
+  } catch (error) {
+    if (localAccount) {
+      const session = writeLocalSession(localAccount);
+      return { user: auth.currentUser, session };
+    }
+    throw error;
+  }
 };
 
 export const createUserWithEmailAndPassword = async (_auth: typeof auth, email: string, password: string, displayName?: string) => {
   if (password.length < 6) throw new Error("The password must be at least 6 characters.");
 
-  const payload = await requestAuth<AuthResponse>("/signup", {
-    method: "POST",
-    body: JSON.stringify({
-      email: normalizeEmail(email),
-      password,
-      data: {
-        displayName: displayName || normalizeEmail(email).split("@")[0],
-        full_name: displayName || normalizeEmail(email).split("@")[0],
-      },
-    }),
-  });
+  const localAccount = saveLocalAccount(email, password, displayName);
 
-  const session = payload.access_token && payload.user ? sessionFromAuthResponse(payload) : null;
-  if (session) {
-    writeSession(session);
-    auth.currentUser = toCompatUser(session.user);
-    notifyAuth();
+  try {
+    const payload = await requestAuth<AuthResponse>("/signup", {
+      method: "POST",
+      body: JSON.stringify({
+        email: normalizeEmail(email),
+        password,
+        data: {
+          displayName: displayName || normalizeEmail(email).split("@")[0],
+          full_name: displayName || normalizeEmail(email).split("@")[0],
+        },
+      }),
+    });
+
+    const session = payload.access_token && payload.user ? sessionFromAuthResponse(payload) : null;
+    if (session) {
+      writeSession({ ...session, provider: "supabase" });
+      auth.currentUser = toCompatUser(session.user);
+      notifyAuth();
+      return { user: auth.currentUser, session };
+    }
+  } catch (error) {
+    console.warn("Supabase signup unavailable; using local Hi Photos account fallback:", error);
   }
 
-  return { user: auth.currentUser || toCompatUser(payload.user), session };
+  const session = writeLocalSession(localAccount);
+  return { user: auth.currentUser, session };
 };
 
 export const updateProfile = async (user: SupabaseCompatUser | null, profile: { displayName?: string; photoURL?: string }) => {
   if (!user) throw new Error("No authenticated user available to update.");
   const session = readSession();
   if (!session?.access_token) throw new Error("No Supabase session available to update.");
+  if (session.provider === "local" || session.provider === "admin") {
+    const nextUser: SupabaseAuthUser = {
+      ...session.user,
+      user_metadata: {
+        ...(session.user.user_metadata || {}),
+        displayName: profile.displayName ?? user.displayName,
+        full_name: profile.displayName ?? user.displayName,
+        photoURL: profile.photoURL ?? user.photoURL,
+        avatar_url: profile.photoURL ?? user.photoURL,
+      },
+    };
+    writeSession({ ...session, user: nextUser });
+    auth.currentUser = toCompatUser(nextUser);
+    notifyAuth();
+    return;
+  }
 
   const payload = await requestAuth<SupabaseAuthUser & AuthResponse>("/user", {
     method: "PUT",
