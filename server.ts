@@ -15,7 +15,7 @@ import { searchPins } from "./pinterest_module";
 
 const app = express();
 const httpServer = createServer(app);
-const PORT = Number(process.env.PORT || 3000);
+const PORT = process.env.PORT || 3000;
 const serverDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
 
 function resolveProductionDistPath() {
@@ -848,7 +848,7 @@ async function setupVite() {
 }
 
 setupVite().then(() => {
-  httpServer.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(Number(PORT), "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
   });
 });
