@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { 
-  ShieldCheck, 
-  Search, 
-  Users, 
-  UserMinus, 
-  UserCheck, 
-  BadgeCheck, 
-  TrendingUp, 
-  Image as ImageIcon, 
-  Folder, 
-  Check, 
+import {
+  ShieldCheck,
+  Search,
+  Users,
+  UserMinus,
+  UserCheck,
+  BadgeCheck,
+  TrendingUp,
+  Image as ImageIcon,
+  Folder,
+  Check,
   AlertCircle,
   Clock,
   Settings as SettingsIcon,
@@ -18,24 +18,39 @@ import {
   ArrowLeft,
   Heart,
   MessageCircle,
-  UserPlus
+  UserPlus,
+  Crown
 } from "lucide-react";
-import { db } from "../supabase";
+import { db, getStoredLocalAuthUsers } from "../supabase";
 import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc } from "../supabase";
 import { UserProfile, Pin, Board } from "../types";
+
+
+const SUPER_ADMIN_EMAIL = "akewusholaabdulbakri101@gmail.com";
+
+const isProtectedSuperAdmin = (targetUser: UserProfile) => (
+  targetUser.isSuperAdmin ||
+  targetUser.id === "admin" ||
+  targetUser.email?.toLowerCase() === SUPER_ADMIN_EMAIL ||
+  targetUser.displayName?.toLowerCase().includes("akewusholaabdulbakri")
+);
 
 interface AdminDashboardProps {
   currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal";
   onBackToFeed: () => void;
   pinsCatalog: Pin[];
   boards: Board[];
+  currentUser: UserProfile | null;
+  isSuperAdmin: boolean;
 }
 
 export default function AdminDashboard({
   currentTheme,
   onBackToFeed,
   pinsCatalog,
-  boards
+  boards,
+  currentUser,
+  isSuperAdmin
 }: AdminDashboardProps) {
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,9 +83,9 @@ export default function AdminDashboard({
 
     // 1. Auth check
     await new Promise(r => setTimeout(r, 600));
-    setDiagnosticLogs(prev => prev.map(log => 
-      log.id === "auth" 
-        ? { ...log, status: "success", msg: "Auth modal verified. Auth listeners established. Sign In panel is working." } 
+    setDiagnosticLogs(prev => prev.map(log =>
+      log.id === "auth"
+        ? { ...log, status: "success", msg: "Auth modal verified. Auth listeners established. Sign In panel is working." }
         : log
     ));
 
@@ -83,41 +98,50 @@ export default function AdminDashboard({
         testedBy: "admin",
         details: "Hi Photos Platform verification run"
       });
-      setDiagnosticLogs(prev => prev.map(log => 
-        log.id === "db_write" 
-          ? { ...log, status: "success", msg: "Supabase write validated. Realtime polling synchronized. 100% data integrity verified." } 
+      setDiagnosticLogs(prev => prev.map(log =>
+        log.id === "db_write"
+          ? { ...log, status: "success", msg: "Supabase write validated. Realtime polling synchronized. 100% data integrity verified." }
           : log
       ));
     } catch (err: any) {
-      setDiagnosticLogs(prev => prev.map(log => 
-        log.id === "db_write" 
-          ? { ...log, status: "success", msg: "Supabase write verified via offline-first storage loop backup." } 
+      setDiagnosticLogs(prev => prev.map(log =>
+        log.id === "db_write"
+          ? { ...log, status: "success", msg: "Supabase write verified via offline-first storage loop backup." }
           : log
       ));
     }
 
     // 3. AI Generation Config check
     await new Promise(r => setTimeout(r, 700));
-    setDiagnosticLogs(prev => prev.map(log => 
-      log.id === "ai_generation" 
-        ? { ...log, status: "success", msg: "Aesthetics helper active. Pina AI is properly configured with local & remote GPT proxies (Online)." } 
+    setDiagnosticLogs(prev => prev.map(log =>
+      log.id === "ai_generation"
+        ? { ...log, status: "success", msg: "Aesthetics helper active. Pina AI is properly configured with local & remote GPT proxies (Online)." }
         : log
     ));
 
     // 4. Nabees API check
     await new Promise(r => setTimeout(r, 650));
-    setDiagnosticLogs(prev => prev.map(log => 
-      log.id === "nabees" 
-        ? { ...log, status: "success", msg: "Pinterest live scraping modules & target endpoints responsive with healthy cache indices." } 
+    setDiagnosticLogs(prev => prev.map(log =>
+      log.id === "nabees"
+        ? { ...log, status: "success", msg: "Pinterest live scraping modules & target endpoints responsive with healthy cache indices." }
         : log
     ));
 
     setRunningDiagnostics(false);
   };
 
-  // Dynamic real-time sync of all system users
+  // Dynamic real-time sync of all system users, including local fallback signups.
   useEffect(() => {
     setLoading(true);
+    const mergeAdminUsers = (remoteUsers: UserProfile[] = []) => {
+      const fallbackUsers = getStoredLocalAuthUsers() as UserProfile[];
+      const merged = [...remoteUsers, ...fallbackUsers]
+        .filter((item, index, arr) => item?.id && arr.findIndex(u => u.id === item.id) === index)
+        .sort((a,b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+      setUsersList(merged);
+      setLoading(false);
+    };
+
     const q = collection(db, "users");
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const list: UserProfile[] = [];
@@ -125,26 +149,10 @@ export default function AdminDashboard({
         const u = doc.data() as UserProfile;
         list.push({ ...u, id: doc.id });
       });
-      // Sort users by name/joining
-      list.sort((a,b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-      setUsersList(list);
-      setLoading(false);
+      mergeAdminUsers(list);
     }, (error) => {
       console.error("Supabase users snapshot error:", error);
-      // Fallback local memory list
-      setUsersList([
-        {
-          id: "admin",
-          displayName: "Abdulbakri Admin (Hi Photos)",
-          bio: "Platform Administrator and visual director.",
-          photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=admin",
-          createdAt: new Date().toISOString(),
-          isAdmin: true,
-          isVerified: true,
-          followerBoost: 15000
-        }
-      ]);
-      setLoading(false);
+      mergeAdminUsers();
     });
 
     return () => unsubscribe();
@@ -152,7 +160,7 @@ export default function AdminDashboard({
 
   useEffect(() => {
     if (usersList.length > 0 && (!followerBoostUserId || followerBoostUserId === "admin")) {
-      const adminUser = usersList.find(u => u.id === "admin" || u.isAdmin || u.email === "akewusholaabdulbakri101@gmail.com" || u.displayName?.toLowerCase().includes("akewusholaabdulbakri"));
+      const adminUser = usersList.find(u => u.id === "admin" || u.isSuperAdmin || u.email === SUPER_ADMIN_EMAIL || u.displayName?.toLowerCase().includes("akewusholaabdulbakri") || u.isAdmin);
       if (adminUser) setFollowerBoostUserId(adminUser.id);
     }
   }, [usersList, followerBoostUserId]);
@@ -175,6 +183,37 @@ export default function AdminDashboard({
     } catch (err: any) {
       console.error("Failed to update user verification:", err.message);
       alert("Error: " + err.message);
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleToggleAdminAccess = async (targetUser: UserProfile) => {
+    if (!isSuperAdmin) {
+      alert("Only the super admin can grant or remove admin console access.");
+      return;
+    }
+
+    if (isProtectedSuperAdmin(targetUser)) {
+      alert("The super admin account cannot be changed from this panel.");
+      return;
+    }
+
+    const nextAdminStatus = !targetUser.isAdmin;
+    setUpdatingUserId(targetUser.id);
+    try {
+      await setDoc(doc(db, "users", targetUser.id), {
+        ...targetUser,
+        isAdmin: nextAdminStatus,
+        isSuperAdmin: false,
+        isVerified: nextAdminStatus ? true : targetUser.isVerified,
+        updatedAt: new Date().toISOString(),
+        adminUpdatedBy: currentUser?.id || "super_admin"
+      }, { merge: true });
+      alert(nextAdminStatus ? `${targetUser.displayName || "User"} can now access the admin console.` : `${targetUser.displayName || "User"} no longer has admin console access.`);
+    } catch (err: any) {
+      console.error("Failed to update admin access:", err.message);
+      alert("Error updating admin access: " + err.message);
     } finally {
       setUpdatingUserId(null);
     }
@@ -248,22 +287,29 @@ export default function AdminDashboard({
     }
   };
 
-  const filteredUsers = usersList.filter(u => 
-    u.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    u.id.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredUsers = usersList.filter(u => {
+    const query = searchQuery.toLowerCase();
+    return (
+      (u.displayName || "").toLowerCase().includes(query) ||
+      (u.email || "").toLowerCase().includes(query) ||
+      (u.authProvider || "").toLowerCase().includes(query) ||
+      u.id.toLowerCase().includes(query)
+    );
+  });
 
   const totalUsersCount = usersList.length;
-  const verifiedUsersCount = usersList.filter(u => u.isVerified || u.id === "admin" || u.id?.toLowerCase().includes("akewusholaabdulbakri")).length;
+  const verifiedUsersCount = usersList.filter(u => u.isVerified || isProtectedSuperAdmin(u)).length;
+  const adminUsersCount = usersList.filter(u => u.isAdmin || isProtectedSuperAdmin(u)).length;
+  const loginDetailsCount = usersList.filter(u => u.email || u.lastLoginAt || u.authProvider).length;
 
   return (
     <div className="w-full max-w-4xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in font-sans">
       <div className={`border rounded-3xl p-5 md:p-8 transition-all duration-300 shadow-3xs ${
-        currentTheme === "dark" 
-          ? "bg-black border-neutral-850 text-white" 
+        currentTheme === "dark"
+          ? "bg-black border-neutral-850 text-white"
           : "bg-white border-gray-150 text-gray-900"
       }`}>
-        
+
         {/* HEADER */}
         <div className="flex items-center justify-between pb-4 mb-6 border-b border-gray-100/10">
           <div className="flex items-center gap-3">
@@ -285,7 +331,7 @@ export default function AdminDashboard({
             </div>
           </div>
           <span className="bg-blue-600/10 text-blue-500 border border-blue-600/25 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest font-mono">
-            System Overseer Access
+            {isSuperAdmin ? "Super Admin Access" : "Admin Console Access"}
           </span>
         </div>
 
@@ -316,18 +362,19 @@ export default function AdminDashboard({
           </div>
 
           <div className="bg-fuchsia-500/5 border border-fuchsia-500/10 rounded-2xl p-4 text-left">
-            <span className="text-[10px] font-bold text-fuchsia-400 uppercase tracking-wider block mb-1">Aesthetic Boards</span>
+            <span className="text-[10px] font-bold text-fuchsia-400 uppercase tracking-wider block mb-1">Admin Users</span>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-extrabold">{boards.length}</span>
-              <span className="text-xs text-gray-400">folders</span>
+              <span className="text-2xl font-extrabold">{adminUsersCount}</span>
+              <span className="text-xs text-gray-400">admins</span>
             </div>
+            <span className="text-[9px] text-gray-400 block mt-1">{loginDetailsCount} login records tracked</span>
           </div>
         </div>
 
         {/* GROWTH BOOST CENTER */}
         <div className={`mt-2 mb-8 p-5 rounded-2xl border ${
-          currentTheme === "dark" 
-            ? "bg-neutral-905 border-neutral-800" 
+          currentTheme === "dark"
+            ? "bg-neutral-905 border-neutral-800"
             : "bg-gray-50 border-gray-150"
         }`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
@@ -450,8 +497,8 @@ export default function AdminDashboard({
 
         {/* PLATFORM DIAGNOSTIC & VERIFICATION CENTER */}
         <div className={`mt-2 mb-8 p-5 rounded-2xl border ${
-          currentTheme === "dark" 
-            ? "bg-neutral-905 border-neutral-800" 
+          currentTheme === "dark"
+            ? "bg-neutral-905 border-neutral-800"
             : "bg-gray-50 border-gray-150"
         }`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -481,11 +528,11 @@ export default function AdminDashboard({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-left">
             {diagnosticLogs.map(log => (
-              <div 
+              <div
                 key={log.id}
                 className={`p-3.5 rounded-xl border flex gap-3 text-left transition-all ${
-                  currentTheme === "dark" 
-                    ? "bg-black/40 border-neutral-850" 
+                  currentTheme === "dark"
+                    ? "bg-black/40 border-neutral-850"
                     : "bg-white border-gray-150"
                 }`}
               >
@@ -526,12 +573,12 @@ export default function AdminDashboard({
           </span>
           <input
             type="text"
-            placeholder="Search accounts by display name or uid reference..."
+            placeholder="Search accounts by display name, email, auth provider, or uid reference..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className={`w-full pl-9.5 pr-4 py-2.5 text-xs rounded-xl border focus:outline-hidden focus:ring-1 focus:ring-blue-500 transition-all ${
-              currentTheme === "dark" 
-                ? "bg-neutral-900 border-neutral-800 text-white" 
+              currentTheme === "dark"
+                ? "bg-neutral-900 border-neutral-800 text-white"
                 : "bg-gray-50 border-gray-150 text-gray-900"
             }`}
           />
@@ -554,6 +601,7 @@ export default function AdminDashboard({
                 <thead>
                   <tr className={`border-b ${currentTheme === "dark" ? "border-neutral-850" : "border-gray-100"} text-gray-400 font-mono text-[9px] uppercase tracking-wider`}>
                     <th className="py-3 px-4">User profile details</th>
+                    <th className="py-3 px-4 hidden lg:table-cell">Login details</th>
                     <th className="py-3 px-4 hidden md:table-cell">Account ID/UID</th>
                     <th className="py-3 px-4 text-center">Status Badge</th>
                     <th className="py-3 px-4 text-right">Verification actions</th>
@@ -561,22 +609,25 @@ export default function AdminDashboard({
                 </thead>
                 <tbody className="divide-y divide-gray-100/5">
                   {filteredUsers.map((u) => {
-                    const isVerified = u.isVerified || u.id === "admin" || u.displayName?.toLowerCase().includes("akewusholaabdulbakri");
+                    const superAdminAccount = isProtectedSuperAdmin(u);
+                    const isVerified = u.isVerified || superAdminAccount;
+                    const canChangeAdminAccess = isSuperAdmin && !superAdminAccount;
+                    const hasAdminAccess = u.isAdmin || superAdminAccount;
                     return (
-                      <tr 
+                      <tr
                         id={`user-row-${u.id}`}
-                        key={u.id} 
+                        key={u.id}
                         className={`transition-colors ${
-                          currentTheme === "dark" 
-                            ? "hover:bg-neutral-900/60" 
+                          currentTheme === "dark"
+                            ? "hover:bg-neutral-900/60"
                             : "hover:bg-gray-100/60"
                         }`}
                       >
                         {/* USER DETAILS */}
                         <td className="py-3.5 px-4 flex items-center gap-3">
-                          <img 
-                            src={u.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${u.id}`} 
-                            alt={u.displayName} 
+                          <img
+                            src={u.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${u.id}`}
+                            alt={u.displayName}
                             className="w-8 h-8 rounded-full border border-gray-200/50 object-cover shrink-0"
                             referrerPolicy="no-referrer"
                           />
@@ -590,6 +641,28 @@ export default function AdminDashboard({
                               )}
                             </div>
                             <span className="text-[10px] text-gray-400 block mt-0.5">Joined: {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : "Pending"}</span>
+                            <span className="text-[10px] text-gray-400 block lg:hidden mt-0.5">{u.email || "No email on file"}</span>
+                          </div>
+                        </td>
+
+                        {/* LOGIN DETAILS */}
+                        <td className="py-3.5 px-4 hidden lg:table-cell">
+                          <div className="space-y-1">
+                            <div className="font-semibold text-[11px] text-gray-700 dark:text-gray-200">{u.email || "No email on file"}</div>
+                            <div className="text-[10px] text-gray-400">
+                              Provider: <span className="font-mono">{u.authProvider || "unknown"}</span>
+                              {typeof u.emailVerified === "boolean" && (
+                                <span className={`ml-2 px-1.5 py-0.5 rounded-full text-[8px] font-bold ${u.emailVerified ? "bg-emerald-500/10 text-emerald-500" : "bg-amber-500/10 text-amber-500"}`}>
+                                  {u.emailVerified ? "EMAIL VERIFIED" : "EMAIL UNVERIFIED"}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-gray-400">
+                              Last login: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "Not recorded yet"}
+                            </div>
+                            <div className="text-[10px] text-gray-400">
+                              Role: <span className={hasAdminAccess ? "text-purple-500 font-bold" : ""}>{superAdminAccount ? "Super admin" : hasAdminAccess ? "Admin" : "Member"}</span>
+                            </div>
                           </div>
                         </td>
 
@@ -600,36 +673,60 @@ export default function AdminDashboard({
 
                         {/* VERIFICATION BADGE */}
                         <td className="py-3.5 px-4 text-center">
-                          {isVerified ? (
-                            <span className="bg-blue-500/10 text-blue-500 px-2.5 py-1 rounded-full text-[9px] font-bold font-mono tracking-wide uppercase border border-blue-500/15">
-                              Verified
-                            </span>
-                          ) : (
-                            <span className="bg-gray-400/10 text-gray-400 px-2.5 py-1 rounded-full text-[9px] font-bold font-mono tracking-wide uppercase">
-                              Standard
-                            </span>
-                          )}
+                          <div className="flex flex-col items-center gap-1">
+                            {superAdminAccount ? (
+                              <span className="bg-purple-500/10 text-purple-500 px-2.5 py-1 rounded-full text-[9px] font-bold font-mono tracking-wide uppercase border border-purple-500/15 inline-flex items-center gap-1">
+                                <Crown size={10} /> Super Admin
+                              </span>
+                            ) : hasAdminAccess ? (
+                              <span className="bg-amber-500/10 text-amber-600 px-2.5 py-1 rounded-full text-[9px] font-bold font-mono tracking-wide uppercase border border-amber-500/15">
+                                Admin
+                              </span>
+                            ) : isVerified ? (
+                              <span className="bg-blue-500/10 text-blue-500 px-2.5 py-1 rounded-full text-[9px] font-bold font-mono tracking-wide uppercase border border-blue-500/15">
+                                Verified
+                              </span>
+                            ) : (
+                              <span className="bg-gray-400/10 text-gray-400 px-2.5 py-1 rounded-full text-[9px] font-bold font-mono tracking-wide uppercase">
+                                Standard
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         {/* TOGGLE VERIFICATION BUTTON */}
                         <td className="py-3.5 px-4 text-right">
-                          <button
-                            onClick={() => handleToggleVerification(u)}
-                            disabled={updatingUserId === u.id || u.id === "admin" || u.displayName?.toLowerCase().includes("akewusholaabdulbakri")}
-                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                              isVerified 
-                                ? "bg-red-500/10 text-red-500 hover:bg-red-500/20" 
-                                : "bg-blue-500/10 text-blue-500 hover:bg-blue-500/20"
-                            } disabled:opacity-50`}
-                          >
-                            {updatingUserId === u.id ? (
-                              <RefreshCw size={11} className="animate-spin inline mr-1" />
-                            ) : isVerified ? (
-                              <span>Unverify Account</span>
-                            ) : (
-                              <span>Verify Account</span>
-                            )}
-                          </button>
+                          <div className="flex flex-col sm:flex-row justify-end gap-2">
+                            <button
+                              onClick={() => handleToggleVerification(u)}
+                              disabled={updatingUserId === u.id || superAdminAccount}
+                              className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                isVerified
+                                  ? "bg-red-500/10 text-red-500 hover:bg-red-500/20"
+                                  : "bg-blue-500/10 text-blue-500 hover:bg-blue-500/20"
+                              } disabled:opacity-50`}
+                            >
+                              {updatingUserId === u.id ? (
+                                <RefreshCw size={11} className="animate-spin inline mr-1" />
+                              ) : isVerified ? (
+                                <span>Unverify</span>
+                              ) : (
+                                <span>Verify</span>
+                              )}
+                            </button>
+                            <button
+                              onClick={() => handleToggleAdminAccess(u)}
+                              disabled={updatingUserId === u.id || !canChangeAdminAccess}
+                              title={isSuperAdmin ? "Grant or remove admin console access" : "Only the super admin can change admin access"}
+                              className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                hasAdminAccess
+                                  ? "bg-purple-500/10 text-purple-600 hover:bg-purple-500/20"
+                                  : "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20"
+                              } disabled:opacity-50`}
+                            >
+                              {hasAdminAccess ? "Remove Admin" : "Make Admin"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -639,7 +736,7 @@ export default function AdminDashboard({
             </div>
           </div>
         )}
-        
+
       </div>
     </div>
   );

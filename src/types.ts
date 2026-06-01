@@ -4,10 +4,14 @@ export interface UserProfile {
   photoURL?: string;
   bio?: string;
   email?: string;
+  emailVerified?: boolean;
+  authProvider?: string;
+  lastLoginAt?: string;
   pinterestUrl?: string;
   createdAt: string; // ISO String
   isVerified?: boolean;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   followerBoost?: number;
   followingBoost?: number;
 }
@@ -34,6 +38,8 @@ export interface Pin {
   videoUrl?: string;
   mediaType?: "image" | "video" | "text";
   commentBoostCount?: number;
+  isPublic?: boolean;
+  circulatedAt?: string;
   taggedUserIds?: string[];
   taggedUsers?: { id: string; displayName: string; photoURL?: string }[];
 }
