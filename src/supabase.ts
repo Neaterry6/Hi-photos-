@@ -159,6 +159,38 @@ const getMatchingLocalAccount = (email: string, password: string): StoredLocalAc
   return account && account.password === password ? account : null;
 };
 
+export const getStoredLocalAuthUsers = () => {
+  const accounts = readLocalAccounts();
+  const localUsers = Object.values(accounts).map((account) => ({
+    id: account.id,
+    displayName: account.displayName,
+    photoURL: account.photoURL,
+    email: account.email,
+    authProvider: account.isAdmin ? "admin" : "local",
+    emailVerified: true,
+    createdAt: new Date().toISOString(),
+    isAdmin: account.isAdmin || account.email === ADMIN_EMAIL,
+    isSuperAdmin: account.email === ADMIN_EMAIL,
+    isVerified: account.isAdmin || account.email === ADMIN_EMAIL,
+  }));
+  const admin = adminAccount();
+  if (!localUsers.some((account) => account.id === admin.id)) {
+    localUsers.unshift({
+      id: admin.id,
+      displayName: admin.displayName,
+      photoURL: admin.photoURL,
+      email: admin.email,
+      authProvider: "admin",
+      emailVerified: true,
+      createdAt: new Date().toISOString(),
+      isAdmin: true,
+      isSuperAdmin: true,
+      isVerified: true,
+    });
+  }
+  return localUsers;
+};
+
 const authHeaders = (accessToken?: string) => ({
   apikey: supabaseAnonKey,
   Authorization: `Bearer ${accessToken || supabaseAnonKey}`,
