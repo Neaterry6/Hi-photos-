@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import { onAuthStateChanged, signOut } from "./supabase";
-import { 
-  collection, 
-  query, 
-  orderBy, 
-  where, 
-  onSnapshot, 
+import {
+  collection,
+  query,
+  orderBy,
+  where,
+  onSnapshot,
   setDoc,
   getDoc,
   doc,
@@ -32,16 +32,16 @@ import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 import { realtimeSocket } from "./utils/realtimeSocket";
 
 // Icons
-import { 
-  Search, 
-  Compass, 
-  FolderHeart, 
-  PlusCircle, 
-  MessageSquare, 
-  Bot, 
-  User, 
-  LogOut, 
-  LogIn, 
+import {
+  Search,
+  Compass,
+  FolderHeart,
+  PlusCircle,
+  MessageSquare,
+  Bot,
+  User,
+  LogOut,
+  LogIn,
   Sparkles,
   RefreshCw,
   Plus,
@@ -122,7 +122,7 @@ export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  
+
   // Tab Navigation state
   const [activeTab, setActiveTab] = useState<Tab>(Tab.EXPLORE);
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth > 768);
@@ -333,7 +333,7 @@ export default function App() {
           let currentUserProfile: UserProfile;
           if (docSnap.exists()) {
             currentUserProfile = { ...(docSnap.data() as UserProfile), id: supabaseUser.uid };
-            
+
             // Auto-recovery for pre-existing oversized profile photos (keeps Supabase rows small)
             if (currentUserProfile.photoURL && currentUserProfile.photoURL.startsWith("data:image/") && currentUserProfile.photoURL.length > 150000) {
               try {
@@ -357,9 +357,9 @@ export default function App() {
             };
             await setDoc(userDocRef, currentUserProfile);
           }
-          
+
           // Auto-escalate the platform admin email
-          const isAdminEmail = supabaseUser.email === "akewusholaabdulbakri101@gmail.com";
+          const isAdminEmail = supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com";
           if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isVerified || !currentUserProfile.followerBoost)) {
             currentUserProfile = {
               ...currentUserProfile,
@@ -373,7 +373,7 @@ export default function App() {
               console.error("Non-fatal: Error writing admin escalation status:", escalateErr);
             }
           }
-          
+
           setUser(currentUserProfile);
           setAllUsersList(prev => mergeById([currentUserProfile], prev));
           const storedUsers = readLocalArray<UserProfile>(LOCAL_KEYS.users);
@@ -383,7 +383,7 @@ export default function App() {
           if (!initialAuth) {
             showToast(`Welcome to hi photo, ${currentUserProfile.displayName || "creator"}!`);
           }
-          
+
           // Redirect user to homepage (Tab.EXPLORE) after login/signup
           setActiveTab(Tab.EXPLORE);
         } catch (err) {
@@ -630,7 +630,7 @@ export default function App() {
         if (active) {
           if (cleanQuery) {
             // Local client-side search filtering over initial pins catalog
-            const filtered = INITIAL_PINS.filter(p => 
+            const filtered = INITIAL_PINS.filter(p =>
               (p.title || "").toLowerCase().includes(cleanQuery.toLowerCase()) ||
               (p.description || "").toLowerCase().includes(cleanQuery.toLowerCase()) ||
               (p.category || "").toLowerCase().includes(cleanQuery.toLowerCase()) ||
@@ -642,7 +642,7 @@ export default function App() {
             if (activeCategory === "All") {
               setApiPins(INITIAL_PINS);
             } else {
-              const filtered = INITIAL_PINS.filter(p => 
+              const filtered = INITIAL_PINS.filter(p =>
                 (p.category || "").toLowerCase() === activeCategory.toLowerCase()
               );
               setApiPins(filtered);
@@ -716,7 +716,7 @@ export default function App() {
   const dbPinIds = new Set([...localPins, ...dbPins].map((p) => p.id));
   const profilePinIds = new Set([...localPins, ...dbPins, ...profilePins].map((p) => p.id));
   const apiPinIds = new Set(apiPins.map((p) => p.id));
-  
+
   const pinsCatalog: Pin[] = [
     ...localPins,
     ...dbPins.filter((p) => !localPinIds.has(p.id)),
@@ -742,9 +742,9 @@ export default function App() {
   const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
 
   const isUserAdmin = !!(user && (
-    user.isAdmin || 
-    user.id === "admin" || 
-    auth.currentUser?.email === "akewusholaabdulbakri101@gmail.com" || 
+    user.isAdmin ||
+    user.id === "admin" ||
+    auth.currentUser?.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com" ||
     user.displayName?.toLowerCase().includes("akewusholaabdulbakri")
   ));
 
@@ -1383,22 +1383,22 @@ export default function App() {
   };
 
   return (
-    <div 
-      id="pinterest-root" 
+    <div
+      id="pinterest-root"
       className={`min-h-screen flex flex-col font-sans transition-colors duration-300 antialiased ${getThemeClass()}`}
     >
-      
+
       {/* 1. BRAND DYNAMIC HEADER (Sidebar Enabled Layout) */}
       <header className={`sticky top-0 backdrop-blur-md border-b z-30 px-3 md:px-6 py-3 shrink-0 flex items-center justify-between gap-4 transition-colors duration-300 ${getHeaderClass()}`}>
-        
+
         {/* Left Side: Sidebar Toggle & App Brand Logo */}
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
           <button
             id="sidebar-toggle-btn"
             onClick={() => setSidebarOpen(prev => !prev)}
             className={`p-2 rounded-full cursor-pointer transition-colors ${
-              currentTheme === "dark" 
-                ? "hover:bg-neutral-800 text-gray-300 hover:text-white" 
+              currentTheme === "dark"
+                ? "hover:bg-neutral-800 text-gray-300 hover:text-white"
                 : currentTheme === "warm"
                 ? "hover:bg-amber-100 text-amber-900"
                 : "hover:bg-gray-100 text-gray-600 hover:text-gray-900"
@@ -1408,7 +1408,7 @@ export default function App() {
             <Menu size={18} />
           </button>
 
-          <div 
+          <div
             onClick={() => {
               setViewingUserProfile(null);
               setActiveTab(Tab.EXPLORE);
@@ -1419,10 +1419,10 @@ export default function App() {
           >
             {/* CAMERA LENS ICON */}
             <div className="w-8 h-8 rounded-full overflow-hidden border border-red-500/10 shadow-xs ring-1 ring-red-500/20 bg-white p-0.5 flex items-center justify-center">
-              <img 
-                src={hiPhotoLogo} 
-                alt="hi photo logo" 
-                className="w-full h-full object-cover scale-110" 
+              <img
+                src={hiPhotoLogo}
+                alt="hi photo logo"
+                className="w-full h-full object-cover scale-110"
                 onError={(e) => {
                   (e.target as any).style.display = 'none';
                 }}
@@ -1449,8 +1449,8 @@ export default function App() {
               setActiveTab(Tab.EXPLORE);
             }}
             className={`w-full pl-9 pr-8 py-2 text-xs rounded-full border border-transparent transition-all focus:outline-hidden ${
-              currentTheme === "dark" 
-                ? "bg-neutral-800 text-white focus:bg-neutral-700" 
+              currentTheme === "dark"
+                ? "bg-neutral-800 text-white focus:bg-neutral-700"
                 : "bg-gray-100 text-gray-900 focus:bg-white focus:border-gray-250"
             }`}
           />
@@ -1466,7 +1466,7 @@ export default function App() {
 
         {/* Right Side: Tab shortcuts on mobile + Avatar / Auth trigger */}
         <div className="flex items-center gap-1.5 md:gap-3 shrink-0 ml-auto">
-          
+
           {/* Mobile Specific Micro Tab Shortcuts (Taps trigger direct route shifts) */}
           <div className="hidden">
             <button
@@ -1475,8 +1475,8 @@ export default function App() {
                 setActiveTab(Tab.EXPLORE);
               }}
               className={`p-2 rounded-full transition-colors cursor-pointer ${
-                activeTab === Tab.EXPLORE 
-                  ? "text-red-500 bg-red-500/10" 
+                activeTab === Tab.EXPLORE
+                  ? "text-red-500 bg-red-500/10"
                   : "hover:text-red-500 active:scale-90"
               }`}
               title="Feed Explorer"
@@ -1489,8 +1489,8 @@ export default function App() {
                 setActiveTab(Tab.CREATE);
               }}
               className={`p-2 rounded-full transition-colors cursor-pointer ${
-                activeTab === Tab.CREATE 
-                  ? "text-red-500 bg-red-500/10" 
+                activeTab === Tab.CREATE
+                  ? "text-red-500 bg-red-500/10"
                   : "hover:text-red-500 active:scale-90"
               }`}
               title="Create Inspo"
@@ -1503,8 +1503,8 @@ export default function App() {
                 handleOpenDmInbox();
               }}
               className={`p-2 rounded-full transition-colors cursor-pointer ${
-                activeTab === Tab.CHATROOM 
-                  ? "text-red-500 bg-red-500/10" 
+                activeTab === Tab.CHATROOM
+                  ? "text-red-500 bg-red-500/10"
                   : "hover:text-red-500 active:scale-90"
               }`}
               title="Open DMs"
@@ -1517,8 +1517,8 @@ export default function App() {
                 setActiveTab(Tab.AI_INSPIRE);
               }}
               className={`p-2 rounded-full transition-colors cursor-pointer ${
-                activeTab === Tab.AI_INSPIRE 
-                  ? "text-red-500 bg-red-500/10" 
+                activeTab === Tab.AI_INSPIRE
+                  ? "text-red-500 bg-red-500/10"
                   : "hover:text-red-500 active:scale-90"
               }`}
               title="hi photo ai (Pina)"
@@ -1628,10 +1628,10 @@ export default function App() {
                   }`}
                   title="Your Profile"
                 >
-                  <img 
-                    src={user.photoURL} 
-                    alt={user.displayName} 
-                    className="w-full h-full object-cover" 
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName}
+                    className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
                   />
                 </button>
@@ -1689,10 +1689,10 @@ export default function App() {
 
       {/* 2. DYNAMIC WORKSPACE WITH INTEGRATED RESPONSIVE SIDEBAR */}
       <div className="flex grow relative min-h-0 w-full overflow-hidden">
-        
+
         {/* RESPONSIVE FLOATING SIDEBAR OVERLAY FOR MOBILE VIEW */}
         {sidebarOpen && (
-          <div 
+          <div
             id="mobile-sidebar-backdrop"
             onClick={() => setSidebarOpen(false)}
             className="fixed inset-0 bg-black/45 backdrop-blur-xs z-40 lg:hidden transition-opacity duration-300"
@@ -1700,13 +1700,13 @@ export default function App() {
         )}
 
         {/* INTEGRATED SIDEBAR */}
-        <aside 
+        <aside
           id="app-sidebar-nav"
           className={`shrink-0 z-45 transition-all duration-300 ease-in-out fixed inset-y-0 left-0 lg:static ${
             sidebarOpen ? "w-64 translate-x-0" : "w-0 -translate-x-full lg:translate-x-0 lg:w-16"
           } flex flex-col border-r h-full overflow-hidden ${
-            currentTheme === "dark" 
-              ? "bg-neutral-950 border-neutral-800 text-white" 
+            currentTheme === "dark"
+              ? "bg-neutral-950 border-neutral-800 text-white"
               : currentTheme === "warm"
               ? "bg-[#faf8f5] border-amber-200/50 text-amber-950"
               : "bg-white border-gray-150 text-gray-950"
@@ -1714,7 +1714,7 @@ export default function App() {
         >
           {/* Sidebar interior menu */}
           <div className="flex flex-col h-full py-5 px-3 w-64 overflow-y-auto">
-            
+
             {/* Nav list */}
             <div className="space-y-1 grow">
               {[
@@ -1748,14 +1748,14 @@ export default function App() {
                     className={`w-full px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-3 transition-all cursor-pointer ${
                       sidebarOpen ? "justify-start" : "justify-start lg:justify-center"
                     } ${
-                      isActive 
-                        ? item.highlight 
+                      isActive
+                        ? item.highlight
                           ? "bg-blue-600 text-white shadow-md shadow-blue-500/10"
-                          : "bg-red-650 text-white shadow-md shadow-red-500/10" 
+                          : "bg-red-650 text-white shadow-md shadow-red-500/10"
                         : item.highlight
                         ? "text-blue-500 hover:bg-blue-50"
                         : currentTheme === "dark"
-                        ? "text-gray-400 hover:text-white hover:bg-neutral-900" 
+                        ? "text-gray-400 hover:text-white hover:bg-neutral-900"
                         : currentTheme === "warm"
                         ? "text-amber-900 hover:bg-amber-100/50"
                         : "text-gray-600 hover:bg-gray-50"
@@ -1774,10 +1774,10 @@ export default function App() {
             {sidebarOpen && user && (
               <div className="mt-auto border-t border-gray-100/10 pt-4 flex items-center justify-between">
                 <div className="flex items-center gap-2 overflow-hidden">
-                  <img 
-                    src={user.photoURL} 
-                    alt={user.displayName} 
-                    className="w-7 h-7 rounded-full object-cover shrink-0" 
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName}
+                    className="w-7 h-7 rounded-full object-cover shrink-0"
                     referrerPolicy="no-referrer"
                   />
                   <div className="text-left overflow-hidden">
@@ -1794,7 +1794,7 @@ export default function App() {
                 </button>
               </div>
             )}
-            
+
             {sidebarOpen && !user && (
               <div className="mt-auto border-t border-gray-100/10 pt-4">
                 <button
@@ -1812,7 +1812,7 @@ export default function App() {
         <main className="grow flex flex-col min-w-0 min-h-0 overflow-y-auto pb-20 lg:pb-0">
         {activeTab === Tab.EXPLORE && (
           <div className="w-full max-w-7xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in flex flex-col">
-            
+
             {/* Extended dynamic category pills selector list */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-5 scrollbar-none select-none">
               {EXTENDED_CATEGORIES.map((category) => (
@@ -1845,22 +1845,22 @@ export default function App() {
                     </span>
                   </div>
                 </div>
-                
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
                   {matchedUsers.map((creator) => {
-                    const isVerifiedUser = creator.isVerified || 
+                    const isVerifiedUser = creator.isVerified ||
                       creator.id === "admin" ||
                       creator.displayName?.toLowerCase().includes("akewusholaabdulbakri") ||
                       creator.id === "akewusholaabdulbakri";
-                    
+
                     return (
-                      <div 
+                      <div
                         id={`searched-userCard-${creator.id}`}
                         key={creator.id}
                         onClick={() => handleViewUserProfile(creator.id, creator.displayName || "Explorer")}
                         className="bg-white hover:bg-gray-50 border border-gray-150 rounded-2xl p-3.5 flex items-center gap-3 cursor-pointer duration-200 hover:-translate-y-0.5 hover:shadow-xs text-left"
                       >
-                        <img 
+                        <img
                           src={creator.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${creator.id}`}
                           alt={creator.displayName}
                           className="w-10 h-10 rounded-full border border-gray-100 object-cover shrink-0"
@@ -1938,7 +1938,7 @@ export default function App() {
             ) : (
               /* Hi Photos Responsive Grid system (Custom comfort / cozy setting supporting ultra-wide) */
               <div className="grow">
-                <div 
+                <div
                   className={`gap-4 ${
                     gridDensity === "cozy"
                       ? "columns-3 sm:columns-4 md:columns-5 lg:columns-6 xl:columns-7 2xl:columns-8"
@@ -1946,15 +1946,15 @@ export default function App() {
                   }`}
                 >
                   {filteredPins.map((pin, index) => (
-                    <motion.div 
-                      key={pin.id} 
+                    <motion.div
+                      key={pin.id}
                       className="break-inside-avoid mb-4"
                       initial={{ opacity: 0, y: 15 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ 
-                        duration: 0.35, 
-                        ease: "easeOut", 
-                        delay: Math.min((index % 25) * 0.02, 0.4) 
+                      transition={{
+                        duration: 0.35,
+                        ease: "easeOut",
+                        delay: Math.min((index % 25) * 0.02, 0.4)
                       }}
                     >
                       <PinCard
@@ -2020,7 +2020,7 @@ export default function App() {
             onCreateBoard={handleCreateBoard}
             onDeleteBoard={handleDeleteBoard}
             profileShareUrl={getProfileShareUrl((viewingUserProfile || user)?.id || "")}
-            
+
             isFollowing={viewingUserProfile ? followingIds.includes(viewingUserProfile.id) : false}
             onFollowToggle={async () => {
               if (viewingUserProfile) {
@@ -2095,7 +2095,7 @@ export default function App() {
                 <span>Back to Feed</span>
               </button>
             </div>
-            <CommunityChatroom 
+            <CommunityChatroom
               onNavigateToTab={(tab) => setActiveTab(tab)}
               onViewUserProfile={handleViewUserProfile}
               directMessageTarget={dmTargetUser}
@@ -2171,8 +2171,8 @@ export default function App() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Platform info (cols-5) */}
               <div className={`lg:col-span-5 p-6 rounded-3xl border shadow-4xs ${
-                currentTheme === "dark" 
-                  ? "bg-neutral-900 border-neutral-800 text-white" 
+                currentTheme === "dark"
+                  ? "bg-neutral-900 border-neutral-800 text-white"
                   : "bg-white border-gray-100 text-gray-950"
               }`}>
                 <div className="flex items-center gap-2.5 mb-5">
@@ -2201,7 +2201,7 @@ export default function App() {
                   <h3 className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">
                     Core Capabilities
                   </h3>
-                  
+
                   <div className="flex gap-2.5">
                     <div className="w-1.5 h-1.5 rounded-full bg-red-500 mt-1.5 shrink-0"></div>
                     <div>
@@ -2230,8 +2230,8 @@ export default function App() {
 
               {/* Right Column: Meet the Dev Akewushola Abdulbakri Temitope (cols-7) */}
               <div className={`lg:col-span-7 p-6 rounded-3xl border shadow-4xs ${
-                currentTheme === "dark" 
-                  ? "bg-neutral-900 border-neutral-800 text-white" 
+                currentTheme === "dark"
+                  ? "bg-neutral-900 border-neutral-800 text-white"
                   : "bg-white border-gray-100 text-gray-950"
               }`}>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 mb-5 border-b border-gray-100">
@@ -2457,7 +2457,7 @@ export default function App() {
       )}
 
       {/* 4. MAIN MODAL OVERLAYS */}
-      
+
       {/* Auth Panel modal */}
       <AuthModal
         isOpen={authModalOpen}
@@ -2593,7 +2593,7 @@ export default function App() {
       </nav>
 
       {/* Dynamic Slide-Up Toast Notification for actions */}
-      <div 
+      <div
         id="toast-notification-banner"
         className={`fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-55 transform transition-all duration-300 pointer-events-none flex items-center justify-center ${
           toast.show ? "translate-y-0 opacity-100 scale-100 font-sans" : "translate-y-4 opacity-0 scale-90"
