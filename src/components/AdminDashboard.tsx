@@ -21,7 +21,7 @@ import {
   UserPlus
 } from "lucide-react";
 import { db } from "../supabase";
-import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, getDoc } from "../supabase";
+import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc } from "../supabase";
 import { UserProfile, Pin, Board } from "../types";
 
 interface AdminDashboardProps {
@@ -183,7 +183,7 @@ export default function AdminDashboard({
   const normalizeBoostAmount = (value: string) => {
     const parsed = Number.parseInt(value.replace(/,/g, ""), 10);
     if (!Number.isFinite(parsed) || parsed < 0) return 0;
-    return Math.min(parsed, 100000000);
+    return Math.min(parsed, Number.MAX_SAFE_INTEGER);
   };
 
   const handleApplyFollowerBoost = async () => {
@@ -220,31 +220,25 @@ export default function AdminDashboard({
     setBoostingTarget(`pin-${targetPin.id}`);
     try {
       const pinRef = doc(db, "pins", targetPin.id);
-      const pinSnap = await getDoc(pinRef);
-      if (pinSnap.exists()) {
-        await updateDoc(pinRef, {
-          likesCount: boostedLikes,
-          commentBoostCount: boostedComments
-        });
-      } else {
-        await setDoc(pinRef, {
-          id: targetPin.id,
-          title: targetPin.title || "Boosted admin post",
-          description: targetPin.description || "",
-          imageUrl: targetPin.imageUrl || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80",
-          category: targetPin.category || "All",
-          tags: targetPin.tags || [],
-          authorId: targetPin.authorId || "admin",
-          authorName: targetPin.authorName || "Admin",
-          authorAvatar: targetPin.authorAvatar || "",
-          likesCount: boostedLikes,
-          likedBy: targetPin.likedBy || [],
-          createdAt: targetPin.createdAt || new Date().toISOString(),
-          videoUrl: targetPin.videoUrl || "",
-          mediaType: targetPin.mediaType || "image",
-          commentBoostCount: boostedComments
-        });
-      }
+      await setDoc(pinRef, {
+        id: targetPin.id,
+        title: targetPin.title || "Boosted post",
+        description: targetPin.description || "",
+        imageUrl: targetPin.imageUrl || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80",
+        category: targetPin.category || "All",
+        tags: targetPin.tags || [],
+        authorId: targetPin.authorId || "unknown_user",
+        authorName: targetPin.authorName || "Creator",
+        authorAvatar: targetPin.authorAvatar || "",
+        likesCount: boostedLikes,
+        likedBy: targetPin.likedBy || [],
+        createdAt: targetPin.createdAt || new Date().toISOString(),
+        videoUrl: targetPin.videoUrl || "",
+        mediaType: targetPin.mediaType || "image",
+        taggedUserIds: targetPin.taggedUserIds || [],
+        taggedUsers: targetPin.taggedUsers || [],
+        commentBoostCount: boostedComments
+      }, { merge: true });
       alert(`Post boost saved: ${boostedLikes.toLocaleString()} likes and ${boostedComments.toLocaleString()} boosted comments.`);
     } catch (err: any) {
       console.error("Failed to boost post:", err.message);
@@ -400,7 +394,7 @@ export default function AdminDashboard({
                 </span>
                 <div>
                   <h4 className="text-[11px] font-bold">Boost post likes & comments</h4>
-                  <p className="text-[10px] text-gray-400">Choose an admin post or any post and set engagement totals.</p>
+                  <p className="text-[10px] text-gray-400">Choose any user post and set the public engagement totals.</p>
                 </div>
               </div>
 
@@ -412,7 +406,7 @@ export default function AdminDashboard({
               >
                 {pinsCatalog.map(pin => (
                   <option key={pin.id} value={pin.id}>
-                    {pin.title || "Untitled post"} — {Math.max(pin.likedBy?.length || 0, pin.likesCount || 0).toLocaleString()} likes
+                    {pin.title || "Untitled post"} — by {pin.authorName || pin.authorId || "Creator"} — {Math.max(pin.likedBy?.length || 0, pin.likesCount || 0).toLocaleString()} likes
                   </option>
                 ))}
               </select>
