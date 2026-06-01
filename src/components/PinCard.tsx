@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Pin, Board } from "../types";
 import { Heart, Folder, Check, Download, ImageOff, Share2, FileText } from "lucide-react";
 import { auth } from "../supabase";
+import { formatCompactCount } from "../utils/formatCounts";
 
 interface PinCardProps {
   pin: Pin;
@@ -135,12 +136,12 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
         <div className="absolute bottom-3 right-3 bg-black/70 backdrop-blur-md text-white text-[10px] font-sans font-bold px-2.5 py-1 rounded-full flex items-center gap-2 z-20 shadow-xs select-none pointer-events-none transition-all duration-350 group-hover:scale-90 group-hover:opacity-0 group-focus-within:scale-90 group-focus-within:opacity-0">
           <span className="flex items-center gap-1">
             <Heart size={10} className="text-red-500" fill="currentColor" />
-            {getPinLikesTotal(pin)}
+            {formatCompactCount(getPinLikesTotal(pin))}
           </span>
           <span className="w-px h-2.5 bg-white/20"></span>
           <span className="flex items-center gap-1">
             <Check size={10} className="text-emerald-400" />
-            {savedBoards.length}
+            {formatCompactCount(savedBoards.length)}
           </span>
         </div>
 

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { UserProfile, Board, Pin } from "../types";
 import BoardView from "./BoardView";
+import { formatCompactCount } from "../utils/formatCounts";
 
 interface ProfileLayoutProps {
   user: UserProfile | null;
@@ -237,7 +238,7 @@ export default function ProfileLayout({
 
           {/* Stats count row from Pinterest ui */}
           <div className="text-xs text-gray-400 font-semibold mb-4 select-none">
-            {followerCount} {followerCount === 1 ? "follower" : "followers"} · {followingCount} following
+            {formatCompactCount(followerCount)} {followerCount === 1 ? "follower" : "followers"} · {formatCompactCount(followingCount)} following
           </div>
 
           {/* Bio line with expander */}
