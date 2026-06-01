@@ -712,15 +712,15 @@ export default function App() {
   }, [activeTab, activeCategory, loadingMore, infinityOffset, sentinelRef]);
 
   // Combine database-loaded pins with live API Pinterest pins & pre-defined pins
+  const dbPinIds = new Set(dbPins.map((p) => p.id));
   const localPinIds = new Set(localPins.map((p) => p.id));
-  const dbPinIds = new Set([...localPins, ...dbPins].map((p) => p.id));
-  const profilePinIds = new Set([...localPins, ...dbPins, ...profilePins].map((p) => p.id));
+  const profilePinIds = new Set([...dbPins, ...localPins, ...profilePins].map((p) => p.id));
   const apiPinIds = new Set(apiPins.map((p) => p.id));
 
   const pinsCatalog: Pin[] = [
-    ...localPins,
-    ...dbPins.filter((p) => !localPinIds.has(p.id)),
-    ...profilePins.filter((p) => !dbPinIds.has(p.id)),
+    ...dbPins,
+    ...localPins.filter((p) => !dbPinIds.has(p.id)),
+    ...profilePins.filter((p) => !dbPinIds.has(p.id) && !localPinIds.has(p.id)),
     ...apiPins.filter((p) => !profilePinIds.has(p.id)),
     ...INITIAL_PINS.filter((p) => !profilePinIds.has(p.id) && !apiPinIds.has(p.id)),
     ...infinityPins.filter((ip) => !profilePinIds.has(ip.id) && !apiPinIds.has(ip.id) && !INITIAL_PINS.some(p => p.id === ip.id))
@@ -782,7 +782,7 @@ export default function App() {
 
     setLocalPins(prev => {
       const exists = prev.some(p => p.id === pinId);
-      const nextPin = { ...pin, likedBy: updatedLikedBy, likesCount: updatedLikedBy.length };
+      const nextPin = { ...pin, likedBy: updatedLikedBy, likesCount: Math.max(pin.likesCount || 0, updatedLikedBy.length) };
       return exists ? prev.map(p => p.id === pinId ? nextPin : p) : [nextPin, ...prev];
     });
 
@@ -801,16 +801,17 @@ export default function App() {
           authorId: pin.authorId || user.id,
           authorName: pin.authorName || "Anonymous Creator",
           authorAvatar: pin.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${pin.id}`,
-          likesCount: updatedLikedBy.length,
+          likesCount: Math.max(pin.likesCount || 0, updatedLikedBy.length),
           likedBy: updatedLikedBy,
           createdAt: pin.createdAt || new Date().toISOString(),
           taggedUserIds: pin.taggedUserIds || [],
-          taggedUsers: pin.taggedUsers || []
+          taggedUsers: pin.taggedUsers || [],
+          commentBoostCount: pin.commentBoostCount || 0
         });
       } else {
         await updateDoc(docRef, {
           likedBy: updatedLikedBy,
-          likesCount: updatedLikedBy.length
+          likesCount: Math.max(pin.likesCount || 0, updatedLikedBy.length)
         });
       }
     } catch (err) {
@@ -876,7 +877,8 @@ export default function App() {
             likedBy: pin.likedBy || [],
             createdAt: pin.createdAt || new Date().toISOString(),
             taggedUserIds: pin.taggedUserIds || [],
-            taggedUsers: pin.taggedUsers || []
+            taggedUsers: pin.taggedUsers || [],
+            commentBoostCount: pin.commentBoostCount || 0
           });
         }
       }

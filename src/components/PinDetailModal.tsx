@@ -12,6 +12,7 @@ import {
   updateDoc
 } from "../supabase";
 import { auth, db, handleSupabaseError, OperationType } from "../supabase";
+import { formatCompactCount } from "../utils/formatCounts";
 import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign, FileText } from "lucide-react";
 
 interface PinDetailModalProps {
@@ -491,7 +492,7 @@ export default function PinDetailModal({
                     <Heart size={16} fill={isLiked ? "currentColor" : "none"} />
                   </button>
                   <span className="text-xs font-semibold text-gray-600 shrink-0 select-none">
-                    {likesTotal} likes
+                    {formatCompactCount(likesTotal)} likes
                   </span>
                 </div>
               </div>
@@ -605,7 +606,7 @@ export default function PinDetailModal({
                 <h3 className="text-xs font-bold text-gray-900 mb-3 uppercase tracking-wider pl-0.5 flex items-center gap-1.5">
                   <span>Comments</span>
                   <span className="bg-gray-150 text-gray-600 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                    {commentsTotal}
+                    {formatCompactCount(commentsTotal)}
                   </span>
                 </h3>
 
@@ -613,7 +614,7 @@ export default function PinDetailModal({
                 <div className="space-y-3.5 max-h-48 overflow-y-auto pr-2 mb-4">
                   {comments.length === 0 ? (
                     <p className="text-xs text-gray-400 italic py-4 pl-0.5 font-sans">
-                      {pin.commentBoostCount ? `${pin.commentBoostCount.toLocaleString()} boosted comments are included in the public total.` : "No comments left yet. Write down the first aesthetic note!"}
+                      {pin.commentBoostCount ? `${formatCompactCount(pin.commentBoostCount)} boosted comments are included in the public total.` : "No comments left yet. Write down the first aesthetic note!"}
                     </p>
                   ) : (
                     comments.map((comment) => (
