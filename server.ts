@@ -848,7 +848,7 @@ async function setupVite() {
 }
 
 setupVite().then(() => {
-  httpServer.listen(Number(PORT), "0.0.0.0", () => {
+  httpServer.listen((process.env.PORT || 3000) as number, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
   });
 });
