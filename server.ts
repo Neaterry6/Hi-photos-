@@ -14,7 +14,7 @@ import { searchPins } from "./pinterest_module";
 
 const app = express();
 const httpServer = createServer(app);
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
 app.use(express.json({ limit: "12mb" }));
 
@@ -806,19 +806,22 @@ app.get("/api/pinterest/feed", async (req, res) => {
 
 // Serve assets and setup Vite development or production assets
 async function setupVite() {
-  if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), "dist");
+  const distPath = path.join(process.cwd(), "dist");
+  const isProductionServer = process.env.NODE_ENV === "production" || process.argv.some((arg) => arg.includes("dist/server.cjs"));
+
+  if (isProductionServer) {
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
+    return;
   }
+
+  const vite = await createViteServer({
+    server: { middlewareMode: true },
+    appType: "spa",
+  });
+  app.use(vite.middlewares);
 }
 
 setupVite().then(() => {
