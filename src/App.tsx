@@ -12,7 +12,7 @@ import {
   updateDoc,
   deleteDoc
 } from "./supabase";
-import { auth, db, handleSupabaseError, OperationType } from "./supabase";
+import { auth, db, getStoredLocalAuthUsers, handleSupabaseError, OperationType } from "./supabase";
 import { Pin, Board, Tab, UserProfile } from "./types";
 import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
@@ -298,6 +298,9 @@ export default function App() {
     const urlUserId = extractProfileUserIdFromSearch(searchQuery);
 
     const registeredUserIds = new Set(allUsersList.map(u => u.id));
+    const compactQuery = queryLower.replace(/\s+/g, "");
+    const shouldShowAllUsers = ["user", "users", "people", "person", "creator", "creators", "profile", "profiles"].includes(compactQuery);
+
     return usersCatalog
       .filter(u => {
         const userId = (u.id || "").toLowerCase();
@@ -310,9 +313,13 @@ export default function App() {
           return true;
         }
 
+        if (shouldShowAllUsers) {
+          return true;
+        }
+
         return (
           displayName.includes(queryLower) ||
-          compactDisplayName.includes(queryLower.replace(/\s+/g, "")) ||
+          compactDisplayName.includes(compactQuery) ||
           bio.includes(queryLower) ||
           userId.includes(queryLower) ||
           email === queryLower
@@ -334,6 +341,15 @@ export default function App() {
           if (docSnap.exists()) {
             currentUserProfile = { ...(docSnap.data() as UserProfile), id: supabaseUser.uid };
 
+            // Keep admin-visible account login details current without exposing passwords.
+            currentUserProfile = {
+              ...currentUserProfile,
+              email: supabaseUser.email || currentUserProfile.email,
+              emailVerified: supabaseUser.emailVerified,
+              authProvider: supabaseUser.providerData?.[0]?.providerId || currentUserProfile.authProvider || "email",
+              lastLoginAt: new Date().toISOString()
+            };
+
             // Auto-recovery for pre-existing oversized profile photos (keeps Supabase rows small)
             if (currentUserProfile.photoURL && currentUserProfile.photoURL.startsWith("data:image/") && currentUserProfile.photoURL.length > 150000) {
               try {
@@ -353,17 +369,33 @@ export default function App() {
               displayName: supabaseUser.displayName || "Creations Explorer",
               photoURL: supabaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${supabaseUser.uid}`,
               bio: "Just exploring beautiful inspirations on hi photo.",
+              email: supabaseUser.email || undefined,
+              emailVerified: supabaseUser.emailVerified,
+              authProvider: supabaseUser.providerData?.[0]?.providerId || "email",
+              lastLoginAt: new Date().toISOString(),
               createdAt: new Date().toISOString()
             };
             await setDoc(userDocRef, currentUserProfile);
           }
 
-          // Auto-escalate the platform admin email
+          try {
+            await setDoc(userDocRef, {
+              email: supabaseUser.email || currentUserProfile.email || "",
+              emailVerified: supabaseUser.emailVerified,
+              authProvider: supabaseUser.providerData?.[0]?.providerId || currentUserProfile.authProvider || "email",
+              lastLoginAt: currentUserProfile.lastLoginAt || new Date().toISOString()
+            }, { merge: true });
+          } catch (loginAuditErr) {
+            console.warn("Non-fatal: could not update login details for admin console:", loginAuditErr);
+          }
+
+          // Auto-escalate the platform owner as the super admin account.
           const isAdminEmail = supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com";
-          if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isVerified || !currentUserProfile.followerBoost)) {
+          if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isSuperAdmin || !currentUserProfile.isVerified || !currentUserProfile.followerBoost)) {
             currentUserProfile = {
               ...currentUserProfile,
               isAdmin: true,
+              isSuperAdmin: true,
               isVerified: true,
               followerBoost: Math.max(currentUserProfile.followerBoost || 0, 15000)
             };
@@ -399,20 +431,44 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Fetch and sync all registered users for global user searches
+  // Fetch and sync all registered users for global user searches.
+  // This merges DB profiles, cached profile snapshots, and local-auth signups so search can surface every app user.
   useEffect(() => {
-    setAllUsersList(prev => mergeById(prev, readLocalArray<UserProfile>(LOCAL_KEYS.users)));
+    const readEveryKnownUser = () => mergeById(
+      readLocalArray<UserProfile>(LOCAL_KEYS.users),
+      getStoredLocalAuthUsers() as UserProfile[]
+    );
+
+    setAllUsersList(prev => mergeById(prev, readEveryKnownUser()));
     const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
       const users: UserProfile[] = [];
       snapshot.forEach((doc) => {
         users.push({ ...(doc.data() as UserProfile), id: doc.id });
       });
-      setAllUsersList(prev => mergeById(users, mergeById(prev, readLocalArray<UserProfile>(LOCAL_KEYS.users))));
+      setAllUsersList(prev => mergeById(users, mergeById(prev, readEveryKnownUser())));
     }, (err) => {
       console.warn("Error fetching live users catalog for global searching:", err);
+      setAllUsersList(prev => mergeById(prev, readEveryKnownUser()));
     });
     return () => unsubscribe();
   }, []);
+
+  // Keep the signed-in profile current when an admin changes roles or badges from the console.
+  useEffect(() => {
+    if (!user?.id) return;
+    const liveProfile = allUsersList.find(u => u.id === user.id);
+    if (!liveProfile) return;
+
+    const roleOrBadgeChanged = liveProfile.isAdmin !== user.isAdmin ||
+      liveProfile.isSuperAdmin !== user.isSuperAdmin ||
+      liveProfile.isVerified !== user.isVerified ||
+      liveProfile.followerBoost !== user.followerBoost ||
+      liveProfile.followingBoost !== user.followingBoost;
+
+    if (roleOrBadgeChanged) {
+      setUser(prev => prev ? { ...prev, ...liveProfile } : liveProfile);
+    }
+  }, [allUsersList, user?.id, user?.isAdmin, user?.isSuperAdmin, user?.isVerified, user?.followerBoost, user?.followingBoost]);
 
   // Sync follows relationships in real-time with local-storage fallback
   useEffect(() => {
@@ -495,6 +551,7 @@ export default function App() {
     const offPin = realtimeSocket.on("pin:new", (pin: Pin) => {
       if (!pin?.id) return;
       setDbPins(prev => [pin, ...prev.filter(p => p.id !== pin.id)]);
+      setLocalPins(prev => [pin, ...prev.filter(p => p.id !== pin.id)]);
       if (pin.authorId !== user?.id) {
         showToast(`${pin.authorName || "A creator"} posted: ${pin.title}`);
       }
@@ -550,6 +607,7 @@ export default function App() {
         pinsList.push({ id: doc.id, ...doc.data() } as Pin);
       });
       setDbPins(pinsList);
+      setLocalPins(prev => mergeById(pinsList, prev));
     }, (error) => {
       console.warn("Supabase connection: local profile mode activated for pins feed details.", error);
     });
@@ -741,11 +799,17 @@ export default function App() {
   const matchedUsers = getSearchedUsers(appFirstDiscoverableUsers);
   const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
 
-  const isUserAdmin = !!(user && (
-    user.isAdmin ||
+  const isSuperAdmin = !!(user && (
+    user.isSuperAdmin ||
     user.id === "admin" ||
+    user.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com" ||
     auth.currentUser?.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com" ||
     user.displayName?.toLowerCase().includes("akewusholaabdulbakri")
+  ));
+
+  const isUserAdmin = !!(user && (
+    isSuperAdmin ||
+    user.isAdmin
   ));
 
   // Search & Filtration
@@ -1070,6 +1134,8 @@ export default function App() {
       likesCount: 0,
       likedBy: [],
       createdAt: new Date().toISOString(),
+      isPublic: true,
+      circulatedAt: new Date().toISOString(),
       taggedUserIds,
       taggedUsers
     };
@@ -2103,6 +2169,7 @@ export default function App() {
               directMessageTarget={dmTargetUser}
               onResetDirectMessageTarget={() => setDmTargetUser(null)}
               onNotifyUser={(targetUserId, payload) => createNotification(targetUserId, payload)}
+              usersCatalog={appFirstDiscoverableUsers}
             />
           </div>
         )}
@@ -2383,6 +2450,8 @@ export default function App() {
             onBackToFeed={() => setActiveTab(Tab.EXPLORE)}
             pinsCatalog={pinsCatalog}
             boards={boards}
+            currentUser={user}
+            isSuperAdmin={isSuperAdmin}
           />
         )}
       </main>
@@ -2566,6 +2635,8 @@ export default function App() {
             setSelectedPinId(null);
           }}
           onSharePin={openShareSheet}
+          currentUserProfile={user}
+          usersCatalog={allUsersList}
         />
       )}
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { ChatMessage } from "../types";
+import { ChatMessage, UserProfile } from "../types";
 import { 
   collection, 
   query, 
@@ -50,6 +50,7 @@ interface CommunityChatroomProps {
   directMessageTarget?: any | null;
   onResetDirectMessageTarget?: () => void;
   onNotifyUser?: (targetUserId: string, payload: any) => void;
+  usersCatalog?: UserProfile[];
 }
 
 const DEMO_CHAT_USERS: any[] = [
@@ -114,7 +115,8 @@ export default function CommunityChatroom({
   onViewUserProfile,
   directMessageTarget = null,
   onResetDirectMessageTarget,
-  onNotifyUser
+  onNotifyUser,
+  usersCatalog = []
 }: CommunityChatroomProps) {
   const user = auth.currentUser;
   const [activeMode, setActiveMode] = useState<"groups" | "dms">("dms");
@@ -162,6 +164,7 @@ export default function CommunityChatroom({
   const [loungeReplyTo, setLoungeReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [dmReplyTo, setDmReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [activeCall, setActiveCall] = useState<any | null>(null);
+  const usersCatalogKey = usersCatalog.map((catalogUser) => catalogUser.id).sort().join("|");
   const [blockedIds, setBlockedIds] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("hi_photo_blocked_users") || "[]"); } catch { return []; } });
 
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -219,6 +222,14 @@ export default function CommunityChatroom({
     if (!participant?.id) return;
     setAllUsers(prev => prev.some(u => u.id === participant.id) ? prev : [participant, ...prev]);
   };
+
+  const isMessageForCurrentUser = (message: any) => Boolean(
+    user?.uid && message && (message.senderId === user.uid || message.receiverId === user.uid)
+  );
+
+  const mergeUniqueMessages = (items: any[]) => items
+    .filter((message, index, arr) => message?.id && arr.findIndex(m => m.id === message.id) === index)
+    .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
 
   const storeDmMessage = (message: any) => {
     if (!message?.chatId || !message?.id) return;
@@ -330,22 +341,54 @@ export default function CommunityChatroom({
   }, [activeMode]);
 
   useEffect(() => {
+    const mergeChatUsers = (dbUsers: any[] = []) => {
+      setAllUsers(prev => {
+        const merged = [...usersCatalog.filter(u => u.id && u.id !== user?.uid), ...dbUsers.filter(u => u.id && u.id !== user?.uid), ...prev.filter(u => u.id && u.id !== user?.uid)];
+        DEMO_CHAT_USERS.forEach((demo) => {
+          if (!merged.some(u => u.id === demo.id) && demo.id !== user?.uid) merged.push(demo);
+        });
+        return merged.filter((item, index, arr) => arr.findIndex(u => u.id === item.id) === index);
+      });
+    };
+
+    mergeChatUsers();
     const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
       const dbUsers: any[] = [];
       snapshot.forEach((docSnap) => {
         const d = docSnap.data();
         if (d.id && d.id !== user?.uid) dbUsers.push(d);
       });
-      setAllUsers(() => {
-        const merged = [...dbUsers];
-        DEMO_CHAT_USERS.forEach((demo) => {
-          if (!merged.some(u => u.id === demo.id)) merged.push(demo);
-        });
-        return merged;
-      });
+      mergeChatUsers(dbUsers);
     }, (err) => console.warn("Error fetching live users:", err));
     return () => unsubscribe();
-  }, [user?.uid]);
+  }, [user?.uid, usersCatalogKey]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    const unsubscribe = onSnapshot(collection(db, "dms"), (snapshot) => {
+      const myMessages: any[] = [];
+      snapshot.forEach((docSnap) => {
+        const message = { id: docSnap.id, ...docSnap.data() };
+        if (isMessageForCurrentUser(message)) myMessages.push(message);
+      });
+
+      myMessages.forEach((message) => {
+        storeDmMessage(message);
+        rememberDmParticipant(message);
+      });
+
+      if (selectedActiveUser) {
+        const activeChatId = [user.uid, selectedActiveUser.id].sort().join("_");
+        const activeMessages = myMessages.filter(message => message.chatId === activeChatId);
+        if (activeMessages.length > 0) {
+          setDmMessagesList(prev => mergeUniqueMessages([...prev, ...activeMessages]));
+        }
+      }
+    }, (err) => console.warn("Direct messages inbox sync failed:", err));
+
+    return () => unsubscribe();
+  }, [selectedActiveUser?.id, user?.uid]);
 
   useEffect(() => {
     if (!user || !selectedActiveUser) {
@@ -366,9 +409,7 @@ export default function CommunityChatroom({
       const msgs: any[] = [];
       snapshot.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
       setDmMessagesList(prev => {
-        const merged = [...prev, ...msgs]
-          .filter((message, index, arr) => arr.findIndex(m => m.id === message.id) === index)
-          .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
+        const merged = mergeUniqueMessages([...prev, ...msgs]);
         localStorage.setItem(localDmKey, JSON.stringify(merged));
         return merged;
       });
@@ -445,7 +486,9 @@ export default function CommunityChatroom({
     const term = selectedUserSearch.toLowerCase();
     return conversationUsers.filter(u =>
       (u.displayName || "").toLowerCase().includes(term) ||
-      (u.bio || "").toLowerCase().includes(term)
+      (u.bio || "").toLowerCase().includes(term) ||
+      (u.email || "").toLowerCase().includes(term) ||
+      (u.id || "").toLowerCase().includes(term)
     );
   }, [conversationUsers, selectedUserSearch]);
 
@@ -875,7 +918,7 @@ export default function CommunityChatroom({
         <div className="relative">
           <input
             type="text"
-            placeholder="Search Hi Photos or Ask AI"
+            placeholder="Search every Hi Photos user"
             value={selectedUserSearch}
             onChange={(e) => setSelectedUserSearch(e.target.value)}
             className={`w-full pl-9 pr-3 py-2.5 rounded-2xl text-xs border focus:outline-hidden focus:ring-2 ${inputClass}`}
