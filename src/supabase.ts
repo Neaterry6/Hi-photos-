@@ -1,25 +1,37 @@
-const SESSION_KEY = "hi_photos_local_session";
-const ACCOUNTS_KEY = "hi_photos_local_accounts";
+const SESSION_KEY = "hi_photos_supabase_session";
+const LEGACY_SESSION_KEY = "hi_photos_local_session";
 const TABLE_PREFIX = "hi_photos_local_table_";
 const LOCAL_CHANGE_EVENT = "hi-photos-local-db-change";
 
-type LocalAuthUser = {
+const supabaseUrl = (import.meta.env.EXPO_PUBLIC_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
+const supabaseAnonKey = import.meta.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+
+type SupabaseAuthUser = {
   id: string;
   email?: string;
   email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
   user_metadata?: Record<string, any>;
   identities?: { provider?: string }[];
+  app_metadata?: Record<string, any>;
 };
 
 type StoredSession = {
-  user: LocalAuthUser;
-  created_at: string;
+  access_token: string;
+  refresh_token?: string;
+  expires_at?: number;
+  user: SupabaseAuthUser;
 };
 
-type StoredAccount = {
-  user: LocalAuthUser;
-  passwordHash: string;
-  createdAt: string;
+type AuthResponse = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  user?: SupabaseAuthUser;
+  error?: string;
+  error_description?: string;
+  msg?: string;
+  message?: string;
 };
 
 export type SupabaseCompatUser = {
@@ -45,11 +57,18 @@ const safeParse = <T,>(value: string | null, fallback: T): T => {
   }
 };
 
+const assertSupabaseConfig = () => {
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error("Supabase auth is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to your environment.");
+  }
+};
+
 const readSession = (): StoredSession | null => safeParse<StoredSession | null>(localStorage.getItem(SESSION_KEY), null);
 
 const writeSession = (session: StoredSession | null) => {
   if (!session) {
     localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(LEGACY_SESSION_KEY);
     return;
   }
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -57,34 +76,62 @@ const writeSession = (session: StoredSession | null) => {
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-const readAccounts = (): StoredAccount[] => safeParse<StoredAccount[]>(localStorage.getItem(ACCOUNTS_KEY), []);
+const authHeaders = (accessToken?: string) => ({
+  apikey: supabaseAnonKey,
+  Authorization: `Bearer ${accessToken || supabaseAnonKey}`,
+  "Content-Type": "application/json",
+});
 
-const writeAccounts = (accounts: StoredAccount[]) => {
-  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-};
+const getAuthErrorMessage = (payload: AuthResponse, fallback: string) => (
+  payload.error_description || payload.msg || payload.message || payload.error || fallback
+);
 
-const hashPassword = async (password: string) => {
-  if (window.crypto?.subtle) {
-    const bytes = new TextEncoder().encode(password);
-    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+const requestAuth = async <T extends AuthResponse>(path: string, init: RequestInit = {}, accessToken?: string): Promise<T> => {
+  assertSupabaseConfig();
+  const response = await fetch(`${supabaseUrl}/auth/v1${path}`, {
+    ...init,
+    headers: {
+      ...authHeaders(accessToken),
+      ...(init.headers || {}),
+    },
+  });
+
+  const text = await response.text();
+  const payload = text ? safeParse<T>(text, {} as T) : ({} as T);
+
+  if (!response.ok) {
+    throw new Error(getAuthErrorMessage(payload, "Supabase authentication request failed."));
   }
-  return btoa(unescape(encodeURIComponent(password)));
+
+  return payload;
 };
 
-const toCompatUser = (user: LocalAuthUser | null | undefined): SupabaseCompatUser | null => {
+const sessionFromAuthResponse = (payload: AuthResponse): StoredSession => {
+  if (!payload.access_token || !payload.user) {
+    throw new Error("Supabase did not return a complete auth session.");
+  }
+
+  return {
+    access_token: payload.access_token,
+    refresh_token: payload.refresh_token,
+    expires_at: payload.expires_in ? Math.floor(Date.now() / 1000) + payload.expires_in : undefined,
+    user: payload.user,
+  };
+};
+
+const toCompatUser = (user: SupabaseAuthUser | null | undefined): SupabaseCompatUser | null => {
   if (!user) return null;
   const metadata = user.user_metadata || {};
   return {
     uid: user.id,
     id: user.id,
     email: user.email || null,
-    emailVerified: true,
+    emailVerified: Boolean(user.email_confirmed_at || user.confirmed_at),
     displayName: metadata.displayName || metadata.full_name || metadata.name || null,
     photoURL: metadata.photoURL || metadata.avatar_url || null,
     isAnonymous: false,
     tenantId: null,
-    providerData: (user.identities || [{ provider: "local" }]).map(identity => ({
+    providerData: (user.identities || [{ provider: "email" }]).map(identity => ({
       providerId: identity.provider,
       email: user.email || null,
     })),
@@ -97,93 +144,109 @@ const notifyAuth = () => {
   authListeners.forEach(listener => void listener(auth.currentUser));
 };
 
+const refreshCurrentUser = async () => {
+  const session = readSession();
+  if (!session?.access_token) return null;
+
+  try {
+    const user = await requestAuth<SupabaseAuthUser & AuthResponse>("/user", { method: "GET" }, session.access_token);
+    const nextSession = { ...session, user };
+    writeSession(nextSession);
+    auth.currentUser = toCompatUser(user);
+    return auth.currentUser;
+  } catch (error) {
+    console.warn("Unable to refresh Supabase auth user:", error);
+    writeSession(null);
+    auth.currentUser = null;
+    return null;
+  }
+};
+
 export const onAuthStateChanged = (
   _auth: typeof auth,
   callback: (user: SupabaseCompatUser | null) => void | Promise<void>
 ) => {
   authListeners.add(callback);
   void callback(auth.currentUser);
+  void refreshCurrentUser().then(user => {
+    if (authListeners.has(callback)) void callback(user);
+  });
   return () => {
     authListeners.delete(callback);
   };
 };
 
 export const signOut = async (_auth: typeof auth) => {
+  const session = readSession();
+  if (session?.access_token) {
+    try {
+      await requestAuth<AuthResponse>("/logout", { method: "POST" }, session.access_token);
+    } catch (error) {
+      console.warn("Supabase logout request failed; clearing local session anyway:", error);
+    }
+  }
   writeSession(null);
   auth.currentUser = null;
   notifyAuth();
 };
 
 export const signInWithEmailAndPassword = async (_auth: typeof auth, email: string, password: string) => {
-  const cleanEmail = normalizeEmail(email);
-  const passwordHash = await hashPassword(password);
-  const account = readAccounts().find(item => normalizeEmail(item.user.email || "") === cleanEmail);
-
-  if (!account || account.passwordHash !== passwordHash) {
-    throw new Error("Invalid email or password.");
-  }
-
-  writeSession({ user: account.user, created_at: new Date().toISOString() });
-  auth.currentUser = toCompatUser(account.user);
+  const payload = await requestAuth<AuthResponse>("/token?grant_type=password", {
+    method: "POST",
+    body: JSON.stringify({ email: normalizeEmail(email), password }),
+  });
+  const session = sessionFromAuthResponse(payload);
+  writeSession(session);
+  auth.currentUser = toCompatUser(session.user);
   notifyAuth();
-  return { user: auth.currentUser, session: readSession() };
+  return { user: auth.currentUser, session };
 };
 
 export const createUserWithEmailAndPassword = async (_auth: typeof auth, email: string, password: string, displayName?: string) => {
-  const cleanEmail = normalizeEmail(email);
   if (password.length < 6) throw new Error("The password must be at least 6 characters.");
 
-  const accounts = readAccounts();
-  if (accounts.some(item => normalizeEmail(item.user.email || "") === cleanEmail)) {
-    throw new Error("This email already has a local account.");
+  const payload = await requestAuth<AuthResponse>("/signup", {
+    method: "POST",
+    body: JSON.stringify({
+      email: normalizeEmail(email),
+      password,
+      data: {
+        displayName: displayName || normalizeEmail(email).split("@")[0],
+        full_name: displayName || normalizeEmail(email).split("@")[0],
+      },
+    }),
+  });
+
+  const session = payload.access_token && payload.user ? sessionFromAuthResponse(payload) : null;
+  if (session) {
+    writeSession(session);
+    auth.currentUser = toCompatUser(session.user);
+    notifyAuth();
   }
 
-  const id = `local_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-  const user: LocalAuthUser = {
-    id,
-    email: cleanEmail,
-    email_confirmed_at: new Date().toISOString(),
-    identities: [{ provider: "local" }],
-    user_metadata: {
-      displayName: displayName || cleanEmail.split("@")[0],
-      photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(id)}`,
-    },
-  };
-
-  const account: StoredAccount = {
-    user,
-    passwordHash: await hashPassword(password),
-    createdAt: new Date().toISOString(),
-  };
-
-  writeAccounts([...accounts, account]);
-  writeSession({ user, created_at: new Date().toISOString() });
-  auth.currentUser = toCompatUser(user);
-  notifyAuth();
-  return { user: auth.currentUser, session: readSession() };
+  return { user: auth.currentUser || toCompatUser(payload.user), session };
 };
 
 export const updateProfile = async (user: SupabaseCompatUser | null, profile: { displayName?: string; photoURL?: string }) => {
   if (!user) throw new Error("No authenticated user available to update.");
-  const accounts = readAccounts();
-  const nextAccounts = accounts.map(account => {
-    if (account.user.id !== user.uid) return account;
-    return {
-      ...account,
-      user: {
-        ...account.user,
-        user_metadata: {
-          ...(account.user.user_metadata || {}),
-          displayName: profile.displayName ?? user.displayName,
-          photoURL: profile.photoURL ?? user.photoURL,
-        },
+  const session = readSession();
+  if (!session?.access_token) throw new Error("No Supabase session available to update.");
+
+  const payload = await requestAuth<SupabaseAuthUser & AuthResponse>("/user", {
+    method: "PUT",
+    body: JSON.stringify({
+      data: {
+        displayName: profile.displayName ?? user.displayName,
+        full_name: profile.displayName ?? user.displayName,
+        photoURL: profile.photoURL ?? user.photoURL,
+        avatar_url: profile.photoURL ?? user.photoURL,
       },
-    };
-  });
-  writeAccounts(nextAccounts);
-  const updated = nextAccounts.find(account => account.user.id === user.uid)?.user || readSession()?.user;
-  if (updated) writeSession({ user: updated, created_at: readSession()?.created_at || new Date().toISOString() });
-  auth.currentUser = toCompatUser(updated);
+    }),
+  }, session.access_token);
+
+  const nextSession = { ...session, user: payload };
+  writeSession(nextSession);
+  auth.currentUser = toCompatUser(payload);
   notifyAuth();
 };
 
