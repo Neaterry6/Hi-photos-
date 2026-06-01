@@ -46,7 +46,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
 
     try {
       if (isSignUp) {
-        // Sign Up locally (no network required)
+        // Sign up with Supabase Auth
         const userCredential = await createUserWithEmailAndPassword(auth, email, password, name);
         const user = userCredential.user;
         
@@ -71,7 +71,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           });
         }
 
-        setSuccess("Account created locally. You are logged in and ready to create boards.");
+        setSuccess("Account created with Supabase Auth. You are logged in and ready to create boards.");
         onClose();
         return;
 
@@ -88,7 +88,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       } else if (message.toLowerCase().includes("password")) {
         setError("The password must be at least 6 characters.");
       } else if (message.toLowerCase().includes("already")) {
-        setError("This email already has a local account. Please log in instead.");
+        setError("This email already has a Supabase account. Please log in instead.");
       } else {
         setError(message);
       }
@@ -130,7 +130,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           <div className="w-full bg-emerald-50 text-emerald-700 text-xs rounded-xl p-3 mb-4 leading-relaxed border border-emerald-100 flex gap-2">
             <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold block">Local account ready</span>
+              <span className="font-semibold block">Supabase account ready</span>
               <span>{success}</span>
             </div>
           </div>
@@ -216,7 +216,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         {/* Local account notice */}
         <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
           <CheckCircle2 size={14} className="shrink-0" />
-          <span>Sign up with email and password. Your account stays on this device using local storage, so no network request is required.</span>
+          <span>Sign in with the Supabase account for this project. Admin access is granted automatically after the configured admin email logs in.</span>
         </div>
 
         {/* Toggle Trigger */}
