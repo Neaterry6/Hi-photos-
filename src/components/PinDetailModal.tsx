@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Pin, PinComment, Board } from "../types";
+import { Pin, PinComment, Board, UserProfile } from "../types";
 import { 
   collection, 
   query, 
@@ -26,6 +26,8 @@ interface PinDetailModalProps {
   onSelectTag?: (tag: string) => void;
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
   onSharePin?: (pin: Pin) => void;
+  currentUserProfile?: UserProfile | null;
+  usersCatalog?: UserProfile[];
 }
 
 export default function PinDetailModal({
@@ -38,7 +40,9 @@ export default function PinDetailModal({
   onSelectPin,
   onSelectTag,
   onViewUserProfile,
-  onSharePin
+  onSharePin,
+  currentUserProfile,
+  usersCatalog = []
 }: PinDetailModalProps) {
   const [comments, setComments] = useState<PinComment[]>([]);
   const [newCommentText, setNewCommentText] = useState("");
@@ -134,6 +138,9 @@ export default function PinDetailModal({
   const relatedPins = getRelatedPins();
   const likesTotal = Math.max(pin.likedBy?.length || 0, pin.likesCount || 0);
   const commentsTotal = comments.length + (pin.commentBoostCount || 0);
+  const getCommentAuthorProfile = (comment: PinComment) => usersCatalog.find(u => u.id === comment.userId);
+  const getCommentAuthorName = (comment: PinComment) => getCommentAuthorProfile(comment)?.displayName || comment.userName || "Hi Photos user";
+  const getCommentAuthorAvatar = (comment: PinComment) => getCommentAuthorProfile(comment)?.photoURL || comment.userAvatar;
 
   // Dynamically sort the related pins based on selected filter ("default", "newest" or "liked")
   const sortedRelatedPins = [...relatedPins].sort((a, b) => {
@@ -161,8 +168,8 @@ export default function PinDetailModal({
     const commentPayload = {
       id: commentId,
       userId: user.uid,
-      userName: user.displayName || "Anonymous Creator",
-      userAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+      userName: currentUserProfile?.displayName || user.displayName || user.email?.split("@")[0] || "Hi Photos user",
+      userAvatar: currentUserProfile?.photoURL || user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       text: newCommentText.trim(),
       createdAt: new Date().toISOString()
     };
@@ -614,34 +621,37 @@ export default function PinDetailModal({
                 <div className="space-y-3.5 max-h-48 overflow-y-auto pr-2 mb-4">
                   {comments.length === 0 ? (
                     <p className="text-xs text-gray-400 italic py-4 pl-0.5 font-sans">
-                      {pin.commentBoostCount ? `${formatCompactCount(pin.commentBoostCount)} boosted comments are included in the public total.` : "No comments left yet. Write down the first aesthetic note!"}
+                      No comments left yet. Write down the first aesthetic note!
                     </p>
                   ) : (
-                    comments.map((comment) => (
+                    comments.map((comment) => {
+                      const authorName = getCommentAuthorName(comment);
+                      const authorAvatar = getCommentAuthorAvatar(comment);
+                      return (
                       <div key={comment.id} className="flex gap-2 text-xs text-gray-800 p-2.5 bg-gray-50 rounded-2xl border border-gray-100 group/cmt relative">
-                        {comment.userAvatar ? (
+                        {authorAvatar ? (
                           <img
-                            src={comment.userAvatar}
-                            alt={comment.userName}
+                            src={authorAvatar}
+                            alt={authorName}
                             className="w-7 h-7 rounded-full object-cover shrink-0 cursor-pointer hover:opacity-80"
                             referrerPolicy="no-referrer"
-                            onClick={() => onViewUserProfile?.(comment.userId, comment.userName, comment.userAvatar)}
+                            onClick={() => onViewUserProfile?.(comment.userId, authorName, authorAvatar)}
                           />
                         ) : (
                           <div 
                             className="w-7 h-7 rounded-full bg-red-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 uppercase cursor-pointer hover:opacity-80"
-                            onClick={() => onViewUserProfile?.(comment.userId, comment.userName)}
+                            onClick={() => onViewUserProfile?.(comment.userId, authorName)}
                           >
-                            {comment.userName[0]}
+                            {authorName[0]}
                           </div>
                         )}
                         <div className="grow pr-6">
                           <p className="font-semibold text-gray-950 flex items-center gap-1">
                             <span 
                               className="cursor-pointer hover:underline"
-                              onClick={() => onViewUserProfile?.(comment.userId, comment.userName, comment.userAvatar)}
+                              onClick={() => onViewUserProfile?.(comment.userId, authorName, authorAvatar)}
                             >
-                              {comment.userName}
+                              {authorName}
                             </span>
                             <span className="text-[9px] text-gray-400 font-normal">
                               • {new Date(comment.createdAt).toLocaleDateString()}
@@ -664,7 +674,8 @@ export default function PinDetailModal({
                           </button>
                         )}
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
