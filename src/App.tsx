@@ -85,6 +85,10 @@ const LOCAL_KEYS = {
   notificationEnabled: "hi_photo_notifications_enabled"
 };
 
+const NOTIFICATION_BOARD_TYPES = new Set(["like", "comment", "poke"]);
+const isNotificationBoardType = (type?: string) => Boolean(type && NOTIFICATION_BOARD_TYPES.has(type));
+const isNotificationBoardItem = (item: any) => isNotificationBoardType(item?.type);
+
 const readLocalArray = <T,>(key: string): T[] => {
   try {
     const parsed = JSON.parse(safeStorage.getItem(key) || "[]");
@@ -162,15 +166,16 @@ export default function App() {
   };
 
   const saveLocalNotification = (item: any) => {
+    if (!isNotificationBoardItem(item)) return;
     setNotifications(prev => {
-      const next = [item, ...prev.filter(n => n.id !== item.id)].slice(0, 80);
+      const next = [item, ...prev.filter(n => n.id !== item.id)].filter(isNotificationBoardItem).slice(0, 80);
       writeLocalArray(LOCAL_KEYS.notifications, next);
       return next;
     });
   };
 
   const createNotification = async (targetUserId: string, payload: any) => {
-    if (!targetUserId || targetUserId === user?.id) return;
+    if (!targetUserId || targetUserId === user?.id || !isNotificationBoardType(payload?.type)) return;
     const notification = {
       id: payload.id || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       targetUserId,
@@ -192,7 +197,7 @@ export default function App() {
 
   const markNotificationsRead = () => {
     setNotifications(prev => {
-      const next = prev.map(n => n.targetUserId === user?.id ? { ...n, read: true } : n);
+      const next = prev.filter(isNotificationBoardItem).map(n => n.targetUserId === user?.id ? { ...n, read: true } : n);
       writeLocalArray(LOCAL_KEYS.notifications, next);
       return next;
     });
@@ -205,10 +210,11 @@ export default function App() {
 
   // Direct Messaging target user state
   const [dmTargetUser, setDmTargetUser] = useState<UserProfile | null>(null);
-  const [notifications, setNotifications] = useState<any[]>(() => readLocalArray<any>(LOCAL_KEYS.notifications));
+  const [notifications, setNotifications] = useState<any[]>(() => readLocalArray<any>(LOCAL_KEYS.notifications).filter(isNotificationBoardItem));
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => safeStorage.getItem(LOCAL_KEYS.notificationEnabled) !== "false");
-  const unreadNotificationCount = notifications.filter(n => !n.read && n.targetUserId === user?.id).length;
+  const visibleNotifications = notifications.filter(n => isNotificationBoardItem(n) && n.targetUserId === user?.id);
+  const unreadNotificationCount = visibleNotifications.filter(n => !n.read).length;
 
   // Follow states and tallies
   const [followsCatalog, setFollowsCatalog] = useState<any[]>([]);
@@ -524,13 +530,13 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
-    const localItems = readLocalArray<any>(LOCAL_KEYS.notifications).filter(n => n.targetUserId === user.id);
+    const localItems = readLocalArray<any>(LOCAL_KEYS.notifications).filter(n => isNotificationBoardItem(n) && n.targetUserId === user.id);
     setNotifications(prev => mergeById(prev, localItems));
     const unsubscribe = onSnapshot(query(collection(db, "notifications"), where("targetUserId", "==", user.id), orderBy("createdAt", "desc")), (snapshot) => {
       const items: any[] = [];
       snapshot.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
       setNotifications(prev => {
-        const next = mergeById(items, prev).slice(0, 80);
+        const next = mergeById(items.filter(isNotificationBoardItem), prev.filter(isNotificationBoardItem)).slice(0, 80);
         writeLocalArray(LOCAL_KEYS.notifications, next);
         return next;
       });
@@ -544,7 +550,7 @@ export default function App() {
       if (user?.id) realtimeSocket.emit("join:user", { userId: user.id });
     });
     const offNotification = realtimeSocket.on("notification:new", (notification) => {
-      if (!notification?.id || notification.targetUserId !== user?.id) return;
+      if (!notification?.id || notification.targetUserId !== user?.id || !isNotificationBoardItem(notification)) return;
       saveLocalNotification(notification);
       if (notificationsEnabled) {
         showToast(notification.title || "New notification");
@@ -884,6 +890,16 @@ export default function App() {
     } catch (err) {
       handleSupabaseError(err, OperationType.WRITE, `pins/${pinId}`);
     }
+
+    if (!isLiked && pin.authorId && pin.authorId !== user.id) {
+      await createNotification(pin.authorId, {
+        id: `notif_like_${pin.id}_${user.id}`,
+        type: "like",
+        title: `${user.displayName || "Someone"} liked your post`,
+        message: pin.title,
+        pinId: pin.id
+      });
+    }
   };
 
   // Action: Save Pin inside custom board folder
@@ -1047,16 +1063,7 @@ export default function App() {
       console.warn("Shared to local DM because Supabase is unavailable:", err);
     }
 
-    createNotification(targetUser.id, {
-      id: `notif_share_${messageId}`,
-      type: "message",
-      title: `${user.displayName || "Someone"} shared a post with you`,
-      message: pin.title,
-      pinId: pin.id,
-      profileUserId: user.id
-    });
-
-    showToast(`Shared post to ${targetUser.displayName || "this user"}.`);
+    showToast(`Shared post to ${targetUser.displayName || "this user"}. It is now in their DM inbox.`);
     setSharePinId(null);
   };
 
@@ -1154,26 +1161,6 @@ export default function App() {
       await handleSaveToBoard(pinId, boardId);
     }
 
-    taggedUserIds.forEach((targetId: string) => {
-      createNotification(targetId, {
-        type: "tag",
-        title: `${user.displayName || "A creator"} tagged you in a post`,
-        message: newPin.title,
-        pinId
-      });
-    });
-    const globalPostAudience = new Set<string>([
-      ...allUsersList.map(u => u.id),
-      ...followsCatalog.filter(f => f.followingId === user.id).map(f => f.followerId)
-    ]);
-    globalPostAudience.delete(user.id);
-    taggedUserIds.forEach((targetId: string) => globalPostAudience.delete(targetId));
-    globalPostAudience.forEach(targetId => createNotification(targetId, {
-      type: "post",
-      title: `${user.displayName || "A creator"} posted a new ${newPin.mediaType === "text" ? "text update" : newPin.mediaType === "video" ? "video" : newPin.mediaType === "audio" ? "audio" : "photo"}`,
-      message: newPin.title,
-      pinId
-    }));
 
     try {
       await setDoc(doc(db, "pins", pinId), newPin);
@@ -1265,13 +1252,7 @@ export default function App() {
           followingId: targetId,
           createdAt: new Date().toISOString()
         });
-        await createNotification(targetId, {
-          id: `notif_follow_${user.id}_${targetId}_${Date.now()}`,
-          type: "follow",
-          title: `${user.displayName || "Someone"} followed you`,
-          message: "Tap to view their profile.",
-          profileUserId: user.id
-        });
+        showToast(`You are now following ${allUsersList.find(u => u.id === targetId)?.displayName || "this creator"}.`);
       }
     } catch (err) {
       console.error("Error toggling follow:", err);
@@ -1622,20 +1603,19 @@ export default function App() {
                 <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                   <div>
                     <p className="text-xs font-black">Notifications</p>
-                    <p className="text-[9px] text-gray-400">Messages, follows, tags, posts, and pokes</p>
+                    <p className="text-[9px] text-gray-400">Likes, comments, and pokes only</p>
                   </div>
                   <button onClick={() => setNotificationsEnabled(v => !v)} className="rounded-full bg-gray-100 px-2.5 py-1 text-[9px] font-bold">{notificationsEnabled ? "On" : "Off"}</button>
                 </div>
                 <div className="max-h-[calc(100vh-10rem)] overflow-y-auto p-2 sm:max-h-96">
                   {!notificationsEnabled ? (
                     <p className="p-4 text-center text-xs text-gray-400">Notifications are turned off.</p>
-                  ) : notifications.filter(n => n.targetUserId === user?.id).length === 0 ? (
-                    <p className="p-4 text-center text-xs text-gray-400">No notifications yet.</p>
-                  ) : notifications.filter(n => n.targetUserId === user?.id).map((item) => (
+                  ) : visibleNotifications.length === 0 ? (
+                    <p className="p-4 text-center text-xs text-gray-400">No likes, comments, or pokes yet.</p>
+                  ) : visibleNotifications.map((item) => (
                     <button key={item.id} onClick={() => {
                       setNotificationsOpen(false);
-                      if (item.type === "message" && item.actorId) { const found = allUsersList.find(u => u.id === item.actorId) || { id: item.actorId, displayName: item.actorName, photoURL: item.actorAvatar, createdAt: item.createdAt }; handleStartDirectChat(found as UserProfile); }
-                      else if (item.pinId) setSelectedPinId(item.pinId);
+                      if (item.pinId) setSelectedPinId(item.pinId);
                       else if (item.profileUserId) handleViewUserProfile(item.profileUserId, item.actorName, item.actorAvatar);
                     }} className="w-full text-left rounded-2xl p-3 hover:bg-gray-50 flex gap-2 border border-transparent hover:border-gray-100">
                       <img src={item.actorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${item.actorId}`} alt={item.actorName} className="w-9 h-9 rounded-full object-cover bg-gray-100 shrink-0" />
@@ -2105,6 +2085,9 @@ export default function App() {
             onPokeUser={handlePokeUser}
             followerCount={(viewingUserProfile ? Math.max(followsCatalog.filter(f => f.followingId === viewingUserProfile.id).length, viewingUserProfile.followerBoost || 0) : Math.max(followsCatalog.filter(f => f.followingId === user?.id).length, user?.followerBoost || 0))}
             followingCount={(viewingUserProfile ? Math.max(followsCatalog.filter(f => f.followerId === viewingUserProfile.id).length, viewingUserProfile.followingBoost || 0) : Math.max(followsCatalog.filter(f => f.followerId === user?.id).length, user?.followingBoost || 0))}
+            allUsersList={allUsersList}
+            followsCatalog={followsCatalog}
+            onViewUserProfile={handleViewUserProfile}
           />
         )}
 
@@ -2174,7 +2157,6 @@ export default function App() {
               onViewUserProfile={handleViewUserProfile}
               directMessageTarget={dmTargetUser}
               onResetDirectMessageTarget={() => setDmTargetUser(null)}
-              onNotifyUser={(targetUserId, payload) => createNotification(targetUserId, payload)}
               usersCatalog={appFirstDiscoverableUsers}
             />
           </div>
@@ -2641,6 +2623,7 @@ export default function App() {
             setSelectedPinId(null);
           }}
           onSharePin={openShareSheet}
+          onNotifyUser={(targetUserId, payload) => createNotification(targetUserId, payload)}
           currentUserProfile={user}
           usersCatalog={allUsersList}
         />

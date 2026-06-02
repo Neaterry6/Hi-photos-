@@ -101,6 +101,7 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
                 muted
                 loop
                 playsInline
+                preload="metadata"
                 className="w-full h-full object-cover transition-transform duration-500 scale-[1.025]"
               />
             ) : (

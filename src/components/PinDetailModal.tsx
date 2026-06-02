@@ -29,6 +29,7 @@ interface PinDetailModalProps {
   onSelectTag?: (tag: string) => void;
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
   onSharePin?: (pin: Pin) => void;
+  onNotifyUser?: (targetUserId: string, payload: any) => void | Promise<void>;
   currentUserProfile?: UserProfile | null;
   usersCatalog?: UserProfile[];
 }
@@ -44,6 +45,7 @@ export default function PinDetailModal({
   onSelectTag,
   onViewUserProfile,
   onSharePin,
+  onNotifyUser,
   currentUserProfile,
   usersCatalog = []
 }: PinDetailModalProps) {
@@ -191,6 +193,13 @@ export default function PinDetailModal({
 
     try {
       await addDoc(collection(db, "pins", pin.id, "comments"), commentPayload);
+      await onNotifyUser?.(pin.authorId, {
+        id: `notif_comment_${pin.id}_${commentId}`,
+        type: "comment",
+        title: `${commentPayload.userName} commented on your post`,
+        message: commentPayload.text,
+        pinId: pin.id
+      });
     } catch (err) {
       handleSupabaseError(err, OperationType.CREATE, path);
     } finally {
@@ -322,6 +331,8 @@ export default function PinDetailModal({
                 src={resolvedVideoUrl || pin.videoUrl}
                 controls
                 autoPlay
+                playsInline
+                preload="metadata"
                 className="w-full h-full max-h-[750px] object-contain"
               />
             ) : pin.mediaType === "audio" && pin.audioUrl ? (
