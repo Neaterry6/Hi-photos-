@@ -1,3 +1,5 @@
+import { safeParseJson, safeStorage } from "./utils/browserStorage";
+
 const SESSION_KEY = "hi_photos_supabase_session";
 const LEGACY_SESSION_KEY = "hi_photos_local_session";
 const LOCAL_AUTH_ACCOUNTS_KEY = "hi_photos_local_auth_accounts";
@@ -64,7 +66,7 @@ const authListeners = new Set<(user: SupabaseCompatUser | null) => void | Promis
 const safeParse = <T,>(value: string | null, fallback: T): T => {
   if (!value) return fallback;
   try {
-    return JSON.parse(value) as T;
+    return safeParseJson<T>(value, fallback);
   } catch {
     return fallback;
   }
@@ -76,15 +78,15 @@ const assertSupabaseConfig = () => {
   }
 };
 
-const readSession = (): StoredSession | null => safeParse<StoredSession | null>(localStorage.getItem(SESSION_KEY), null);
+const readSession = (): StoredSession | null => safeParse<StoredSession | null>(safeStorage.getItem(SESSION_KEY), null);
 
 const writeSession = (session: StoredSession | null) => {
   if (!session) {
-    localStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(LEGACY_SESSION_KEY);
+    safeStorage.removeItem(SESSION_KEY);
+    safeStorage.removeItem(LEGACY_SESSION_KEY);
     return;
   }
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  safeStorage.setItem(SESSION_KEY, JSON.stringify(session));
 };
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
@@ -92,11 +94,11 @@ const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const localAccountId = (email: string) => `local_${normalizeEmail(email).replace(/[^a-z0-9]/g, "_")}`;
 
 const readLocalAccounts = (): Record<string, StoredLocalAccount> => (
-  safeParse<Record<string, StoredLocalAccount>>(localStorage.getItem(LOCAL_AUTH_ACCOUNTS_KEY), {})
+  safeParse<Record<string, StoredLocalAccount>>(safeStorage.getItem(LOCAL_AUTH_ACCOUNTS_KEY), {})
 );
 
 const writeLocalAccounts = (accounts: Record<string, StoredLocalAccount>) => {
-  localStorage.setItem(LOCAL_AUTH_ACCOUNTS_KEY, JSON.stringify(accounts));
+  safeStorage.setItem(LOCAL_AUTH_ACCOUNTS_KEY, JSON.stringify(accounts));
 };
 
 const adminAccount = (): StoredLocalAccount => ({
@@ -455,11 +457,13 @@ export const query = (ref: Ref, ...constraints: Constraint[]): Ref => ({ ...ref,
 
 const tableKey = (table: string) => `${TABLE_PREFIX}${table}`;
 
-const readTable = (table: string): Record<string, any> => safeParse<Record<string, any>>(localStorage.getItem(tableKey(table)), {});
+const readTable = (table: string): Record<string, any> => safeParse<Record<string, any>>(safeStorage.getItem(tableKey(table)), {});
 
 const writeTable = (table: string, rows: Record<string, any>) => {
-  localStorage.setItem(tableKey(table), JSON.stringify(rows));
-  window.dispatchEvent(new CustomEvent(LOCAL_CHANGE_EVENT, { detail: { table } }));
+  safeStorage.setItem(tableKey(table), JSON.stringify(rows));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(LOCAL_CHANGE_EVENT, { detail: { table } }));
+  }
 };
 
 const cleanData = (data: Record<string, any>) => JSON.parse(JSON.stringify(data));
@@ -556,12 +560,16 @@ export const onSnapshot = (ref: Ref, next: (snapshot: ReturnType<typeof snapshot
   const handleStorage = (event: StorageEvent) => {
     if (event.key === tableKey(ref.table)) emit();
   };
-  window.addEventListener(LOCAL_CHANGE_EVENT, handleLocalChange);
-  window.addEventListener("storage", handleStorage);
+  if (typeof window !== "undefined") {
+    window.addEventListener(LOCAL_CHANGE_EVENT, handleLocalChange);
+    window.addEventListener("storage", handleStorage);
+  }
   return () => {
     active = false;
-    window.removeEventListener(LOCAL_CHANGE_EVENT, handleLocalChange);
-    window.removeEventListener("storage", handleStorage);
+    if (typeof window !== "undefined") {
+      window.removeEventListener(LOCAL_CHANGE_EVENT, handleLocalChange);
+      window.removeEventListener("storage", handleStorage);
+    }
   };
 };
 

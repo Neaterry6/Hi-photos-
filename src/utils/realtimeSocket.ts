@@ -12,7 +12,13 @@ class HiPhotosRealtimeSocket {
     if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) return;
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    this.socket = new WebSocket(`${protocol}//${window.location.host}/realtime`);
+    try {
+      this.socket = new WebSocket(`${protocol}//${window.location.host}/realtime`);
+    } catch (err) {
+      console.warn("Realtime socket unavailable; continuing without live updates:", err);
+      this.socket = null;
+      return;
+    }
 
     this.socket.onopen = () => {
       this.reconnectAttempts = 0;

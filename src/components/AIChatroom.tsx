@@ -1,3 +1,4 @@
+import { safeStorage } from "../utils/browserStorage";
 import React, { useState, useEffect, useRef } from "react";
 import { AIChatMessage } from "../types";
 import { auth } from "../supabase";
@@ -66,17 +67,17 @@ const PRESET_PERSONAS: Persona[] = [
 
 export default function AIChatroom() {
   const [activePersonaId, setActivePersonaId] = useState<string>(() => {
-    return localStorage.getItem("hi_photo_persona_id") || "helpful_friend";
+    return safeStorage.getItem("hi_photo_persona_id") || "helpful_friend";
   });
 
   const [customPrompt, setCustomPrompt] = useState<string>(() => {
-    return localStorage.getItem("hi_photo_custom_prompt") || "You are an expert anime and graphic design specialist named Kuma. Speak with high tech terminology, use emoji accents, and suggest radical ideas.";
+    return safeStorage.getItem("hi_photo_custom_prompt") || "You are an expert anime and graphic design specialist named Kuma. Speak with high tech terminology, use emoji accents, and suggest radical ideas.";
   });
 
   const [showPersonaEditor, setShowPersonaEditor] = useState(false);
 
   const [messages, setMessages] = useState<AIChatMessage[]>(() => {
-    const saved = localStorage.getItem(`hi_photo_ai_chat_v2_${activePersonaId}`);
+    const saved = safeStorage.getItem(`hi_photo_ai_chat_v2_${activePersonaId}`);
     if (saved) {
       try {
         return JSON.parse(saved);
@@ -105,22 +106,22 @@ export default function AIChatroom() {
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const swipeStartXRef = useRef<number | null>(null);
-  const [theme, setTheme] = useState<"light" | "dark">(() => localStorage.getItem("hi_photo_ai_theme") === "dark" ? "dark" : "light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => safeStorage.getItem("hi_photo_ai_theme") === "dark" ? "dark" : "light");
   const isDark = theme === "dark";
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recordingTimerRef = useRef<any>(null);
 
   useEffect(() => {
-    localStorage.setItem("hi_photo_ai_theme", theme);
+    safeStorage.setItem("hi_photo_ai_theme", theme);
   }, [theme]);
 
   // Sync active persona & conversations
   useEffect(() => {
-    localStorage.setItem("hi_photo_persona_id", activePersonaId);
+    safeStorage.setItem("hi_photo_persona_id", activePersonaId);
     
     // Load existing or initialize
-    const saved = localStorage.getItem(`hi_photo_ai_chat_v2_${activePersonaId}`);
+    const saved = safeStorage.getItem(`hi_photo_ai_chat_v2_${activePersonaId}`);
     if (saved) {
       try {
         setMessages(JSON.parse(saved));
@@ -142,7 +143,7 @@ export default function AIChatroom() {
 
   // Save changes
   useEffect(() => {
-    localStorage.setItem(`hi_photo_ai_chat_v2_${activePersonaId}`, JSON.stringify(messages));
+    safeStorage.setItem(`hi_photo_ai_chat_v2_${activePersonaId}`, JSON.stringify(messages));
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, activePersonaId]);
 
@@ -353,7 +354,7 @@ export default function AIChatroom() {
   };
 
   const handleSaveCustomPrompt = () => {
-    localStorage.setItem("hi_photo_custom_prompt", customPrompt);
+    safeStorage.setItem("hi_photo_custom_prompt", customPrompt);
     setShowPersonaEditor(false);
     // Reload thread banner
     setMessages([
