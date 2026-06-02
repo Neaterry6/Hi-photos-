@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { createServer } from "http";
 import { createHash } from "crypto";
+import { spawn } from "child_process";
 import type { IncomingMessage } from "http";
 import type { Socket } from "net";
 import { createServer as createViteServer } from "vite";
@@ -35,6 +36,66 @@ function resolveProductionDistPath() {
 const uploadsDir = path.join(process.cwd(), "uploads");
 fs.mkdirSync(uploadsDir, { recursive: true });
 
+const VIDEO_TRANSCODE_TIMEOUT_MS = Number(process.env.VIDEO_TRANSCODE_TIMEOUT_MS || 180000);
+const VIDEO_MAX_WIDTH = Number(process.env.VIDEO_MAX_WIDTH || 1280);
+const VIDEO_CRF = Number(process.env.VIDEO_CRF || 30);
+const VIDEO_PRESET = process.env.VIDEO_PRESET || "veryfast";
+
+const isVideoContent = (contentType: string, filename: string) => {
+  const ext = path.extname(filename).toLowerCase();
+  return contentType.startsWith("video/") || [".avi", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".webm"].includes(ext);
+};
+
+const runFfmpeg = (inputPath: string, outputPath: string): Promise<void> => {
+  return new Promise((resolve, reject) => {
+    const args = [
+      "-y",
+      "-i", inputPath,
+      "-map", "0:v:0",
+      "-map", "0:a?",
+      "-vf", `scale='min(${VIDEO_MAX_WIDTH},iw)':-2`,
+      "-c:v", "libx264",
+      "-preset", VIDEO_PRESET,
+      "-crf", String(VIDEO_CRF),
+      "-pix_fmt", "yuv420p",
+      "-c:a", "aac",
+      "-b:a", "128k",
+      "-movflags", "+faststart",
+      outputPath,
+    ];
+
+    const ffmpeg = spawn(process.env.FFMPEG_PATH || "ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      ffmpeg.kill("SIGKILL");
+      reject(new Error(`FFmpeg timed out after ${VIDEO_TRANSCODE_TIMEOUT_MS}ms.`));
+    }, VIDEO_TRANSCODE_TIMEOUT_MS);
+
+    ffmpeg.stderr.on("data", (chunk) => {
+      stderr = `${stderr}${chunk}`.slice(-4000);
+    });
+    ffmpeg.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(error);
+    });
+    ffmpeg.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(`FFmpeg exited with code ${code}. ${stderr}`));
+      }
+    });
+  });
+};
+
 const extensionFromFile = (filename: string, contentType = "") => {
   const parsedExt = path.extname(filename).toLowerCase().replace(/[^.a-z0-9]/g, "");
   if (parsedExt) return parsedExt;
@@ -59,16 +120,42 @@ app.post("/api/uploads", express.raw({ type: "*/*", limit: process.env.UPLOAD_BO
     const originalName = typeof req.headers["x-file-name"] === "string" ? decodeURIComponent(req.headers["x-file-name"]) : "media";
     const contentType = typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "application/octet-stream";
     const ext = extensionFromFile(originalName, contentType);
+    const uploadId = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const safeBaseName = path.basename(originalName, path.extname(originalName)).replace(/[^a-z0-9_-]/gi, "_").slice(0, 60) || "media";
-    const storedName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${safeBaseName}${ext}`;
-    const targetPath = path.join(uploadsDir, storedName);
+    const shouldOptimizeVideo = isVideoContent(contentType, originalName);
+    let storedName = `${uploadId}_${safeBaseName}${shouldOptimizeVideo ? ".mp4" : ext}`;
+    let targetPath = path.join(uploadsDir, storedName);
+    let responseType = contentType;
+    let videoOptimized = false;
 
-    await fs.promises.writeFile(targetPath, body);
+    if (shouldOptimizeVideo) {
+      const inputName = `${uploadId}_${safeBaseName}_source${ext || ".video"}`;
+      const inputPath = path.join(uploadsDir, inputName);
+      await fs.promises.writeFile(inputPath, body);
+
+      try {
+        await runFfmpeg(inputPath, targetPath);
+        await fs.promises.unlink(inputPath).catch(() => undefined);
+        responseType = "video/mp4";
+        videoOptimized = true;
+      } catch (ffmpegError) {
+        console.warn("FFmpeg video optimization failed; saving original upload instead:", ffmpegError);
+        storedName = `${uploadId}_${safeBaseName}${ext}`;
+        targetPath = path.join(uploadsDir, storedName);
+        await fs.promises.rename(inputPath, targetPath);
+      }
+    } else {
+      await fs.promises.writeFile(targetPath, body);
+    }
+
+    const saved = await fs.promises.stat(targetPath);
     res.status(201).json({
       url: `/uploads/${storedName}`,
       name: originalName,
-      type: contentType,
-      size: body.length
+      type: responseType,
+      size: saved.size,
+      originalSize: body.length,
+      optimized: videoOptimized && saved.size < body.length
     });
   } catch (error) {
     console.error("Upload failed:", error);
