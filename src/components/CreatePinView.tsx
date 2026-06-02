@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Board, Pin } from "../types";
-import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X, FileText } from "lucide-react";
+import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X, FileText, Music } from "lucide-react";
 import { auth } from "../supabase";
 import { compressImage } from "../utils/imageCompressor";
+import { formatMediaSize, saveMediaFile, uploadMediaFile, useResolvedMediaUrl } from "../utils/mediaStorage";
 
 interface CreatePinViewProps {
   boards: Board[];
@@ -83,9 +84,13 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
 
   // New Media & Upload States
   const [uploadMethod, setUploadMethod] = useState<"file" | "url">("file");
-  const [mediaType, setMediaType] = useState<"image" | "video" | "text">("image");
+  const [mediaType, setMediaType] = useState<"image" | "video" | "audio" | "text">("image");
   const [videoUrl, setVideoUrl] = useState("");
+  const [audioUrl, setAudioUrl] = useState("");
   const [processingMedia, setProcessingMedia] = useState(false);
+  const resolvedImageUrl = useResolvedMediaUrl(imageUrl);
+  const resolvedVideoUrl = useResolvedMediaUrl(videoUrl);
+  const resolvedAudioUrl = useResolvedMediaUrl(audioUrl);
 
   // ✂ Image Cropping States
   const [cropModalOpen, setCropModalOpen] = useState(false);
@@ -157,15 +162,15 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
   };
 
   useEffect(() => {
-    if (!cropModalOpen || !imageUrl) return;
+    if (!cropModalOpen || !resolvedImageUrl) return;
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.src = imageUrl;
+    img.src = resolvedImageUrl;
     img.onload = () => {
       imageRef.current = img;
       drawCropCanvas();
     };
-  }, [cropModalOpen, imageUrl, zoom, panX, panY, cropAspect]);
+  }, [cropModalOpen, resolvedImageUrl, zoom, panX, panY, cropAspect]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     setIsDragging(true);
@@ -250,6 +255,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     setTagsInput(preset.tags);
     setMediaType("image");
     setVideoUrl("");
+    setAudioUrl("");
     setUploadMethod("url");
     setStatusMsg({
       type: "success",
@@ -257,71 +263,87 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     });
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const isVideoFile = file.type.startsWith("video/");
-    
-    // Check video file limits
-    if (isVideoFile && file.size > 800 * 1024) {
-      setStatusMsg({
-        type: "error",
-        text: `Local video file is too large (${(file.size / 1024 / 1024).toFixed(2)} MB). Please select a video under 800 KB to fit within server restrictions, or use an external URL link instead.`
-      });
+    const isAudioFile = file.type.startsWith("audio/");
+    const isImageFile = file.type.startsWith("image/");
+
+    if (!isVideoFile && !isAudioFile && !isImageFile) {
+      setStatusMsg({ type: "error", text: "Please choose a photo, video, or audio file." });
       e.target.value = "";
       return;
     }
 
+    const nextMediaType = isVideoFile ? "video" : isAudioFile ? "audio" : "image";
     setProcessingMedia(true);
-    setMediaType(isVideoFile ? "video" : "image");
+    setMediaType(nextMediaType);
     setStatusMsg({
       type: "success",
-      text: `Reading and processing local file "${file.name}"...`
+      text: `Uploading "${file.name}" (${formatMediaSize(file.size)}) into large-file media storage...`
     });
 
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      const base64Str = reader.result as string;
+    try {
+      let localMediaUrl = "";
+      try {
+        localMediaUrl = await uploadMediaFile(file);
+      } catch (uploadError) {
+        console.warn("Server media upload failed; falling back to browser storage:", uploadError);
+        localMediaUrl = await saveMediaFile(file);
+      }
+
       if (isVideoFile) {
-        setVideoUrl(base64Str);
-        // Default cover image for video reference
+        setVideoUrl(localMediaUrl);
+        setAudioUrl("");
         setImageUrl("https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80");
-        setStatusMsg({
-          type: "success",
-          text: `Video ready "${file.name}" for instant deployment!`
-        });
-        setProcessingMedia(false);
+      } else if (isAudioFile) {
+        setAudioUrl(localMediaUrl);
+        setVideoUrl("");
+        setImageUrl("https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=800&q=80");
       } else {
+        setImageUrl(localMediaUrl);
+        setVideoUrl("");
+        setAudioUrl("");
+      }
+
+      setStatusMsg({
+        type: "success",
+        text: `${nextMediaType === "image" ? "Photo" : nextMediaType === "video" ? "Video" : "Audio"} ready: "${file.name}" (${formatMediaSize(file.size)}). Large files are stored outside the post document so they are not blocked by database size limits.`
+      });
+    } catch (err) {
+      console.error(err);
+      if (!isImageFile) {
+        setStatusMsg({ type: "error", text: err instanceof Error ? err.message : "Could not store this large media file." });
+        setProcessingMedia(false);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const base64Str = reader.result as string;
         try {
-          // Compress the base64 image on client-side using Canvas to make it incredibly small
           const compressedBase64 = await compressImage(base64Str, 1000, 1000, 0.7);
           setImageUrl(compressedBase64);
           setVideoUrl("");
-          setStatusMsg({
-            type: "success",
-            text: `Photo ready "${file.name}" to fit database guidelines perfectly!`
-          });
-        } catch (err) {
-          setImageUrl(base64Str);
-          setVideoUrl("");
-          setStatusMsg({
-            type: "success",
-            text: `Captured photo "${file.name}".`
-          });
+          setAudioUrl("");
+          setStatusMsg({ type: "success", text: `Photo ready "${file.name}" using compressed fallback storage.` });
+        } catch {
+          setStatusMsg({ type: "error", text: "Could not process this photo. Please try a different file." });
         } finally {
           setProcessingMedia(false);
         }
-      }
-    };
-    reader.onerror = () => {
-      setStatusMsg({
-        type: "error",
-        text: "Error reading the uploaded file."
-      });
+      };
+      reader.onerror = () => {
+        setStatusMsg({ type: "error", text: "Error reading the uploaded file." });
+        setProcessingMedia(false);
+      };
+      reader.readAsDataURL(file);
+      return;
+    } finally {
       setProcessingMedia(false);
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -340,6 +362,11 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
 
     if (mediaType === "video" && !videoUrl.trim()) {
       setStatusMsg({ type: "error", text: "Please upload a video or paste a video URL." });
+      return;
+    }
+
+    if (mediaType === "audio" && !audioUrl.trim()) {
+      setStatusMsg({ type: "error", text: "Please upload an audio file or paste an audio URL." });
       return;
     }
 
@@ -363,6 +390,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       category,
       tags,
       videoUrl: videoUrl.trim() || "",
+      audioUrl: audioUrl.trim() || "",
       mediaType: mediaType,
       taggedUserIds: taggedUsers.map((u) => u.id),
       taggedUsers: taggedUsers.map((u) => ({ id: u.id, displayName: u.displayName || "Hi Photos User", photoURL: u.photoURL }))
@@ -395,7 +423,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
           Create a post
         </h1>
         <p className="text-xs text-gray-400 mt-1 font-sans">
-          Choose a photo/video or write a text post. Fill in the title, then press Create.
+          Choose a photo, video, audio file, or write a text post. Fill in the title, then press Create.
         </p>
       </div>
 
@@ -425,6 +453,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                 setUploadMethod("file");
                 setImageUrl("");
                 setVideoUrl("");
+                setAudioUrl("");
                 setMediaType("image");
               }}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
@@ -433,7 +462,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   : "bg-gray-100 hover:bg-gray-150 text-gray-650"
               }`}
             >
-              Upload photo/video
+              Upload media
             </button>
             <button
               type="button"
@@ -441,6 +470,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                 setUploadMethod("url");
                 setImageUrl("");
                 setVideoUrl("");
+                setAudioUrl("");
                 setMediaType("image");
               }}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
@@ -457,6 +487,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                 setUploadMethod("url");
                 setImageUrl("");
                 setVideoUrl("");
+                setAudioUrl("");
                 setMediaType("text");
               }}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
@@ -516,17 +547,25 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                       {description.trim() || "Write words, thoughts, quotes, updates, or announcements. They will appear on the feed as a styled card."}
                     </p>
                   </div>
-                ) : mediaType === "video" && videoUrl.trim() ? (
+                ) : mediaType === "video" && resolvedVideoUrl.trim() ? (
                   <video
-                    src={videoUrl}
+                    src={resolvedVideoUrl}
                     controls
                     className="w-full h-full object-cover rounded-xl"
                   />
+                ) : mediaType === "audio" && resolvedAudioUrl.trim() ? (
+                  <div className="my-auto w-full rounded-3xl border border-purple-100 bg-linear-to-br from-purple-50 via-white to-pink-50 p-5 text-center shadow-inner">
+                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-purple-600 text-white shadow-lg">
+                      <Music size={24} />
+                    </div>
+                    <p className="mb-3 text-xs font-black uppercase tracking-widest text-purple-700">Audio upload ready</p>
+                    <audio src={resolvedAudioUrl} controls className="w-full" />
+                  </div>
                 ) : imageUrl.trim() ? (
                   <div className="relative w-full h-full flex flex-col justify-between items-center bg-gray-50">
                     <div className="w-full relative group grow max-h-[140px] overflow-hidden rounded-xl bg-gray-105 mb-2">
                       <img 
-                        src={imageUrl} 
+                        src={resolvedImageUrl || imageUrl}
                         alt="Aesthetic preview" 
                         className="w-full h-full object-cover rounded-xl"
                         onError={() => {
@@ -589,10 +628,10 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                       <span className="text-xs font-semibold text-gray-700">
                         {processingMedia ? "Compressing & parsing file asset..." : "Tap to upload from your device"}
                       </span>
-                      <span className="text-[10px] text-gray-450 mt-1">Photos work best. Small videos are supported.</span>
+                      <span className="text-[10px] text-gray-450 mt-1">Photos work best. Large photos, videos, and audio files are supported.</span>
                       <input
                         type="file"
-                        accept="image/*,video/*"
+                        accept="image/*,video/*,audio/*"
                         onChange={handleFileChange}
                         className="hidden"
                         disabled={processingMedia}
@@ -607,6 +646,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                         onClick={() => {
                           setMediaType("image");
                           setVideoUrl("");
+                          setAudioUrl("");
                         }}
                         className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                           mediaType === "image"
@@ -621,6 +661,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                         onClick={() => {
                           setMediaType("video");
                           setImageUrl("");
+                          setAudioUrl("");
                         }}
                         className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                           mediaType === "video"
@@ -629,6 +670,21 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                         }`}
                       >
                         🎥 Video
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMediaType("audio");
+                          setImageUrl("");
+                          setVideoUrl("");
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                          mediaType === "audio"
+                            ? "bg-neutral-850 text-white"
+                            : "bg-gray-100 text-gray-500 hover:bg-gray-200"
+                        }`}
+                      >
+                        🎵 Audio
                       </button>
                     </div>
 
@@ -647,7 +703,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                           className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm font-mono text-gray-700 bg-gray-50/50"
                         />
                       </div>
-                    ) : (
+                    ) : mediaType === "video" ? (
                       <div>
                         <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
                           Video link
@@ -659,6 +715,21 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                           placeholder="https://www.w3schools.com/html/mov_bbb.mp4"
                           value={videoUrl}
                           onChange={(e) => setVideoUrl(e.target.value)}
+                          className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm font-mono text-gray-700 bg-gray-50/50"
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-400 uppercase pl-1 mb-1.5">
+                          Audio link
+                        </label>
+                        <input
+                          id="pin-audio-url-input"
+                          type="url"
+                          required
+                          placeholder="https://example.com/audio.mp3"
+                          value={audioUrl}
+                          onChange={(e) => setAudioUrl(e.target.value)}
                           className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm font-mono text-gray-700 bg-gray-50/50"
                         />
                       </div>
@@ -795,7 +866,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
               <button
                 id="create-pin-submit-btn"
                 type="submit"
-                disabled={submitting || !title.trim() || (mediaType === "text" ? !description.trim() : (!imageUrl.trim() && !videoUrl.trim()))}
+                disabled={submitting || !title.trim() || (mediaType === "text" ? !description.trim() : mediaType === "audio" ? !audioUrl.trim() : (!imageUrl.trim() && !videoUrl.trim()))}
                 className="px-8 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-sm rounded-full disabled:bg-gray-300 shadow-lg shadow-red-100 cursor-pointer transition-colors flex items-center justify-center gap-1.5"
               >
                 {submitting ? (

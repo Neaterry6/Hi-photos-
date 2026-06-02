@@ -31,7 +31,57 @@ function resolveProductionDistPath() {
   return distPath || candidates[0];
 }
 
-app.use(express.json({ limit: "12mb" }));
+
+const uploadsDir = path.join(process.cwd(), "uploads");
+fs.mkdirSync(uploadsDir, { recursive: true });
+
+const extensionFromFile = (filename: string, contentType = "") => {
+  const parsedExt = path.extname(filename).toLowerCase().replace(/[^.a-z0-9]/g, "");
+  if (parsedExt) return parsedExt;
+  if (contentType.includes("video/mp4")) return ".mp4";
+  if (contentType.includes("video/webm")) return ".webm";
+  if (contentType.includes("audio/mpeg")) return ".mp3";
+  if (contentType.includes("audio/wav")) return ".wav";
+  if (contentType.includes("image/png")) return ".png";
+  if (contentType.includes("image/webp")) return ".webp";
+  if (contentType.includes("image/gif")) return ".gif";
+  return ".jpg";
+};
+
+app.post("/api/uploads", express.raw({ type: "*/*", limit: process.env.UPLOAD_BODY_LIMIT || "500mb" }), async (req, res) => {
+  try {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
+    if (!body.length) {
+      res.status(400).json({ error: "No upload body received." });
+      return;
+    }
+
+    const originalName = typeof req.headers["x-file-name"] === "string" ? decodeURIComponent(req.headers["x-file-name"]) : "media";
+    const contentType = typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "application/octet-stream";
+    const ext = extensionFromFile(originalName, contentType);
+    const safeBaseName = path.basename(originalName, path.extname(originalName)).replace(/[^a-z0-9_-]/gi, "_").slice(0, 60) || "media";
+    const storedName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${safeBaseName}${ext}`;
+    const targetPath = path.join(uploadsDir, storedName);
+
+    await fs.promises.writeFile(targetPath, body);
+    res.status(201).json({
+      url: `/uploads/${storedName}`,
+      name: originalName,
+      type: contentType,
+      size: body.length
+    });
+  } catch (error) {
+    console.error("Upload failed:", error);
+    res.status(500).json({ error: "Could not save uploaded media." });
+  }
+});
+
+app.use("/uploads", express.static(uploadsDir, {
+  maxAge: "30d",
+  immutable: true
+}));
+
+app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "200mb" }));
 
 app.get("/health", (_req, res) => {
   res.status(200).json({

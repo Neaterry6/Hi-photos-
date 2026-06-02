@@ -36,7 +36,8 @@ export interface Pin {
   likedBy: string[]; // array of user UIDs
   createdAt: string; // ISO String
   videoUrl?: string;
-  mediaType?: "image" | "video" | "text";
+  audioUrl?: string;
+  mediaType?: "image" | "video" | "audio" | "text";
   commentBoostCount?: number;
   isPublic?: boolean;
   circulatedAt?: string;
