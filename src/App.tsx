@@ -1,3 +1,4 @@
+import { safeStorage } from "./utils/browserStorage";
 import React, { useState, useEffect, useRef, useContext } from "react";
 import { onAuthStateChanged, signOut } from "./supabase";
 import {
@@ -85,7 +86,7 @@ const LOCAL_KEYS = {
 
 const readLocalArray = <T,>(key: string): T[] => {
   try {
-    const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+    const parsed = JSON.parse(safeStorage.getItem(key) || "[]");
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -93,7 +94,7 @@ const readLocalArray = <T,>(key: string): T[] => {
 };
 
 const writeLocalArray = <T,>(key: string, value: T[]) => {
-  localStorage.setItem(key, JSON.stringify(value));
+  safeStorage.setItem(key, JSON.stringify(value));
 };
 
 const mergeById = <T extends { id: string }>(primary: T[], secondary: T[]): T[] => {
@@ -205,7 +206,7 @@ export default function App() {
   const [dmTargetUser, setDmTargetUser] = useState<UserProfile | null>(null);
   const [notifications, setNotifications] = useState<any[]>(() => readLocalArray<any>(LOCAL_KEYS.notifications));
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(() => localStorage.getItem(LOCAL_KEYS.notificationEnabled) !== "false");
+  const [notificationsEnabled, setNotificationsEnabled] = useState(() => safeStorage.getItem(LOCAL_KEYS.notificationEnabled) !== "false");
   const unreadNotificationCount = notifications.filter(n => !n.read && n.targetUserId === user?.id).length;
 
   // Follow states and tallies
@@ -235,10 +236,10 @@ export default function App() {
 
   // Custom Settings configuration states (Screenshot 5 / 7 details)
   const [currentTheme, setCurrentTheme] = useState<"white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal">(() => {
-    return (localStorage.getItem("hi_photo_theme") as any) || "white";
+    return (safeStorage.getItem("hi_photo_theme") as any) || "white";
   });
   const [gridDensity, setGridDensity] = useState<"comfort" | "cozy">(() => {
-    return (localStorage.getItem("hi_photo_grid_density") as any) || "comfort";
+    return (safeStorage.getItem("hi_photo_grid_density") as any) || "comfort";
   });
 
   const uploadImageToImgbb = async (rawImage: string): Promise<string> => {
@@ -495,11 +496,11 @@ export default function App() {
 
   // Sync image theme & layout persistence
   useEffect(() => {
-    localStorage.setItem("hi_photo_theme", currentTheme);
+    safeStorage.setItem("hi_photo_theme", currentTheme);
   }, [currentTheme]);
 
   useEffect(() => {
-    localStorage.setItem("hi_photo_grid_density", gridDensity);
+    safeStorage.setItem("hi_photo_grid_density", gridDensity);
   }, [gridDensity]);
 
 
@@ -517,7 +518,7 @@ export default function App() {
 
 
   useEffect(() => {
-    localStorage.setItem(LOCAL_KEYS.notificationEnabled, notificationsEnabled ? "true" : "false");
+    safeStorage.setItem(LOCAL_KEYS.notificationEnabled, notificationsEnabled ? "true" : "false");
   }, [notificationsEnabled]);
 
   useEffect(() => {
@@ -980,11 +981,11 @@ export default function App() {
     };
 
     try {
-      const saved = JSON.parse(localStorage.getItem("hi_photo_lounge_messages") || "[]");
+      const saved = JSON.parse(safeStorage.getItem("hi_photo_lounge_messages") || "[]");
       const next = Array.isArray(saved) ? [...saved, message] : [message];
-      localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(next));
+      safeStorage.setItem("hi_photo_lounge_messages", JSON.stringify(next));
     } catch {
-      localStorage.setItem("hi_photo_lounge_messages", JSON.stringify([message]));
+      safeStorage.setItem("hi_photo_lounge_messages", JSON.stringify([message]));
     }
 
     realtimeSocket.emit("lounge:send", message);
@@ -1028,11 +1029,11 @@ export default function App() {
 
     try {
       const localKey = `hi_photo_dm_${chatId}`;
-      const saved = JSON.parse(localStorage.getItem(localKey) || "[]");
+      const saved = JSON.parse(safeStorage.getItem(localKey) || "[]");
       const next = Array.isArray(saved) ? [...saved, message] : [message];
-      localStorage.setItem(localKey, JSON.stringify(next));
+      safeStorage.setItem(localKey, JSON.stringify(next));
     } catch {
-      localStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify([message]));
+      safeStorage.setItem(`hi_photo_dm_${chatId}`, JSON.stringify([message]));
     }
 
     realtimeSocket.emit("dm:send", message);
@@ -1314,7 +1315,7 @@ export default function App() {
       ...user,
       displayName: displayNameInput.trim() || user.displayName,
       bio: bioInput.trim(),
-      pinterestUrl: user.pinterestUrl || localStorage.getItem(`hi_photo_pinterest_acc_${user.id}`) || localStorage.getItem("hi_photo_pinterest_acc") || ""
+      pinterestUrl: user.pinterestUrl || safeStorage.getItem(`hi_photo_pinterest_acc_${user.id}`) || safeStorage.getItem("hi_photo_pinterest_acc") || ""
     };
 
     try {
@@ -1417,9 +1418,9 @@ export default function App() {
 
   const handleClearCachedSettings = () => {
     if (confirm("Flush local search histories and chat threads?")) {
-      localStorage.removeItem("pintrest_ai_chat_history");
-      localStorage.removeItem("hi_photo_tickets");
-      localStorage.removeItem("hi_photo_persona_id");
+      safeStorage.removeItem("pintrest_ai_chat_history");
+      safeStorage.removeItem("hi_photo_tickets");
+      safeStorage.removeItem("hi_photo_persona_id");
       alert("App caches cleared successfully!");
       window.location.reload();
     }
