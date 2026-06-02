@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { Pin, Board } from "../types";
-import { Heart, Folder, Check, Download, ImageOff, Share2, FileText } from "lucide-react";
+import { Heart, Folder, Check, Download, ImageOff, Share2, FileText, Music } from "lucide-react";
 import { auth } from "../supabase";
 import { formatCompactCount } from "../utils/formatCounts";
+import { useResolvedMediaUrl } from "../utils/mediaStorage";
 
 interface PinCardProps {
   pin: Pin;
@@ -22,6 +23,9 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
   const user = auth.currentUser;
   const [imageFailed, setImageFailed] = useState(false);
   const fallbackImage = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=900&q=80";
+  const resolvedImageUrl = useResolvedMediaUrl(pin.imageUrl);
+  const resolvedVideoUrl = useResolvedMediaUrl(pin.videoUrl);
+  const resolvedAudioUrl = useResolvedMediaUrl(pin.audioUrl);
 
   // Check if liked by logged in user
   const isLiked = user ? pin.likedBy?.includes(user.uid) : false;
@@ -89,7 +93,7 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
           <div className="relative w-full aspect-[4/5] overflow-hidden bg-black flex items-center justify-center">
             {hovered ? (
               <video
-                src={pin.videoUrl}
+                src={resolvedVideoUrl || pin.videoUrl}
                 autoPlay
                 muted
                 loop
@@ -99,7 +103,7 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
             ) : (
               <>
                 <img
-                  src={imageFailed ? fallbackImage : (pin.imageUrl || fallbackImage)}
+                  src={imageFailed ? fallbackImage : (resolvedImageUrl || pin.imageUrl || fallbackImage)}
                   alt={pin.title}
                   loading="lazy"
                   className="w-full h-full object-cover bg-gray-100"
@@ -113,10 +117,23 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
               </>
             )}
           </div>
+        ) : pin.mediaType === "audio" && pin.audioUrl ? (
+          <div className="relative min-h-64 overflow-hidden bg-linear-to-br from-purple-950 via-fuchsia-900 to-black p-5 flex flex-col justify-between text-white">
+            <div className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-pink-500/30 blur-2xl" />
+            <div className="absolute -left-8 bottom-8 h-28 w-28 rounded-full bg-purple-400/30 blur-2xl" />
+            <div className="relative z-10">
+              <div className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[9px] font-black uppercase tracking-widest text-white shadow-xs">
+                <Music size={10} /> Audio
+              </div>
+              <h3 className="text-lg font-black leading-tight break-words line-clamp-4">{pin.title}</h3>
+              {pin.description && <p className="mt-3 text-sm leading-relaxed text-white/80 line-clamp-5">{pin.description}</p>}
+            </div>
+            <audio src={resolvedAudioUrl || pin.audioUrl} controls className="relative z-10 mt-6 w-full" onClick={(e) => e.stopPropagation()} />
+          </div>
         ) : (
           <div className="relative min-h-40 bg-gray-100">
             <img
-              src={imageFailed ? fallbackImage : (pin.imageUrl || fallbackImage)}
+              src={imageFailed ? fallbackImage : (resolvedImageUrl || pin.imageUrl || fallbackImage)}
               alt={pin.title}
               loading="lazy"
               className="w-full object-cover h-auto min-h-40 transition-transform duration-500 group-hover:scale-[1.025]"
@@ -273,14 +290,14 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
                 onClick={(e) => {
                   e.stopPropagation();
                   const link = document.createElement("a");
-                  link.href = pin.imageUrl;
+                  link.href = pin.mediaType === "video" ? (resolvedVideoUrl || pin.videoUrl || pin.imageUrl) : pin.mediaType === "audio" ? (resolvedAudioUrl || pin.audioUrl || pin.imageUrl) : (resolvedImageUrl || pin.imageUrl);
                   link.target = "_blank";
-                  link.download = `${pin.title || "pinterest-pin"}.jpg`;
+                  link.download = `${pin.title || "hi-photos-post"}`;
                   document.body.appendChild(link);
                   link.click();
                   document.body.removeChild(link);
                 }}
-                title="Download Image"
+                title="Download Media"
                 className="w-8 h-8 rounded-full flex items-center justify-center bg-white/20 text-white hover:bg-white/40 transition-colors cursor-pointer"
               >
                 <Download size={13} />

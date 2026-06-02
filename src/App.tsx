@@ -862,6 +862,7 @@ export default function App() {
           category: pin.category || "All",
           tags: pin.tags || [],
           videoUrl: pin.videoUrl || "",
+          audioUrl: pin.audioUrl || "",
           mediaType: pin.mediaType || "image",
           authorId: pin.authorId || user.id,
           authorName: pin.authorName || "Anonymous Creator",
@@ -934,6 +935,7 @@ export default function App() {
             category: pin.category || "All",
             tags: pin.tags || [],
             videoUrl: pin.videoUrl || "",
+            audioUrl: pin.audioUrl || "",
             mediaType: pin.mediaType || "image",
             authorId: pin.authorId || user.id,
             authorName: pin.authorName || "Anonymous Creator",
@@ -955,7 +957,7 @@ export default function App() {
   const getPinShareUrl = (pinId: string) => `${window.location.origin}${window.location.pathname}?pinId=${pinId}`;
 
   const getPinShareText = (pin: Pin) => {
-    const kind = pin.mediaType === "text" ? "text post" : pin.mediaType === "video" ? "video post" : "photo post";
+    const kind = pin.mediaType === "text" ? "text post" : pin.mediaType === "video" ? "video post" : pin.mediaType === "audio" ? "audio post" : "photo post";
     const summary = pin.description ? `\n\n${pin.description.slice(0, 240)}${pin.description.length > 240 ? "…" : ""}` : "";
     return `Shared a Hi Photos ${kind}: ${pin.title}${summary}\n${getPinShareUrl(pin.id)}`;
   };
@@ -1095,6 +1097,7 @@ export default function App() {
       category = "Architecture",
       tags = [],
       videoUrl = "",
+      audioUrl = "",
       mediaType = "image",
       taggedUserIds = [],
       taggedUsers = []
@@ -1128,6 +1131,7 @@ export default function App() {
       category: category || "Architecture",
       tags: Array.isArray(tags) ? tags : [],
       videoUrl: videoUrl ? videoUrl.trim() : "",
+      audioUrl: audioUrl ? audioUrl.trim() : "",
       mediaType: mediaType || "image",
       authorId: user.id,
       authorName: user.displayName || "Creations Explorer",
@@ -1165,7 +1169,7 @@ export default function App() {
     taggedUserIds.forEach((targetId: string) => globalPostAudience.delete(targetId));
     globalPostAudience.forEach(targetId => createNotification(targetId, {
       type: "post",
-      title: `${user.displayName || "A creator"} posted a new ${newPin.mediaType === "text" ? "text update" : "photo"}`,
+      title: `${user.displayName || "A creator"} posted a new ${newPin.mediaType === "text" ? "text update" : newPin.mediaType === "video" ? "video" : newPin.mediaType === "audio" ? "audio" : "photo"}`,
       message: newPin.title,
       pinId
     }));
