@@ -14,7 +14,8 @@ import {
 } from "../supabase";
 import { auth, db, handleSupabaseError, OperationType } from "../supabase";
 import { formatCompactCount } from "../utils/formatCounts";
-import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign, FileText } from "lucide-react";
+import { useResolvedMediaUrl } from "../utils/mediaStorage";
+import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign, FileText, Music } from "lucide-react";
 
 interface PinDetailModalProps {
   pinId: string;
@@ -66,6 +67,9 @@ export default function PinDetailModal({
 
   // Retrieve current active Pin from the catalog
   const pin = pinsCatalog.find((p) => p.id === pinId);
+  const resolvedImageUrl = useResolvedMediaUrl(pin?.imageUrl);
+  const resolvedVideoUrl = useResolvedMediaUrl(pin?.videoUrl);
+  const resolvedAudioUrl = useResolvedMediaUrl(pin?.audioUrl);
 
   // Load comments in real-time
   useEffect(() => {
@@ -215,9 +219,9 @@ export default function PinDetailModal({
   const handleDownload = () => {
     // Elegant download simulation/link opening
     const link = document.createElement("a");
-    link.href = pin.imageUrl;
+    link.href = pin.mediaType === "video" ? (resolvedVideoUrl || pin.videoUrl || pin.imageUrl) : pin.mediaType === "audio" ? (resolvedAudioUrl || pin.audioUrl || pin.imageUrl) : (resolvedImageUrl || pin.imageUrl);
     link.target = "_blank";
-    link.download = `${pin.title}.jpg`;
+    link.download = `${pin.title || "hi-photos-post"}`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -312,14 +316,25 @@ export default function PinDetailModal({
               </div>
             ) : pin.mediaType === "video" && pin.videoUrl ? (
               <video
-                src={pin.videoUrl}
+                src={resolvedVideoUrl || pin.videoUrl}
                 controls
                 autoPlay
                 className="w-full h-full max-h-[750px] object-contain"
               />
+            ) : pin.mediaType === "audio" && pin.audioUrl ? (
+              <div className="m-6 w-full max-w-md rounded-[2rem] border border-purple-400/20 bg-linear-to-br from-purple-950 via-fuchsia-900 to-black p-8 text-left text-white shadow-2xl">
+                <div className="mb-5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-white shadow-xs">
+                  <Music size={11} /> Audio Post
+                </div>
+                <h2 className="text-3xl font-black leading-tight break-words">{pin.title}</h2>
+                {pin.description && (
+                  <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-white/80 break-words">{pin.description}</p>
+                )}
+                <audio src={resolvedAudioUrl || pin.audioUrl} controls autoPlay className="mt-8 w-full" />
+              </div>
             ) : (
               <img
-                src={imageFailed ? fallbackImage : (pin.imageUrl || fallbackImage)}
+                src={imageFailed ? fallbackImage : (resolvedImageUrl || pin.imageUrl || fallbackImage)}
                 alt={pin.title}
                 className="w-full h-full object-contain max-h-[750px] bg-neutral-950"
                 referrerPolicy="no-referrer"
@@ -328,7 +343,7 @@ export default function PinDetailModal({
             )}
             {/* 4K/HD Tag indicator */}
             <span className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-xs text-[10px] uppercase font-bold text-white px-2.5 py-1 rounded-full tracking-widest border border-white/20 shadow-xs">
-              {pin.mediaType === "text" ? "Shareable Text Card" : (imageFailed ? "Fallback preview loaded" : (pin.mediaType === "video" ? "UHD 4K Video Assets" : "UHD 4K Reference"))}
+              {pin.mediaType === "text" ? "Shareable Text Card" : (imageFailed ? "Fallback preview loaded" : (pin.mediaType === "video" ? "UHD 4K Video Assets" : pin.mediaType === "audio" ? "High Fidelity Audio" : "UHD 4K Reference"))}
             </span>
           </div>
 
@@ -341,7 +356,7 @@ export default function PinDetailModal({
                 <button
                   id="detail-dl-btn"
                   onClick={handleDownload}
-                  title="Download Image"
+                  title="Download Media"
                   className="p-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full transition-colors cursor-pointer"
                 >
                   <Download size={16} />
