@@ -31,6 +31,7 @@ import AdminDashboard from "./components/AdminDashboard";
 import { motion } from "motion/react";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 import { realtimeSocket } from "./utils/realtimeSocket";
+import { normalizePin } from "./utils/pinDisplay";
 
 // Icons
 import {
@@ -783,7 +784,7 @@ export default function App() {
     ...apiPins.filter((p) => !profilePinIds.has(p.id)),
     ...INITIAL_PINS.filter((p) => !profilePinIds.has(p.id) && !apiPinIds.has(p.id)),
     ...infinityPins.filter((ip) => !profilePinIds.has(ip.id) && !apiPinIds.has(ip.id) && !INITIAL_PINS.some(p => p.id === ip.id))
-  ];
+  ].map(normalizePin);
 
   const pinAuthorProfiles: UserProfile[] = pinsCatalog
     .filter(pin => pin.authorId && pin.authorName)
