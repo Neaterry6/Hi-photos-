@@ -50,7 +50,6 @@ interface CommunityChatroomProps {
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
   directMessageTarget?: any | null;
   onResetDirectMessageTarget?: () => void;
-  onNotifyUser?: (targetUserId: string, payload: any) => void;
   usersCatalog?: UserProfile[];
 }
 
@@ -116,7 +115,6 @@ export default function CommunityChatroom({
   onViewUserProfile,
   directMessageTarget = null,
   onResetDirectMessageTarget,
-  onNotifyUser,
   usersCatalog = []
 }: CommunityChatroomProps) {
   const user = auth.currentUser;
@@ -660,14 +658,6 @@ export default function CommunityChatroom({
     } catch (err) {
       console.warn("DM saved locally because Supabase write is unavailable:", err);
     }
-
-    onNotifyUser?.(selectedActiveUser.id, {
-      id: `notif_msg_${newMessageDocId}`,
-      type: "message",
-      title: `${user.displayName || "Someone"} sent you a message`,
-      message: defaultText,
-      profileUserId: user.uid
-    });
 
     const isChattingWithAI = selectedActiveUser.id === "ai_assistant";
     if (defaultText.toLowerCase().includes("@ai") || isChattingWithAI) {

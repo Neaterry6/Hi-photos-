@@ -13,11 +13,19 @@ import {
   UserPlus,
   UserCheck,
   ExternalLink,
-  Hand
+  Hand,
+  X
 } from "lucide-react";
 import { UserProfile, Board, Pin } from "../types";
 import BoardView from "./BoardView";
 import { formatCompactCount } from "../utils/formatCounts";
+
+type FollowRelationship = {
+  id?: string;
+  followerId: string;
+  followingId: string;
+  createdAt?: string;
+};
 
 interface ProfileLayoutProps {
   user: UserProfile | null;
@@ -41,6 +49,9 @@ interface ProfileLayoutProps {
   followingCount?: number;
   onPokeUser?: (targetUser: UserProfile) => void;
   profileShareUrl?: string;
+  allUsersList?: UserProfile[];
+  followsCatalog?: FollowRelationship[];
+  onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
 }
 
 export default function ProfileLayout({
@@ -63,11 +74,15 @@ export default function ProfileLayout({
   followerCount = 0,
   followingCount = 0,
   onPokeUser,
-  profileShareUrl
+  profileShareUrl,
+  allUsersList = [],
+  followsCatalog = [],
+  onViewUserProfile
 }: ProfileLayoutProps) {
   const [profileSubTab, setProfileSubTab] = useState<"created" | "saved">("created");
   const [bioExpanded, setBioExpanded] = useState(false);
   const [storyViewer, setStoryViewer] = useState<any | null>(null);
+  const [socialListType, setSocialListType] = useState<"followers" | "following" | null>(null);
 
   const activeProfile = viewingUserProfile || user;
 
@@ -117,6 +132,49 @@ export default function ProfileLayout({
       const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return bTime - aTime;
     });
+
+  const getUserById = (userId: string) => allUsersList.find((candidate) => candidate.id === userId);
+  const getDisplayProfile = (userId: string): UserProfile => {
+    const knownUser = getUserById(userId);
+    if (knownUser) return knownUser;
+    return {
+      id: userId,
+      displayName: "Hi Photos User",
+      photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${userId}`,
+      bio: "Hi Photos creator",
+      createdAt: new Date().toISOString(),
+    };
+  };
+  const uniqueRelationshipProfiles = (relationshipIds: string[]) => {
+    const seen = new Set<string>();
+    return relationshipIds
+      .filter((userId) => {
+        if (!userId || seen.has(userId)) return false;
+        seen.add(userId);
+        return true;
+      })
+      .map(getDisplayProfile);
+  };
+  const followerProfiles = uniqueRelationshipProfiles(
+    followsCatalog
+      .filter((follow) => follow.followingId === activeProfile.id)
+      .map((follow) => follow.followerId)
+  );
+  const followingProfiles = uniqueRelationshipProfiles(
+    followsCatalog
+      .filter((follow) => follow.followerId === activeProfile.id)
+      .map((follow) => follow.followingId)
+  );
+  const socialProfiles = socialListType === "followers" ? followerProfiles : followingProfiles;
+  const socialTitle = socialListType === "followers" ? "Followers" : "Following";
+  const socialEmptyText = socialListType === "followers"
+    ? "No follower profiles are available yet."
+    : "No followed profiles are available yet.";
+
+  const handleOpenSocialProfile = (profile: UserProfile) => {
+    setSocialListType(null);
+    onViewUserProfile?.(profile.id, profile.displayName || "Hi Photos User", profile.photoURL);
+  };
 
   const profileUrl = profileShareUrl || `${window.location.origin}${window.location.pathname}?userId=${encodeURIComponent(activeProfile.id)}`;
 
@@ -238,8 +296,24 @@ export default function ProfileLayout({
           </div>
 
           {/* Stats count row from Pinterest ui */}
-          <div className="text-xs text-gray-400 font-semibold mb-4 select-none">
-            {formatCompactCount(followerCount)} {followerCount === 1 ? "follower" : "followers"} · {formatCompactCount(followingCount)} following
+          <div className="mb-4 flex items-center justify-center gap-2 text-xs text-gray-400 font-semibold select-none">
+            <button
+              type="button"
+              onClick={() => setSocialListType("followers")}
+              className="rounded-full px-2 py-1 hover:bg-red-500/10 hover:text-red-650 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 cursor-pointer transition-colors"
+              aria-label="Show followers"
+            >
+              <span className="font-black text-gray-700 dark:text-gray-200">{formatCompactCount(followerCount)}</span> {followerCount === 1 ? "follower" : "followers"}
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setSocialListType("following")}
+              className="rounded-full px-2 py-1 hover:bg-red-500/10 hover:text-red-650 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 cursor-pointer transition-colors"
+              aria-label="Show following"
+            >
+              <span className="font-black text-gray-700 dark:text-gray-200">{formatCompactCount(followingCount)}</span> following
+            </button>
           </div>
 
           {/* Bio line with expander */}
@@ -431,6 +505,68 @@ export default function ProfileLayout({
         </div>
 
       </div>
+      {socialListType && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="profile-social-list-title">
+          <div className={`w-full max-w-md overflow-hidden rounded-3xl shadow-2xl border ${
+            currentTheme === "dark"
+              ? "bg-neutral-950 border-neutral-800 text-white"
+              : "bg-white border-gray-150 text-gray-950"
+          }`}>
+            <div className={`flex items-center justify-between border-b p-4 ${currentTheme === "dark" ? "border-neutral-800" : "border-gray-100"}`}>
+              <div>
+                <h3 id="profile-social-list-title" className="text-sm font-black tracking-tight">{socialTitle}</h3>
+                <p className="mt-0.5 text-[10px] font-semibold text-gray-400">Tap a person to view their profile.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSocialListType(null)}
+                className={`rounded-full p-2 transition-colors cursor-pointer ${currentTheme === "dark" ? "bg-neutral-900 hover:bg-neutral-800" : "bg-gray-100 hover:bg-gray-200"}`}
+                aria-label="Close social list"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="max-h-[60vh] overflow-y-auto p-3">
+              {socialProfiles.length === 0 ? (
+                <div className={`rounded-2xl border border-dashed p-6 text-center ${currentTheme === "dark" ? "border-neutral-800 bg-neutral-900/70" : "border-gray-150 bg-gray-50"}`}>
+                  <p className="text-xs font-bold text-gray-500">{socialEmptyText}</p>
+                  <p className="mt-1 text-[10px] text-gray-400">Real follow connections will show here as soon as people follow each other.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {socialProfiles.map((profile) => (
+                    <button
+                      key={`${socialListType}-${profile.id}`}
+                      type="button"
+                      onClick={() => handleOpenSocialProfile(profile)}
+                      className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-all cursor-pointer hover:scale-[1.01] ${
+                        currentTheme === "dark"
+                          ? "hover:bg-neutral-900 border border-neutral-900"
+                          : "hover:bg-red-50 border border-transparent hover:border-red-100"
+                      }`}
+                    >
+                      <img
+                        src={profile.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${profile.id}`}
+                        alt={profile.displayName || "Hi Photos User"}
+                        className="h-11 w-11 rounded-full object-cover border border-white/60 bg-gray-100 shadow-xs"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = `https://api.dicebear.com/7.x/adventurer/svg?seed=${profile.id}`; }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-black">{profile.displayName || "Hi Photos User"}</p>
+                        <p className="truncate text-[10px] font-semibold text-gray-400">hi-photos/{(profile.displayName || profile.id).toLowerCase().replace(/\s+/g, "")}</p>
+                      </div>
+                      <ExternalLink size={14} className="shrink-0 text-red-500" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {storyViewer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
           <div className="w-full max-w-sm overflow-hidden rounded-3xl bg-black text-white shadow-2xl">

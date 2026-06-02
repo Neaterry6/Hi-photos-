@@ -526,7 +526,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                       <Sparkles className="text-red-500 animate-pulse w-5 h-5" />
                     </div>
                     <span className="text-[11px] font-bold text-gray-800 mt-4 block">Optimizing Media</span>
-                    <span className="text-[9px] text-gray-400 mt-1 block leading-tight">Processing and compressing dynamic asset strings...</span>
+                    <span className="text-[9px] text-gray-400 mt-1 block leading-tight">Uploading and optimizing videos with FFmpeg...</span>
                     
                     {/* Progress Bar Animation */}
                     <div className="w-24 bg-gray-100 h-1 rounded-full overflow-hidden mt-3">
@@ -551,6 +551,8 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                   <video
                     src={resolvedVideoUrl}
                     controls
+                    playsInline
+                    preload="metadata"
                     className="w-full h-full object-cover rounded-xl"
                   />
                 ) : mediaType === "audio" && resolvedAudioUrl.trim() ? (
@@ -626,9 +628,9 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                         )}
                       </div>
                       <span className="text-xs font-semibold text-gray-700">
-                        {processingMedia ? "Compressing & parsing file asset..." : "Tap to upload from your device"}
+                        {processingMedia ? "Uploading & optimizing media..." : "Tap to upload from your device"}
                       </span>
-                      <span className="text-[10px] text-gray-450 mt-1">Photos work best. Large photos, videos, and audio files are supported.</span>
+                      <span className="text-[10px] text-gray-450 mt-1">Large videos are optimized to playable MP4 when the server has FFmpeg.</span>
                       <input
                         type="file"
                         accept="image/*,video/*,audio/*"
