@@ -15,6 +15,7 @@ import {
 import { auth, db, handleSupabaseError, OperationType } from "../supabase";
 import { formatCompactCount } from "../utils/formatCounts";
 import { useResolvedMediaUrl } from "../utils/mediaStorage";
+import { getSafeDisplayName, getSafeInitial } from "../utils/pinDisplay";
 import { Heart, Send, Check, Download, ArrowLeft, Trash2, Share2, Flag, ShieldAlert, ImageOff, AtSign, FileText, Music } from "lucide-react";
 
 interface PinDetailModalProps {
@@ -141,10 +142,12 @@ export default function PinDetailModal({
   };
 
   const relatedPins = getRelatedPins();
+  const authorName = getSafeDisplayName(pin.authorName);
+  const authorInitial = getSafeInitial(authorName);
   const likesTotal = Math.max(pin.likedBy?.length || 0, pin.likesCount || 0);
   const commentsTotal = comments.length + (pin.commentBoostCount || 0);
   const getCommentAuthorProfile = (comment: PinComment) => usersCatalog.find(u => u.id === comment.userId);
-  const getCommentAuthorName = (comment: PinComment) => getCommentAuthorProfile(comment)?.displayName || comment.userName || "Hi Photos user";
+  const getCommentAuthorName = (comment: PinComment) => getSafeDisplayName(getCommentAuthorProfile(comment)?.displayName || comment.userName, "Hi Photos user");
   const getCommentAuthorAvatar = (comment: PinComment) => getCommentAuthorProfile(comment)?.photoURL || comment.userAvatar;
 
   // Dynamically sort the related pins based on selected filter ("default", "newest" or "liked")
@@ -475,25 +478,25 @@ export default function PinDetailModal({
                   className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
                   onClick={() => {
                     if (onViewUserProfile) {
-                      onViewUserProfile(pin.authorId, pin.authorName, pin.authorAvatar);
+                      onViewUserProfile(pin.authorId, authorName, pin.authorAvatar);
                     }
                   }}
                 >
                   {pin.authorAvatar ? (
                     <img
                       src={pin.authorAvatar}
-                      alt={pin.authorName}
+                      alt={authorName}
                       className="w-10 h-10 rounded-full object-cover shrink-0"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
                     <div className="w-10 h-10 rounded-full bg-red-600 text-white flex items-center justify-center font-bold text-sm shrink-0 uppercase">
-                      {pin.authorName[0]}
+                      {authorInitial}
                     </div>
                   )}
                   <div>
                     <h4 className="text-xs font-semibold text-gray-800">
-                      {pin.authorName}
+                      {authorName}
                     </h4>
                     <p className="text-[10px] text-gray-400 mt-0.5 font-mono">
                       {new Date(pin.createdAt).toLocaleDateString()}
@@ -658,7 +661,7 @@ export default function PinDetailModal({
                             className="w-7 h-7 rounded-full bg-red-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 uppercase cursor-pointer hover:opacity-80"
                             onClick={() => onViewUserProfile?.(comment.userId, authorName)}
                           >
-                            {authorName[0]}
+                            {getSafeInitial(authorName, "Hi Photos user")}
                           </div>
                         )}
                         <div className="grow pr-6">
@@ -790,7 +793,7 @@ export default function PinDetailModal({
                     {rp.title}
                   </h3>
                   <div className="flex items-center justify-between gap-1 mt-1 text-[9px] text-gray-400 font-mono uppercase tracking-wider">
-                    <span className="truncate">{rp.category} • by {rp.authorName}</span>
+                    <span className="truncate">{rp.category} • by {getSafeDisplayName(rp.authorName)}</span>
                     <span className="shrink-0 text-red-500 font-semibold bg-red-50 px-1.5 py-0.5 rounded-md">
                       ♥ {Math.max(rp.likedBy?.length || 0, rp.likesCount || 0)}
                     </span>
