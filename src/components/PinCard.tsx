@@ -4,6 +4,7 @@ import { Heart, Folder, Check, Download, ImageOff, Share2, FileText, Music } fro
 import { auth } from "../supabase";
 import { formatCompactCount } from "../utils/formatCounts";
 import { useResolvedMediaUrl } from "../utils/mediaStorage";
+import { getSafeDisplayName, getSafeInitial } from "../utils/pinDisplay";
 
 interface PinCardProps {
   pin: Pin;
@@ -23,6 +24,8 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
   const user = auth.currentUser;
   const [imageFailed, setImageFailed] = useState(false);
   const fallbackImage = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=900&q=80";
+  const authorName = getSafeDisplayName(pin.authorName);
+  const authorInitial = getSafeInitial(authorName);
   const resolvedImageUrl = useResolvedMediaUrl(pin.imageUrl);
   const resolvedVideoUrl = useResolvedMediaUrl(pin.videoUrl);
   const resolvedAudioUrl = useResolvedMediaUrl(pin.audioUrl);
@@ -250,24 +253,24 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
               onClick={(e) => {
                 e.stopPropagation();
                 if (onViewUserProfile) {
-                  onViewUserProfile(pin.authorId, pin.authorName, pin.authorAvatar);
+                  onViewUserProfile(pin.authorId, authorName, pin.authorAvatar);
                 }
               }}
             >
               {pin.authorAvatar ? (
                 <img
                   src={pin.authorAvatar}
-                  alt={pin.authorName}
+                  alt={authorName}
                   className="w-6 h-6 rounded-full object-cover border border-white/20 shrink-0"
                   referrerPolicy="no-referrer"
                 />
               ) : (
                 <div className="w-6 h-6 rounded-full bg-red-500 flex items-center justify-center font-bold text-[10px] shrink-0">
-                  {pin.authorName[0]}
+                  {authorInitial}
                 </div>
               )}
               <span className="text-xs font-medium truncate drop-shadow-sm">
-                {pin.authorName}
+                {authorName}
               </span>
             </div>
 
@@ -331,24 +334,24 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onViewUserProfile?.(pin.authorId, pin.authorName, pin.authorAvatar);
+            onViewUserProfile?.(pin.authorId, authorName, pin.authorAvatar);
           }}
           className="mt-1 flex max-w-full items-center gap-1.5 text-[10px] font-semibold text-gray-500 hover:text-red-600 transition-colors cursor-pointer"
-          title={`View ${pin.authorName}'s profile`}
+          title={`View ${authorName}'s profile`}
         >
           {pin.authorAvatar ? (
             <img
               src={pin.authorAvatar}
-              alt={pin.authorName}
+              alt={authorName}
               className="h-4 w-4 rounded-full object-cover border border-gray-100 shrink-0"
               referrerPolicy="no-referrer"
             />
           ) : (
             <span className="h-4 w-4 rounded-full bg-red-500 text-white flex items-center justify-center text-[8px] font-bold shrink-0">
-              {pin.authorName[0]}
+              {authorInitial}
             </span>
           )}
-          <span className="truncate">{pin.authorName}</span>
+          <span className="truncate">{authorName}</span>
         </button>
         {pin.category && (
           <p className="text-[10px] font-medium text-gray-400 mt-0.5 uppercase tracking-wide">
