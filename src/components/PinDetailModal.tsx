@@ -1,3 +1,4 @@
+import { safeStorage } from "../utils/browserStorage";
 import React, { useState, useEffect } from "react";
 import { Pin, PinComment, Board, UserProfile } from "../types";
 import { 
@@ -72,7 +73,7 @@ export default function PinDetailModal({
 
     const localKey = `hi_photo_pin_comments_${pinId}`;
     try {
-      const localComments = JSON.parse(localStorage.getItem(localKey) || "[]");
+      const localComments = JSON.parse(safeStorage.getItem(localKey) || "[]");
       if (Array.isArray(localComments)) setComments(localComments);
     } catch {
       setComments([]);
@@ -88,7 +89,7 @@ export default function PinDetailModal({
       });
       setComments(prev => {
         const merged = [...loaded, ...prev].filter((comment, index, arr) => arr.findIndex(c => c.id === comment.id) === index);
-        localStorage.setItem(localKey, JSON.stringify(merged));
+        safeStorage.setItem(localKey, JSON.stringify(merged));
         return merged;
       });
     }, (error) => {
@@ -176,7 +177,7 @@ export default function PinDetailModal({
 
     setComments(prev => {
       const next = [commentPayload, ...prev];
-      localStorage.setItem(`hi_photo_pin_comments_${pinId}`, JSON.stringify(next));
+      safeStorage.setItem(`hi_photo_pin_comments_${pinId}`, JSON.stringify(next));
       return next;
     });
     setNewCommentText("");
@@ -194,7 +195,7 @@ export default function PinDetailModal({
     const path = `pins/${pinId}/comments/${commentDocId}`;
     setComments(prev => {
       const next = prev.filter(comment => comment.id !== commentDocId);
-      localStorage.setItem(`hi_photo_pin_comments_${pinId}`, JSON.stringify(next));
+      safeStorage.setItem(`hi_photo_pin_comments_${pinId}`, JSON.stringify(next));
       return next;
     });
     try {

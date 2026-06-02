@@ -1,3 +1,4 @@
+import { safeStorage } from "../utils/browserStorage";
 import React, { useState } from "react";
 import { 
   ArrowLeft, 
@@ -90,7 +91,7 @@ export default function ProfileLayout({
     ? activeProfile.displayName.toLowerCase().replace(/\s+/g, "")
     : `user_${cleanEmailPrefix}`;
   const storedPinterest = typeof window !== "undefined" 
-    ? localStorage.getItem(`hi_photo_pinterest_acc_${activeProfile.id}`) || localStorage.getItem("hi_photo_pinterest_acc") || ""
+    ? safeStorage.getItem(`hi_photo_pinterest_acc_${activeProfile.id}`) || safeStorage.getItem("hi_photo_pinterest_acc") || ""
     : "";
   const pinterestHandle = (activeProfile.pinterestUrl || storedPinterest).trim().replace(/^@/, "");
   const pinterestHref = pinterestHandle.startsWith("http")
@@ -100,7 +101,7 @@ export default function ProfileLayout({
   // Filter Pins (sorted chronological newest-first)
   const profileStories = (() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("hi_photo_stories") || "[]");
+      const parsed = JSON.parse(safeStorage.getItem("hi_photo_stories") || "[]");
       return Array.isArray(parsed)
         ? parsed.filter((story: any) => story.authorId === activeProfile.id).sort((a: any, b: any) => (b.createdAt || "").localeCompare(a.createdAt || ""))
         : [];

@@ -1,3 +1,4 @@
+import { safeStorage } from "../utils/browserStorage";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { ChatMessage, UserProfile } from "../types";
 import { 
@@ -120,11 +121,11 @@ export default function CommunityChatroom({
 }: CommunityChatroomProps) {
   const user = auth.currentUser;
   const [activeMode, setActiveMode] = useState<"groups" | "dms">("dms");
-  const [theme, setTheme] = useState<"light" | "dark">(() => localStorage.getItem("hi_photo_chat_theme") === "dark" ? "dark" : "light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => safeStorage.getItem("hi_photo_chat_theme") === "dark" ? "dark" : "light");
   const isDark = theme === "dark";
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    const saved = localStorage.getItem("hi_photo_lounge_messages");
+    const saved = safeStorage.getItem("hi_photo_lounge_messages");
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
@@ -165,7 +166,7 @@ export default function CommunityChatroom({
   const [dmReplyTo, setDmReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [activeCall, setActiveCall] = useState<any | null>(null);
   const usersCatalogKey = usersCatalog.map((catalogUser) => catalogUser.id).sort().join("|");
-  const [blockedIds, setBlockedIds] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("hi_photo_blocked_users") || "[]"); } catch { return []; } });
+  const [blockedIds, setBlockedIds] = useState<string[]>(() => { try { return JSON.parse(safeStorage.getItem("hi_photo_blocked_users") || "[]"); } catch { return []; } });
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const dmEndRef = useRef<HTMLDivElement>(null);
@@ -189,7 +190,7 @@ export default function CommunityChatroom({
 
   const readDmMessagesByChatId = (chatId: string) => {
     try {
-      const parsed = JSON.parse(localStorage.getItem(`hi_photo_dm_${chatId}`) || "[]");
+      const parsed = JSON.parse(safeStorage.getItem(`hi_photo_dm_${chatId}`) || "[]");
       return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
@@ -237,7 +238,7 @@ export default function CommunityChatroom({
     const cached = readDmMessagesByChatId(message.chatId);
     const next = [...cached.filter((item) => item.id !== message.id), message]
       .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
-    localStorage.setItem(key, JSON.stringify(next));
+    safeStorage.setItem(key, JSON.stringify(next));
   };
 
   const upsertDmMessage = (message: any) => {
@@ -251,7 +252,7 @@ export default function CommunityChatroom({
   };
 
   useEffect(() => {
-    localStorage.setItem("hi_photo_chat_theme", theme);
+    safeStorage.setItem("hi_photo_chat_theme", theme);
   }, [theme]);
 
   useEffect(() => {
@@ -270,7 +271,7 @@ export default function CommunityChatroom({
       setMessages(prev => {
         const next = [...prev.filter((item) => item.id !== message.id), message]
           .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
-        localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(next));
+        safeStorage.setItem("hi_photo_lounge_messages", JSON.stringify(next));
         return next;
       });
     });
@@ -328,7 +329,7 @@ export default function CommunityChatroom({
       snapshot.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() } as ChatMessage));
       if (msgs.length > 0) {
         setMessages(msgs);
-        localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(msgs));
+        safeStorage.setItem("hi_photo_lounge_messages", JSON.stringify(msgs));
       }
     }, (error) => {
       console.warn("Supabase connection: chatroom lounge offline mode.", error);
@@ -398,7 +399,7 @@ export default function CommunityChatroom({
     const chatId = [user.uid, selectedActiveUser.id].sort().join("_");
     const localDmKey = `hi_photo_dm_${chatId}`;
     try {
-      const localMessages = JSON.parse(localStorage.getItem(localDmKey) || "[]");
+      const localMessages = JSON.parse(safeStorage.getItem(localDmKey) || "[]");
       if (Array.isArray(localMessages)) setDmMessagesList(localMessages);
     } catch {
       setDmMessagesList([]);
@@ -410,7 +411,7 @@ export default function CommunityChatroom({
       snapshot.forEach((docSnap) => msgs.push({ id: docSnap.id, ...docSnap.data() }));
       setDmMessagesList(prev => {
         const merged = mergeUniqueMessages([...prev, ...msgs]);
-        localStorage.setItem(localDmKey, JSON.stringify(merged));
+        safeStorage.setItem(localDmKey, JSON.stringify(merged));
         return merged;
       });
     }, (err) => console.warn("Direct messages query failed:", err));
@@ -465,7 +466,7 @@ export default function CommunityChatroom({
     });
 
     if (user?.uid) {
-      Object.keys(localStorage)
+      safeStorage.keys()
         .filter((key) => key.startsWith("hi_photo_dm_") && key.includes(user.uid))
         .forEach((key) => {
           readDmMessagesByChatId(key.replace("hi_photo_dm_", "")).forEach((message) => {
@@ -512,7 +513,7 @@ export default function CommunityChatroom({
   const toggleBlockUser = (targetId: string) => {
     setBlockedIds(prev => {
       const next = prev.includes(targetId) ? prev.filter(id => id !== targetId) : [...prev, targetId];
-      localStorage.setItem("hi_photo_blocked_users", JSON.stringify(next));
+      safeStorage.setItem("hi_photo_blocked_users", JSON.stringify(next));
       return next;
     });
   };
@@ -587,7 +588,7 @@ export default function CommunityChatroom({
     setLoungeReplyTo(null);
     setMessages(prev => {
       const combined = [...prev, payload];
-      localStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
+      safeStorage.setItem("hi_photo_lounge_messages", JSON.stringify(combined));
       return combined;
     });
 
@@ -725,7 +726,7 @@ export default function CommunityChatroom({
 
   const readStories = (): any[] => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("hi_photo_stories") || "[]");
+      const parsed = JSON.parse(safeStorage.getItem("hi_photo_stories") || "[]");
       return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
@@ -733,7 +734,7 @@ export default function CommunityChatroom({
   };
 
   const writeStories = (stories: any[]) => {
-    localStorage.setItem("hi_photo_stories", JSON.stringify(stories));
+    safeStorage.setItem("hi_photo_stories", JSON.stringify(stories));
   };
 
   const getStoriesForUser = (targetId: string) => readStories()
@@ -1328,7 +1329,7 @@ export default function CommunityChatroom({
             <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold">DM settings</h3><button onClick={() => setSettingsOpen(false)} className="rounded-full p-2 hover:bg-gray-100"><X size={16} /></button></div>
             <div className="space-y-2 text-xs">
               <button onClick={() => setTheme(prev => prev === "dark" ? "light" : "dark")} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Toggle chat theme</button>
-              <button onClick={() => { localStorage.removeItem(selectedActiveUser && user ? `hi_photo_dm_${[user.uid, selectedActiveUser.id].sort().join("_")}` : ""); setDmMessagesList([]); }} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Clear this chat locally</button>
+              <button onClick={() => { safeStorage.removeItem(selectedActiveUser && user ? `hi_photo_dm_${[user.uid, selectedActiveUser.id].sort().join("_")}` : ""); setDmMessagesList([]); }} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Clear this chat locally</button>
               <button onClick={() => selectedActiveUser && handleProfileOrStatus(selectedActiveUser)} className="w-full rounded-2xl border px-4 py-3 text-left font-bold">Open profile/status</button>
               {selectedActiveUser && <button onClick={() => toggleBlockUser(selectedActiveUser.id)} className="w-full rounded-2xl border px-4 py-3 text-left font-bold text-red-600">{isBlocked(selectedActiveUser.id) ? "Unblock this user" : "Block this user"}</button>}
             </div>

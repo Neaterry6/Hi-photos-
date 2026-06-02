@@ -1,3 +1,4 @@
+import { safeStorage } from "../utils/browserStorage";
 import React, { useState } from "react";
 import { 
   ChevronRight, 
@@ -80,8 +81,8 @@ export default function SettingsPanel({
   const [view, setView] = useState<SettingsView>("main");
   const [publicProfile, setPublicProfile] = useState(true);
   const [pinterestAccount, setPinterestAccount] = useState(() => {
-    if (user?.id) return localStorage.getItem(`hi_photo_pinterest_acc_${user.id}`) || user.pinterestUrl || "";
-    return localStorage.getItem("hi_photo_pinterest_acc") || "";
+    if (user?.id) return safeStorage.getItem(`hi_photo_pinterest_acc_${user.id}`) || user.pinterestUrl || "";
+    return safeStorage.getItem("hi_photo_pinterest_acc") || "";
   });
   
   // Custom states for interactive simulation
@@ -95,8 +96,8 @@ export default function SettingsPanel({
   const handleSavePinterest = (e: React.FormEvent) => {
     e.preventDefault();
     const normalized = pinterestAccount.trim().replace(/^@/, "");
-    if (user?.id) localStorage.setItem(`hi_photo_pinterest_acc_${user.id}`, normalized);
-    localStorage.setItem("hi_photo_pinterest_acc", normalized);
+    if (user?.id) safeStorage.setItem(`hi_photo_pinterest_acc_${user.id}`, normalized);
+    safeStorage.setItem("hi_photo_pinterest_acc", normalized);
     setPinterestAccount(normalized);
     alert("Pinterest account linked successfully!");
     setView("main");
