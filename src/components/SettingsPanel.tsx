@@ -567,12 +567,13 @@ export default function SettingsPanel({
             }} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-400 uppercase mb-1.5">
-                  Display Name
+                  Public Username
                 </label>
                 <input
                   type="text"
                   required
-                  value={displayNameInput}
+                  disabled={Boolean(user?.profileDetailsLocked)}
+                  value={user?.profileDetailsLocked && user.username ? user.username : displayNameInput}
                   onChange={(e) => setDisplayNameInput(e.target.value)}
                   className={`w-full px-4 py-2.5 rounded-xl border text-sm focus:outline-hidden focus:ring-1 focus:ring-red-500 ${
                     currentTheme === "dark" 
@@ -580,6 +581,9 @@ export default function SettingsPanel({
                       : "bg-white border-gray-200 text-gray-950"
                   }`}
                 />
+                {user?.profileDetailsLocked && (
+                  <p className="mt-1 text-[10px] text-gray-400">Your username is locked after signup so other users always see and search the same name.</p>
+                )}
               </div>
 
               <div>
