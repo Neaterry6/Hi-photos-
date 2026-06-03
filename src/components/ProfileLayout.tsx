@@ -102,9 +102,11 @@ export default function ProfileLayout({
 
   // Derived attributes matching the exact screenshot look
   const cleanEmailPrefix = activeProfile.id?.substring(0, 8);
-  const rawUsername = activeProfile.displayName 
-    ? activeProfile.displayName.toLowerCase().replace(/\s+/g, "")
-    : `user_${cleanEmailPrefix}`;
+  const rawUsername = activeProfile.username
+    ? activeProfile.username.replace(/^@+/, "")
+    : activeProfile.displayName
+      ? activeProfile.displayName.toLowerCase().replace(/\s+/g, "")
+      : `user_${cleanEmailPrefix}`;
   const storedPinterest = typeof window !== "undefined" 
     ? safeStorage.getItem(`hi_photo_pinterest_acc_${activeProfile.id}`) || safeStorage.getItem("hi_photo_pinterest_acc") || ""
     : "";

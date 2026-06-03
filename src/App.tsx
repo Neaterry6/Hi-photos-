@@ -64,7 +64,10 @@ import {
   Sun,
   Bell,
   BellOff,
-  Share2
+  Share2,
+  CalendarDays,
+  MapPin,
+  AtSign
 } from "lucide-react";
 
 const MOBILE_BOTTOM_TABS = [
@@ -180,7 +183,7 @@ export default function App() {
       id: payload.id || `notif_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       targetUserId,
       actorId: user?.id || payload.actorId || "system",
-      actorName: user?.displayName || payload.actorName || "Hi Photos",
+      actorName: user?.username || user?.displayName || payload.actorName || "Hi Photos",
       actorAvatar: user?.photoURL || payload.actorAvatar || "",
       read: false,
       createdAt: new Date().toISOString(),
@@ -225,6 +228,11 @@ export default function App() {
   const [bioInput, setBioInput] = useState("");
   const [displayNameInput, setDisplayNameInput] = useState("");
   const [updatingProfile, setUpdatingProfile] = useState(false);
+  const [completionUsername, setCompletionUsername] = useState("");
+  const [completionDateOfBirth, setCompletionDateOfBirth] = useState("");
+  const [completionGender, setCompletionGender] = useState("");
+  const [completionLocation, setCompletionLocation] = useState("");
+  const [savingProfileCompletion, setSavingProfileCompletion] = useState(false);
 
   // View OTHER User Profiles
   const [viewingUserProfile, setViewingUserProfile] = useState<UserProfile | null>(null);
@@ -281,7 +289,9 @@ export default function App() {
     return data.data.url as string;
   };
 
+  const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 28);
   const normalizeUserSearchQuery = (value: string) => value.toLowerCase().trim().replace(/^@+/, "");
+  const isProfileIdentityComplete = (profile: UserProfile | null) => Boolean(profile?.username && profile?.dateOfBirth && profile?.gender && profile?.location && profile?.profileDetailsLocked);
 
   const extractProfileUserIdFromSearch = (value: string) => {
     const rawValue = value.trim();
@@ -315,6 +325,9 @@ export default function App() {
         const displayName = (u.displayName || "").toLowerCase();
         const compactDisplayName = displayName.replace(/\s+/g, "");
         const bio = (u.bio || "").toLowerCase();
+        const username = (u.username || "").toLowerCase();
+        const compactUsername = username.replace(/\s+/g, "");
+        const location = (u.location || "").toLowerCase();
         const email = (u.email || "").toLowerCase();
 
         if (urlUserId && userId === urlUserId.toLowerCase()) {
@@ -328,6 +341,9 @@ export default function App() {
         return (
           displayName.includes(queryLower) ||
           compactDisplayName.includes(compactQuery) ||
+          username.includes(queryLower) ||
+          compactUsername.includes(compactQuery) ||
+          location.includes(queryLower) ||
           bio.includes(queryLower) ||
           userId.includes(queryLower) ||
           email === queryLower
@@ -375,6 +391,9 @@ export default function App() {
             currentUserProfile = {
               id: supabaseUser.uid,
               displayName: supabaseUser.displayName || "Creations Explorer",
+              username: supabaseUser.displayName || undefined,
+              usernameLower: supabaseUser.displayName?.toLowerCase(),
+              profileDetailsLocked: false,
               photoURL: supabaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${supabaseUser.uid}`,
               bio: "Just exploring beautiful inspirations on hi photo.",
               email: supabaseUser.email || undefined,
@@ -420,6 +439,10 @@ export default function App() {
           writeLocalArray(LOCAL_KEYS.users, mergeById([currentUserProfile], storedUsers));
           setBioInput(currentUserProfile.bio || "");
           setDisplayNameInput(currentUserProfile.displayName || "");
+          setCompletionUsername(currentUserProfile.username || currentUserProfile.displayName || "");
+          setCompletionDateOfBirth(currentUserProfile.dateOfBirth || "");
+          setCompletionGender(currentUserProfile.gender || "");
+          setCompletionLocation(currentUserProfile.location || "");
           if (!initialAuth) {
             showToast(`Welcome to hi photo, ${currentUserProfile.displayName || "creator"}!`);
           }
@@ -994,7 +1017,7 @@ export default function App() {
       id: `share_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       text: getPinShareText(pin),
       senderId: user.id,
-      senderName: user.displayName || "Anonymous Creator",
+      senderName: user.username || user.displayName || "Anonymous Creator",
       senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.id}`,
       createdAt: new Date().toISOString()
     };
@@ -1037,10 +1060,10 @@ export default function App() {
       id: messageId,
       chatId,
       senderId: user.id,
-      senderName: user.displayName || "Explorer",
+      senderName: user.username || user.displayName || "Explorer",
       senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.id}`,
       receiverId: targetUser.id,
-      receiverName: targetUser.displayName || "Creator",
+      receiverName: targetUser.username || targetUser.displayName || "Creator",
       receiverAvatar: targetUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${targetUser.id}`,
       text: getPinShareText(pin),
       createdAt: new Date().toISOString()
@@ -1142,7 +1165,7 @@ export default function App() {
       audioUrl: audioUrl ? audioUrl.trim() : "",
       mediaType: mediaType || "image",
       authorId: user.id,
-      authorName: user.displayName || "Creations Explorer",
+      authorName: user.username || user.displayName || "Creations Explorer",
       authorAvatar: rawAvatar,
       likesCount: 0,
       likedBy: [],
@@ -1297,9 +1320,12 @@ export default function App() {
 
     setUpdatingProfile(true);
     const userDocRef = doc(db, "users", user.id);
+    const lockedPublicName = user.profileDetailsLocked && user.username ? user.username : (displayNameInput.trim() || user.displayName);
     const updatedProfile = {
       ...user,
-      displayName: displayNameInput.trim() || user.displayName,
+      displayName: lockedPublicName,
+      username: user.username || lockedPublicName,
+      usernameLower: (user.username || lockedPublicName).toLowerCase(),
       bio: bioInput.trim(),
       pinterestUrl: user.pinterestUrl || safeStorage.getItem(`hi_photo_pinterest_acc_${user.id}`) || safeStorage.getItem("hi_photo_pinterest_acc") || ""
     };
@@ -1307,6 +1333,8 @@ export default function App() {
     try {
       await updateDoc(userDocRef, {
         displayName: updatedProfile.displayName,
+        username: updatedProfile.username,
+        usernameLower: updatedProfile.usernameLower,
         bio: updatedProfile.bio,
         pinterestUrl: updatedProfile.pinterestUrl
       });
@@ -1316,6 +1344,58 @@ export default function App() {
       handleSupabaseError(err, OperationType.WRITE, `users/${user.id}`);
     } finally {
       setUpdatingProfile(false);
+    }
+  };
+
+  const handleCompleteRequiredProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    const username = normalizeUsername(completionUsername || user.username || user.displayName || "");
+    if (!username || !completionDateOfBirth || !completionGender || !completionLocation.trim()) {
+      showToast("Please complete username, date of birth, gender, and location before continuing.");
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const lockedProfile: UserProfile = {
+      ...user,
+      displayName: username,
+      username,
+      usernameLower: username.toLowerCase(),
+      dateOfBirth: completionDateOfBirth,
+      gender: completionGender,
+      location: completionLocation.trim(),
+      profileCompletedAt: user.profileCompletedAt || now,
+      profileDetailsLocked: true
+    };
+
+    setSavingProfileCompletion(true);
+    try {
+      await setDoc(doc(db, "users", user.id), lockedProfile, { merge: true });
+      await setDoc(doc(db, "usernames", username.toLowerCase()), {
+        id: username.toLowerCase(),
+        username,
+        userId: user.id,
+        createdAt: lockedProfile.profileCompletedAt
+      }, { merge: true });
+      await setDoc(doc(db, "users", user.id, "private", "info"), {
+        email: user.email || "",
+        emailVerified: user.emailVerified,
+        dateOfBirth: completionDateOfBirth,
+        gender: completionGender,
+        location: completionLocation.trim(),
+        updatedAt: now
+      }, { merge: true });
+      setUser(lockedProfile);
+      setDisplayNameInput(username);
+      setAllUsersList(prev => mergeById([lockedProfile], prev));
+      writeLocalArray(LOCAL_KEYS.users, mergeById([lockedProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
+      showToast("Profile details saved and locked. Other users can now find you by username.");
+    } catch (err) {
+      handleSupabaseError(err, OperationType.WRITE, `users/${user.id}`);
+    } finally {
+      setSavingProfileCompletion(false);
     }
   };
 
@@ -2516,6 +2596,64 @@ export default function App() {
       )}
 
       {/* 4. MAIN MODAL OVERLAYS */}
+
+      {user && !isProfileIdentityComplete(user) && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-gray-100 p-6 md:p-7 animate-scale-in">
+            <div className="text-center mb-5">
+              <div className="mx-auto w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center font-black text-xl">H</div>
+              <h2 className="mt-3 text-2xl font-display font-black text-gray-950">Complete your profile</h2>
+              <p className="mt-1 text-xs text-gray-500 leading-relaxed">Choose the permanent username and basic details that other Hi Photos users will see in messages, search, and profiles. These identity details are saved once and locked so they stay consistent.</p>
+            </div>
+            <form onSubmit={handleCompleteRequiredProfile} className="space-y-4">
+              <div>
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Username</label>
+                <div className="relative">
+                  <AtSign size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
+                  <input
+                    type="text"
+                    required
+                    value={completionUsername}
+                    onChange={(e) => setCompletionUsername(normalizeUsername(e.target.value))}
+                    placeholder="your_public_username"
+                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-red-600/40"
+                  />
+                </div>
+                <p className="mt-1 text-[10px] text-gray-400">This becomes your public name in DMs, profiles, and search.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Date of birth</label>
+                  <div className="relative">
+                    <CalendarDays size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
+                    <input type="date" required value={completionDateOfBirth} onChange={(e) => setCompletionDateOfBirth(e.target.value)} className="w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Gender</label>
+                  <select required value={completionGender} onChange={(e) => setCompletionGender(e.target.value)} className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-red-600/40">
+                    <option value="">Select</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Non-binary">Non-binary</option>
+                    <option value="Prefer not to say">Prefer not to say</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Location</label>
+                <div className="relative">
+                  <MapPin size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
+                  <input type="text" required value={completionLocation} onChange={(e) => setCompletionLocation(e.target.value)} placeholder="City, country" className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
+                </div>
+              </div>
+              <button type="submit" disabled={savingProfileCompletion} className="w-full rounded-2xl bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white py-3.5 text-sm font-black shadow-lg shadow-red-200 cursor-pointer">
+                {savingProfileCompletion ? "Saving profile..." : "Save locked profile details"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Auth Panel modal */}
       <AuthModal
