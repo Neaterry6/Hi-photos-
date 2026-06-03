@@ -3,7 +3,6 @@ import React, { useState } from "react";
 import { 
   ChevronRight, 
   ArrowLeft, 
-  ExternalLink, 
   Check, 
   User, 
   Lock, 
@@ -24,9 +23,11 @@ import {
   Info,
   Laptop,
   Camera,
-  Upload
+  Upload,
+  Send
 } from "lucide-react";
 import { UserProfile } from "../types";
+import SupportChatBox from "./SupportChatBox";
 
 export type SettingsView = 
   | "main" 
@@ -40,6 +41,9 @@ export type SettingsView =
   | "notifications" 
   | "privacy_data" 
   | "reports_center" 
+  | "help_center"
+  | "terms_service"
+  | "privacy_policy"
   | "add_account" 
   | "security";
 
@@ -287,35 +291,29 @@ export default function SettingsPanel({
               <div>
                 <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2.5">Support</h3>
                 <div className="divide-y divide-gray-100/5 select-none">
-                  <a
-                    href="https://help.pinterest.com/en"
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    onClick={() => setView("help_center")}
                     className="w-full py-3.5 flex items-center justify-between text-left hover:opacity-85"
                   >
                     <span className="font-medium text-sm">Help center</span>
-                    <ExternalLink size={14} className="text-gray-400" />
-                  </a>
+                    <ChevronRight size={14} className="text-gray-400" />
+                  </button>
 
-                  <a
-                    href="https://policy.pinterest.com/en/terms-of-service"
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    onClick={() => setView("terms_service")}
                     className="w-full py-3.5 flex items-center justify-between text-left hover:opacity-85"
                   >
                     <span className="font-medium text-sm">Terms of service</span>
-                    <ExternalLink size={14} className="text-gray-400" />
-                  </a>
+                    <ChevronRight size={14} className="text-gray-400" />
+                  </button>
 
-                  <a
-                    href="https://policy.pinterest.com/en/privacy-policy"
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    onClick={() => setView("privacy_policy")}
                     className="w-full py-3.5 flex items-center justify-between text-left hover:opacity-85"
                   >
                     <span className="font-medium text-sm">Privacy policy</span>
-                    <ExternalLink size={14} className="text-gray-400" />
-                  </a>
+                    <ChevronRight size={14} className="text-gray-400" />
+                  </button>
                 </div>
               </div>
 
@@ -865,6 +863,80 @@ export default function SettingsPanel({
               >
                 Close View
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* SUPPORT: HELP CENTER */}
+        {view === "help_center" && (
+          <div>
+            {renderHeader("Hi Photos Help center", () => setView("main"), "Get app help and live-chat with the Hi Photos admin team")}
+
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-blue-500/5 border border-blue-500/10">
+                  <h4 className="text-sm font-bold flex items-center gap-2"><HelpCircle size={15} className="text-blue-500" /> How Hi Photos works</h4>
+                  <p className="text-xs text-gray-400 mt-1">Discover inspiration, create media posts, save boards, follow profiles, chat in DMs, and use Pina AI.</p>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/10">
+                  <h4 className="text-sm font-bold flex items-center gap-2"><Send size={15} className="text-emerald-500" /> Contact admin</h4>
+                  <p className="text-xs text-gray-400 mt-1">Send account issues, signup help, reports, safety requests, or feedback straight to the admin console.</p>
+                </div>
+              </div>
+
+              <SupportChatBox user={user} currentTheme={currentTheme} title="Help center live chat" />
+            </div>
+          </div>
+        )}
+
+        {/* SUPPORT: TERMS OF SERVICE */}
+        {view === "terms_service" && (
+          <div>
+            {renderHeader("Hi Photos Terms of service", () => setView("main"), "Plain-language rules for using this app")}
+
+            <div className="space-y-4 text-sm leading-relaxed">
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">1. Your account</h3>
+                <p className="text-gray-500 dark:text-gray-400">Use accurate signup details, keep your login secure, and do not impersonate another creator or admin.</p>
+              </section>
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">2. Your content</h3>
+                <p className="text-gray-500 dark:text-gray-400">Only upload media you own or have permission to share. Do not post harmful, abusive, illegal, or privacy-violating content.</p>
+              </section>
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">3. Community behavior</h3>
+                <p className="text-gray-500 dark:text-gray-400">Treat other users respectfully in comments, DMs, support chat, and community rooms. Reports can be reviewed by admins.</p>
+              </section>
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">4. Admin actions</h3>
+                <p className="text-gray-500 dark:text-gray-400">Admins may review reports, answer support requests, remove unsafe content, or limit accounts that break these rules.</p>
+              </section>
+            </div>
+          </div>
+        )}
+
+        {/* SUPPORT: PRIVACY POLICY */}
+        {view === "privacy_policy" && (
+          <div>
+            {renderHeader("Hi Photos Privacy policy", () => setView("main"), "How this app handles profile, post, chat, and support data")}
+
+            <div className="space-y-4 text-sm leading-relaxed">
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">Information we use</h3>
+                <p className="text-gray-500 dark:text-gray-400">Hi Photos stores your profile, posts, boards, follows, notifications, chat messages, and support requests so the app can work across sessions.</p>
+              </section>
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">Support and reports</h3>
+                <p className="text-gray-500 dark:text-gray-400">Messages sent through Help center or the floating assistant can be viewed by admins so they can reply, investigate reports, and improve safety.</p>
+              </section>
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">Your controls</h3>
+                <p className="text-gray-500 dark:text-gray-400">You can update profile details, manage notifications, request a data download, and contact admin support from this Settings page.</p>
+              </section>
+              <section className="p-4 rounded-2xl bg-gray-500/5">
+                <h3 className="font-black mb-2">Local fallback</h3>
+                <p className="text-gray-500 dark:text-gray-400">When cloud services are unavailable, Hi Photos may keep app data in browser storage so your experience continues offline.</p>
+              </section>
             </div>
           </div>
         )}
