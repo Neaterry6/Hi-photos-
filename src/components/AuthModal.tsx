@@ -8,18 +8,23 @@ import {
   auth,
   db
 } from "../supabase";
-import { Mail, Lock, User, CheckCircle2 } from "lucide-react";
+import { Mail, Lock, CheckCircle2, CalendarDays, MapPin, AtSign } from "lucide-react";
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 28);
+
 export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
+  const [gender, setGender] = useState("");
+  const [location, setLocation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -38,40 +43,64 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       return;
     }
 
-    if (isSignUp && !name) {
-      setError("Please provide a display name.");
+    const username = normalizeUsername(name);
+    if (isSignUp && (!username || !dateOfBirth || !gender || !location.trim())) {
+      setError("Please complete your username, date of birth, gender, and location before creating the account. These profile identity details are saved permanently.");
       setLoading(false);
       return;
     }
 
     try {
       if (isSignUp) {
-        // Sign up with Supabase Auth
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password, name);
+        // Sign up with Supabase Auth. The username is the public name other users see and search.
+        const userCredential = await createUserWithEmailAndPassword(auth, email, password, username);
         const user = userCredential.user;
 
         if (user && userCredential.session) {
+          const now = new Date().toISOString();
+          const photoURL = `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`;
           await updateProfile(user, {
-            displayName: name,
-            photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`
+            displayName: username,
+            photoURL
           });
 
           await setDoc(doc(db, "users", user.uid), {
             id: user.uid,
-            displayName: name,
-            photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-            bio: "Just exploring beautiful inspirations on Pin.",
-            createdAt: new Date().toISOString()
+            displayName: username,
+            username,
+            usernameLower: username.toLowerCase(),
+            dateOfBirth,
+            gender,
+            location: location.trim(),
+            profileCompletedAt: now,
+            profileDetailsLocked: true,
+            photoURL,
+            bio: "Just exploring beautiful inspirations on Hi Photos.",
+            email,
+            emailVerified: user.emailVerified,
+            authProvider: user.providerData?.[0]?.providerId || "email",
+            lastLoginAt: now,
+            createdAt: now
           });
 
+          await setDoc(doc(db, "usernames", username.toLowerCase()), {
+            id: username.toLowerCase(),
+            username,
+            userId: user.uid,
+            createdAt: now
+          }, { merge: true });
+
           await setDoc(doc(db, "users", user.uid, "private", "info"), {
-            email: email,
+            email,
             emailVerified: user.emailVerified,
-            updatedAt: new Date().toISOString()
+            dateOfBirth,
+            gender,
+            location: location.trim(),
+            updatedAt: now
           });
         }
 
-        setSuccess("Account created. You are logged in and can use the same email and password next time.");
+        setSuccess("Account created. Your username and profile details are locked in and searchable now.");
         onClose();
         return;
 
@@ -101,7 +130,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
       <div
         id="auth-card"
-        className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl p-8 flex flex-col items-center animate-fade-in border border-gray-100"
+        className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl p-8 flex flex-col items-center animate-fade-in border border-gray-100 my-8"
       >
         {/* Banner with Logo */}
         <div className="flex flex-col items-center mb-6">
@@ -112,7 +141,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             Welcome to Hi Photos
           </h2>
           <p className="text-sm text-gray-500 mt-1 text-center font-sans">
-            Find and collect ideas to create custom visual boards
+            {isSignUp ? "Choose the permanent username other users will see and search." : "Log in to continue to your inbox, profile, and boards."}
           </p>
         </div>
 
@@ -139,24 +168,80 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         {/* Auth Provider Form */}
         <form onSubmit={handleEmailAuth} className="w-full space-y-4">
           {isSignUp && (
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-widest mb-1.5 pl-1">
-                Display Name
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
-                  <User size={16} />
-                </span>
-                <input
-                  id="auth-name-input"
-                  type="text"
-                  placeholder="What should we call you?"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50 focus:border-red-600 transition-colors text-sm text-gray-900"
-                />
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 uppercase tracking-widest mb-1.5 pl-1">
+                  Username
+                </label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
+                    <AtSign size={16} />
+                  </span>
+                  <input
+                    id="auth-name-input"
+                    type="text"
+                    placeholder="your_public_username"
+                    value={name}
+                    onChange={(e) => setName(normalizeUsername(e.target.value))}
+                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50 focus:border-red-600 transition-colors text-sm text-gray-900"
+                  />
+                </div>
+                <p className="mt-1 text-[10px] text-gray-400 pl-1">This username becomes your public display name and cannot be changed later.</p>
               </div>
-            </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 uppercase tracking-widest mb-1.5 pl-1">
+                    Date of birth
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
+                      <CalendarDays size={16} />
+                    </span>
+                    <input
+                      type="date"
+                      value={dateOfBirth}
+                      onChange={(e) => setDateOfBirth(e.target.value)}
+                      className="w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50 focus:border-red-600 transition-colors text-sm text-gray-900"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 uppercase tracking-widest mb-1.5 pl-1">
+                    Gender
+                  </label>
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50 focus:border-red-600 transition-colors text-sm text-gray-900 bg-white"
+                  >
+                    <option value="">Select</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Non-binary">Non-binary</option>
+                    <option value="Prefer not to say">Prefer not to say</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 uppercase tracking-widest mb-1.5 pl-1">
+                  Location
+                </label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400">
+                    <MapPin size={16} />
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="City, country"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50 focus:border-red-600 transition-colors text-sm text-gray-900"
+                  />
+                </div>
+              </div>
+            </>
           )}
 
           <div>
@@ -216,7 +301,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         {/* Local account notice */}
         <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
           <CheckCircle2 size={14} className="shrink-0" />
-          <span>Sign in with the email and password you used to sign up. The built-in admin email can log in directly without creating an account.</span>
+          <span>{isSignUp ? "Your username, birth date, gender, and location are saved once so your profile stays consistent everywhere." : "Sign in with the email and password you used to sign up. The built-in admin email can log in directly without creating an account."}</span>
         </div>
 
         {/* Toggle Trigger */}

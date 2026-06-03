@@ -118,6 +118,9 @@ export default function CommunityChatroom({
   usersCatalog = []
 }: CommunityChatroomProps) {
   const user = auth.currentUser;
+  const currentUserProfile = usersCatalog.find((catalogUser) => catalogUser.id === user?.uid);
+  const currentDisplayName = currentUserProfile?.username || currentUserProfile?.displayName || user?.displayName || "Explorer";
+  const currentAvatar = currentUserProfile?.photoURL || user?.photoURL || (user?.uid ? `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}` : "");
   const [activeMode, setActiveMode] = useState<"groups" | "dms">("dms");
   const [theme, setTheme] = useState<"light" | "dark">(() => safeStorage.getItem("hi_photo_chat_theme") === "dark" ? "dark" : "light");
   const isDark = theme === "dark";
@@ -195,6 +198,56 @@ export default function CommunityChatroom({
     }
   };
 
+  const readDmInbox = (userId: string) => {
+    try {
+      const parsed = JSON.parse(safeStorage.getItem(`hi_photo_dm_inbox_${userId}`) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const buildParticipantForUser = (message: any, ownerUserId: string) => {
+    if (!message || !ownerUserId) return null;
+    if (message.senderId === ownerUserId) {
+      return message.receiverId ? {
+        id: message.receiverId,
+        displayName: message.receiverName || "Hi Photos User",
+        username: message.receiverName || undefined,
+        photoURL: message.receiverAvatar || "",
+        createdAt: message.createdAt || new Date().toISOString()
+      } : null;
+    }
+    if (message.receiverId === ownerUserId) {
+      return message.senderId ? {
+        id: message.senderId,
+        displayName: message.senderName || "Hi Photos User",
+        username: message.senderName || undefined,
+        photoURL: message.senderAvatar || "",
+        createdAt: message.createdAt || new Date().toISOString()
+      } : null;
+    }
+    return null;
+  };
+
+  const writeDmInboxRecord = (ownerUserId: string, message: any) => {
+    const participant = buildParticipantForUser(message, ownerUserId);
+    if (!participant?.id || !message?.chatId) return;
+    const key = `hi_photo_dm_inbox_${ownerUserId}`;
+    const cached = readDmInbox(ownerUserId);
+    const record = {
+      ...participant,
+      chatId: message.chatId,
+      lastMessageId: message.id,
+      lastMessageText: message.text || (message.attachedImage ? "📷 Photo" : message.attachedVideo ? "🎥 Video" : message.voiceDuration ? "🎤 Voice note" : "New message"),
+      lastMessageAt: message.createdAt || new Date().toISOString(),
+      lastSenderId: message.senderId
+    };
+    const next = [record, ...cached.filter((item) => item.id !== participant.id)]
+      .sort((a, b) => (b.lastMessageAt || "").localeCompare(a.lastMessageAt || ""));
+    safeStorage.setItem(key, JSON.stringify(next));
+  };
+
   const buildUserFromDmMessage = (message: any) => {
     if (!user?.uid || !message) return null;
     if (message.senderId === user.uid) {
@@ -237,6 +290,8 @@ export default function CommunityChatroom({
     const next = [...cached.filter((item) => item.id !== message.id), message]
       .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
     safeStorage.setItem(key, JSON.stringify(next));
+    if (message.senderId) writeDmInboxRecord(message.senderId, message);
+    if (message.receiverId) writeDmInboxRecord(message.receiverId, message);
   };
 
   const upsertDmMessage = (message: any) => {
@@ -274,7 +329,7 @@ export default function CommunityChatroom({
       });
     });
     const offDm = realtimeSocket.on("dm:message", (message) => {
-      if (!message?.id || !message?.chatId) return;
+      if (!message?.id || !message?.chatId || !isMessageForCurrentUser(message)) return;
       storeDmMessage(message);
       rememberDmParticipant(message);
       const activeChatId = user && selectedActiveUser ? [user.uid, selectedActiveUser.id].sort().join("_") : "";
@@ -464,6 +519,10 @@ export default function CommunityChatroom({
     });
 
     if (user?.uid) {
+      readDmInbox(user.uid).forEach((participant) => {
+        if (participant?.id && !byId.has(participant.id)) byId.set(participant.id, participant);
+      });
+
       safeStorage.keys()
         .filter((key) => key.startsWith("hi_photo_dm_") && key.includes(user.uid))
         .forEach((key) => {
@@ -485,6 +544,8 @@ export default function CommunityChatroom({
     const term = selectedUserSearch.toLowerCase();
     return conversationUsers.filter(u =>
       (u.displayName || "").toLowerCase().includes(term) ||
+      (u.username || "").toLowerCase().includes(term) ||
+      (u.location || "").toLowerCase().includes(term) ||
       (u.bio || "").toLowerCase().includes(term) ||
       (u.email || "").toLowerCase().includes(term) ||
       (u.id || "").toLowerCase().includes(term)
@@ -495,6 +556,8 @@ export default function CommunityChatroom({
     const localMessages = getLocalDmMessages(target.id);
     const last = localMessages[localMessages.length - 1];
     if (last?.text) return last.text;
+    const inboxRecord = user?.uid ? readDmInbox(user.uid).find((item) => item.id === target.id) : null;
+    if (inboxRecord?.lastMessageText) return inboxRecord.lastMessageText;
     if (target.id === "ai_assistant") return "Ask Hi AI for captions, filters, and fun edits.";
     return target.bio || "Tap to open this Hi Photos chat.";
   };
@@ -502,8 +565,10 @@ export default function CommunityChatroom({
   const getConversationTime = (target: any) => {
     const localMessages = getLocalDmMessages(target.id);
     const last = localMessages[localMessages.length - 1];
-    if (!last?.createdAt) return "New";
-    return new Date(last.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const inboxRecord = user?.uid ? readDmInbox(user.uid).find((item) => item.id === target.id) : null;
+    const timestamp = last?.createdAt || inboxRecord?.lastMessageAt;
+    if (!timestamp) return "New";
+    return new Date(timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   };
 
   const isVerified = (usr: any) => usr.isVerified || usr.id === "admin" || usr.id === "ai_assistant" || usr.displayName?.toLowerCase().includes("akewusholaabdulbakri");
@@ -573,8 +638,8 @@ export default function CommunityChatroom({
       id: "msg_" + Math.random().toString(36).slice(2, 11),
       text: defaultText,
       senderId: user.uid,
-      senderName: user.displayName || "Anonymous Creator",
-      senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+      senderName: currentDisplayName || "Anonymous Creator",
+      senderAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       createdAt: new Date().toISOString(),
       attachedImage: attachedImage || undefined,
       voiceDuration,
@@ -637,8 +702,8 @@ export default function CommunityChatroom({
       id: newMessageDocId,
       chatId,
       senderId: user.uid,
-      senderName: user.displayName || "Explorer",
-      senderAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+      senderName: currentDisplayName || "Explorer",
+      senderAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       receiverId: selectedActiveUser.id,
       receiverName: selectedActiveUser.displayName || "Creator",
       receiverAvatar: selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`,
@@ -683,8 +748,8 @@ export default function CommunityChatroom({
             senderName: "Hi AI Photo Bot",
             senderAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=HiAIPhotoBot&backgroundColor=7c3aed",
             receiverId: user.uid,
-            receiverName: user.displayName || "Explorer",
-            receiverAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
+            receiverName: currentDisplayName || "Explorer",
+            receiverAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
             text: resData.text,
             createdAt: new Date().toISOString(),
             attachedImage: resData.generatedImageUrl || undefined
@@ -758,7 +823,7 @@ export default function CommunityChatroom({
     const story = {
       id: `story_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       authorId: user.uid,
-      authorName: user.displayName || "Explorer",
+      authorName: currentDisplayName || user.displayName || "Explorer",
       authorAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       imageUrl: image,
       title,
