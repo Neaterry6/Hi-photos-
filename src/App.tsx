@@ -11,7 +11,9 @@ import {
   getDoc,
   doc,
   updateDoc,
-  deleteDoc
+  deleteDoc,
+  getDocs,
+  limit
 } from "./supabase";
 import { auth, db, getStoredLocalAuthUsers, handleSupabaseError, OperationType } from "./supabase";
 import { Pin, Board, Tab, UserProfile } from "./types";
@@ -28,6 +30,7 @@ import AIChatroom from "./components/AIChatroom";
 import SettingsPanel from "./components/SettingsPanel";
 import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
+import FloatingAppAssistant from "./components/FloatingAppAssistant";
 import { motion } from "motion/react";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 import { realtimeSocket } from "./utils/realtimeSocket";
@@ -88,7 +91,7 @@ const LOCAL_KEYS = {
   notificationEnabled: "hi_photo_notifications_enabled"
 };
 
-const NOTIFICATION_BOARD_TYPES = new Set(["like", "comment", "poke"]);
+const NOTIFICATION_BOARD_TYPES = new Set(["like", "comment", "poke", "join"]);
 const isNotificationBoardType = (type?: string) => Boolean(type && NOTIFICATION_BOARD_TYPES.has(type));
 const isNotificationBoardItem = (item: any) => isNotificationBoardType(item?.type);
 
@@ -198,6 +201,35 @@ export default function App() {
     }
   };
 
+  const notifyUsersAboutNewJoin = async (newProfile: UserProfile) => {
+    const actorName = newProfile.username || newProfile.displayName || "A new creator";
+    const actorAvatar = newProfile.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${newProfile.id}`;
+    const knownUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getStoredLocalAuthUsers() as UserProfile[]));
+    const targets = knownUsers.filter((knownUser) => knownUser.id && knownUser.id !== newProfile.id);
+
+    await Promise.all(targets.map(async (target) => {
+      const notification = {
+        id: `notif_join_${newProfile.id}_${target.id}`,
+        targetUserId: target.id,
+        actorId: newProfile.id,
+        actorName,
+        actorAvatar,
+        type: "join",
+        title: `${actorName} just joined Hi Photos`,
+        message: `Tap to view @${newProfile.username || newProfile.displayName || "this creator"}'s profile.`,
+        profileUserId: newProfile.id,
+        read: false,
+        createdAt: new Date().toISOString()
+      };
+      realtimeSocket.emit("notification:send", notification);
+      try {
+        await setDoc(doc(db, "notifications", notification.id), notification);
+      } catch (err) {
+        console.warn("New-user notification kept realtime/local because Supabase is unavailable:", err);
+      }
+    }));
+  };
+
   const markNotificationsRead = () => {
     setNotifications(prev => {
       const next = prev.filter(isNotificationBoardItem).map(n => n.targetUserId === user?.id ? { ...n, read: true } : n);
@@ -299,9 +331,9 @@ export default function App() {
 
     try {
       const urlObj = new URL(rawValue.startsWith("http") ? rawValue : `http://localhost/${rawValue.replace(/^\?/, "")}`);
-      const queryUserId = urlObj.searchParams.get("userid") || urlObj.searchParams.get("userId") || urlObj.searchParams.get("profileUserId");
-      if (queryUserId) return queryUserId;
-      const profilePathMatch = urlObj.pathname.match(/\/(?:profile|user)\/([^/?#]+)/i);
+      const queryIdentifier = urlObj.searchParams.get("username") || urlObj.searchParams.get("profile") || urlObj.searchParams.get("user") || urlObj.searchParams.get("userid") || urlObj.searchParams.get("userId") || urlObj.searchParams.get("profileUserId");
+      if (queryIdentifier) return queryIdentifier;
+      const profilePathMatch = urlObj.pathname.match(/\/(?:profile|user)\/([^/?#]+)/i) || urlObj.pathname.match(/\/@([^/?#]+)/i);
       return profilePathMatch ? decodeURIComponent(profilePathMatch[1]) : null;
     } catch {
       return null;
@@ -313,7 +345,7 @@ export default function App() {
     if (!searchQuery.trim()) return [];
 
     const queryLower = normalizeUserSearchQuery(searchQuery);
-    const urlUserId = extractProfileUserIdFromSearch(searchQuery);
+    const urlProfileIdentifier = extractProfileUserIdFromSearch(searchQuery);
 
     const registeredUserIds = new Set(allUsersList.map(u => u.id));
     const compactQuery = queryLower.replace(/\s+/g, "");
@@ -330,8 +362,11 @@ export default function App() {
         const location = (u.location || "").toLowerCase();
         const email = (u.email || "").toLowerCase();
 
-        if (urlUserId && userId === urlUserId.toLowerCase()) {
-          return true;
+        if (urlProfileIdentifier) {
+          const normalizedProfileIdentifier = normalizeUsername(urlProfileIdentifier).toLowerCase();
+          if (userId === urlProfileIdentifier.toLowerCase() || username === normalizedProfileIdentifier || compactUsername === normalizedProfileIdentifier || compactDisplayName === normalizedProfileIdentifier) {
+            return true;
+          }
         }
 
         if (shouldShowAllUsers) {
@@ -362,6 +397,7 @@ export default function App() {
         try {
           const docSnap = await getDoc(userDocRef);
           let currentUserProfile: UserProfile;
+          let accountWasJustCreated = false;
           if (docSnap.exists()) {
             currentUserProfile = { ...(docSnap.data() as UserProfile), id: supabaseUser.uid };
 
@@ -403,6 +439,7 @@ export default function App() {
               createdAt: new Date().toISOString()
             };
             await setDoc(userDocRef, currentUserProfile);
+            accountWasJustCreated = true;
           }
 
           try {
@@ -435,6 +472,9 @@ export default function App() {
 
           setUser(currentUserProfile);
           setAllUsersList(prev => mergeById([currentUserProfile], prev));
+          if (accountWasJustCreated) {
+            void notifyUsersAboutNewJoin(currentUserProfile);
+          }
           const storedUsers = readLocalArray<UserProfile>(LOCAL_KEYS.users);
           writeLocalArray(LOCAL_KEYS.users, mergeById([currentUserProfile], storedUsers));
           setBioInput(currentUserProfile.bio || "");
@@ -1408,28 +1448,108 @@ export default function App() {
     }
   };
 
-  const getProfileShareUrl = (profileUserId: string) => `${window.location.origin}${window.location.pathname}?userId=${encodeURIComponent(profileUserId)}`;
+  const getPublicAppBaseUrl = () => {
+    const configuredUrl = (import.meta.env.VITE_PUBLIC_APP_URL || import.meta.env.VITE_APP_URL || "").trim();
+    const baseUrl = configuredUrl || window.location.origin;
+    return baseUrl.replace(/\/+$/, "");
+  };
 
-  const setProfileUrlParam = (profileUserId: string) => {
+  const getProfileSlug = (profile?: UserProfile | null) => {
+    const publicName = profile?.username || profile?.displayName || profile?.id || "";
+    return normalizeUsername(publicName) || profile?.id || "profile";
+  };
+
+  const getProfileShareUrl = (profile?: UserProfile | null) => `${getPublicAppBaseUrl()}/user/${encodeURIComponent(getProfileSlug(profile))}`;
+
+  const getProfileIdentifierFromUrl = () => {
     const url = new URL(window.location.href);
-    url.searchParams.set("userId", profileUserId);
+    const pathMatch = url.pathname.match(/\/(?:user|profile)\/([^/?#]+)/i) || url.pathname.match(/\/@([^/?#]+)/i);
+    const pathIdentifier = pathMatch ? decodeURIComponent(pathMatch[1]) : "";
+    return pathIdentifier ||
+      url.searchParams.get("username") ||
+      url.searchParams.get("profile") ||
+      url.searchParams.get("user") ||
+      url.searchParams.get("userId") ||
+      url.searchParams.get("userid") ||
+      url.searchParams.get("profileUserId") ||
+      "";
+  };
+
+  const setProfileUrlParam = (profile: UserProfile | { id: string; username?: string; displayName?: string }) => {
+    const url = new URL(window.location.href);
+    url.pathname = `/user/${encodeURIComponent(getProfileSlug(profile as UserProfile))}`;
+    url.searchParams.delete("userId");
+    url.searchParams.delete("userid");
+    url.searchParams.delete("profileUserId");
+    url.searchParams.delete("username");
+    url.searchParams.delete("profile");
+    url.searchParams.delete("user");
     window.history.replaceState({}, "", url.toString());
   };
 
   const clearProfileUrlParam = () => {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has("userId") && !url.searchParams.has("userid") && !url.searchParams.has("profileUserId")) return;
+    const hasProfilePath = /\/(?:user|profile)\/[^/?#]+/i.test(url.pathname) || /\/@[^/?#]+/i.test(url.pathname);
+    const hasProfileQuery = url.searchParams.has("userId") || url.searchParams.has("userid") || url.searchParams.has("profileUserId") || url.searchParams.has("username") || url.searchParams.has("profile") || url.searchParams.has("user");
+    if (!hasProfilePath && !hasProfileQuery) return;
+    if (hasProfilePath) url.pathname = "/";
     url.searchParams.delete("userId");
     url.searchParams.delete("userid");
     url.searchParams.delete("profileUserId");
+    url.searchParams.delete("username");
+    url.searchParams.delete("profile");
+    url.searchParams.delete("user");
     window.history.replaceState({}, "", url.toString());
+  };
+
+  const resolveProfileIdentifier = async (identifier: string): Promise<UserProfile | null> => {
+    const cleanIdentifier = decodeURIComponent(identifier || "").trim().replace(/^@+/, "");
+    if (!cleanIdentifier) return null;
+    const normalizedIdentifier = normalizeUsername(cleanIdentifier).toLowerCase();
+    const localUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getStoredLocalAuthUsers() as UserProfile[]));
+    const cachedUser = localUsers.find((candidate) => {
+      const usernameLower = (candidate.usernameLower || candidate.username || "").toLowerCase();
+      const displaySlug = normalizeUsername(candidate.displayName || "").toLowerCase();
+      return candidate.id === cleanIdentifier ||
+        candidate.id.toLowerCase() === cleanIdentifier.toLowerCase() ||
+        usernameLower === normalizedIdentifier ||
+        displaySlug === normalizedIdentifier;
+    });
+    if (cachedUser) return cachedUser;
+
+    try {
+      const usernameSnap = await getDoc(doc(db, "usernames", normalizedIdentifier));
+      if (usernameSnap.exists()) {
+        const usernameRow = usernameSnap.data() as { userId?: string };
+        if (usernameRow?.userId) {
+          const userSnap = await getDoc(doc(db, "users", usernameRow.userId));
+          if (userSnap.exists()) return { id: userSnap.id || usernameRow.userId, ...(userSnap.data() as UserProfile) };
+          return { id: usernameRow.userId, username: cleanIdentifier, displayName: cleanIdentifier, createdAt: new Date().toISOString() };
+        }
+      }
+    } catch (err) {
+      console.warn("Username registry lookup failed; trying users collection:", err);
+    }
+
+    try {
+      const usersSnap = await getDocs(query(collection(db, "users"), where("usernameLower", "==", normalizedIdentifier), limit(1)));
+      let matchedUser: UserProfile | null = null;
+      usersSnap.forEach((docSnap) => {
+        if (!matchedUser) matchedUser = { id: docSnap.id, ...(docSnap.data() as UserProfile) };
+      });
+      if (matchedUser) return matchedUser;
+    } catch (err) {
+      console.warn("Username profile lookup failed; opening fallback profile:", err);
+    }
+
+    return null;
   };
 
   // Access user account lookup handler
   const handleViewUserProfile = async (userId: string, userName: string, userAvatar?: string) => {
     const cachedUser = allUsersList.find(u => u.id === userId);
     const authoredPin = pinsCatalog.find(pin => pin.authorId === userId);
-    setProfileUrlParam(userId);
+    setProfileUrlParam(cachedUser || { id: userId, username: cachedUser?.username, displayName: cachedUser?.username || cachedUser?.displayName || userName || authoredPin?.authorName });
 
     const fallbackProfile: UserProfile = {
       id: userId,
@@ -1458,6 +1578,7 @@ export default function App() {
       const snap = await getDoc(doc(db, "users", userId));
       if (snap.exists()) {
         const liveProfile = { id: snap.id, ...(snap.data() as UserProfile) };
+        setProfileUrlParam(liveProfile);
         setViewingUserProfile(liveProfile);
         setAllUsersList(prev => mergeById([liveProfile], prev));
         writeLocalArray(LOCAL_KEYS.users, mergeById([liveProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
@@ -1471,11 +1592,30 @@ export default function App() {
 
   useEffect(() => {
     const openProfileFromUrl = () => {
-      const params = new URLSearchParams(window.location.search);
-      const profileUserId = params.get("userId") || params.get("userid") || params.get("profileUserId");
-      if (!profileUserId) return;
-      const cachedProfile = appFirstDiscoverableUsers.find(u => u.id === profileUserId);
-      handleViewUserProfile(profileUserId, cachedProfile?.displayName || "Aesthetic Creator", cachedProfile?.photoURL);
+      const profileIdentifier = getProfileIdentifierFromUrl();
+      if (!profileIdentifier) return;
+      const cachedProfile = appFirstDiscoverableUsers.find((candidate) => {
+        const usernameLower = (candidate.usernameLower || candidate.username || "").toLowerCase();
+        const displaySlug = normalizeUsername(candidate.displayName || "").toLowerCase();
+        const normalizedIdentifier = normalizeUsername(profileIdentifier).toLowerCase();
+        return candidate.id === profileIdentifier ||
+          candidate.id.toLowerCase() === profileIdentifier.toLowerCase() ||
+          usernameLower === normalizedIdentifier ||
+          displaySlug === normalizedIdentifier;
+      });
+
+      if (cachedProfile) {
+        handleViewUserProfile(cachedProfile.id, cachedProfile.displayName || cachedProfile.username || "Aesthetic Creator", cachedProfile.photoURL);
+        return;
+      }
+
+      void resolveProfileIdentifier(profileIdentifier).then((resolvedProfile) => {
+        if (resolvedProfile) {
+          handleViewUserProfile(resolvedProfile.id, resolvedProfile.displayName || resolvedProfile.username || "Aesthetic Creator", resolvedProfile.photoURL);
+        } else {
+          handleViewUserProfile(profileIdentifier, profileIdentifier, undefined);
+        }
+      });
     };
     openProfileFromUrl();
     window.addEventListener("popstate", openProfileFromUrl);
@@ -1683,7 +1823,7 @@ export default function App() {
                 <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                   <div>
                     <p className="text-xs font-black">Notifications</p>
-                    <p className="text-[9px] text-gray-400">Likes, comments, and pokes only</p>
+                    <p className="text-[9px] text-gray-400">Likes, comments, pokes, and new user joins</p>
                   </div>
                   <button onClick={() => setNotificationsEnabled(v => !v)} className="rounded-full bg-gray-100 px-2.5 py-1 text-[9px] font-bold">{notificationsEnabled ? "On" : "Off"}</button>
                 </div>
@@ -1691,12 +1831,18 @@ export default function App() {
                   {!notificationsEnabled ? (
                     <p className="p-4 text-center text-xs text-gray-400">Notifications are turned off.</p>
                   ) : visibleNotifications.length === 0 ? (
-                    <p className="p-4 text-center text-xs text-gray-400">No likes, comments, or pokes yet.</p>
+                    <p className="p-4 text-center text-xs text-gray-400">No likes, comments, pokes, or joins yet.</p>
                   ) : visibleNotifications.map((item) => (
                     <button key={item.id} onClick={() => {
                       setNotificationsOpen(false);
-                      if (item.pinId) setSelectedPinId(item.pinId);
-                      else if (item.profileUserId) handleViewUserProfile(item.profileUserId, item.actorName, item.actorAvatar);
+                      if (item.type === "like" && item.pinId) {
+                        if (item.actorId) handleViewUserProfile(item.actorId, item.actorName, item.actorAvatar);
+                        setSelectedPinId(item.pinId);
+                      } else if (item.pinId) {
+                        setSelectedPinId(item.pinId);
+                      } else if (item.profileUserId) {
+                        handleViewUserProfile(item.profileUserId, item.actorName, item.actorAvatar);
+                      }
                     }} className="w-full text-left rounded-2xl p-3 hover:bg-gray-50 flex gap-2 border border-transparent hover:border-gray-100">
                       <img src={item.actorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${item.actorId}`} alt={item.actorName} className="w-9 h-9 rounded-full object-cover bg-gray-100 shrink-0" />
                       <div className="min-w-0">
@@ -2153,7 +2299,7 @@ export default function App() {
             updatingProfile={updatingProfile}
             onCreateBoard={handleCreateBoard}
             onDeleteBoard={handleDeleteBoard}
-            profileShareUrl={getProfileShareUrl((viewingUserProfile || user)?.id || "")}
+            profileShareUrl={getProfileShareUrl(viewingUserProfile || user)}
 
             isFollowing={viewingUserProfile ? followingIds.includes(viewingUserProfile.id) : false}
             onFollowToggle={async () => {
@@ -2520,6 +2666,7 @@ export default function App() {
             boards={boards}
             currentUser={user}
             isSuperAdmin={isSuperAdmin}
+            onViewUserProfile={handleViewUserProfile}
           />
         )}
       </main>
@@ -2766,6 +2913,16 @@ export default function App() {
           usersCatalog={allUsersList}
         />
       )}
+
+      <FloatingAppAssistant
+        user={user}
+        currentTheme={currentTheme}
+        onNavigate={(tab) => {
+          setViewingUserProfile(null);
+          setActiveTab(tab);
+        }}
+        onOpenAuth={() => setAuthModalOpen(true)}
+      />
 
       {/* MOBILE BOTTOM TAB NAVIGATION */}
       <nav className="fixed bottom-0 inset-x-0 z-50 lg:hidden border-t border-gray-200 bg-white/95 backdrop-blur-md">
