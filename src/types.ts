@@ -1,6 +1,13 @@
 export interface UserProfile {
   id: string; // matches Supabase auth user ID
   displayName: string;
+  username?: string;
+  usernameLower?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  location?: string;
+  profileCompletedAt?: string;
+  profileDetailsLocked?: boolean;
   photoURL?: string;
   bio?: string;
   email?: string;
