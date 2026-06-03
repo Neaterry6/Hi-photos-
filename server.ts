@@ -316,6 +316,14 @@ function handleRealtimeEvent(client: RealtimeClient, event: string, data: any) {
     joinRealtimeRoom(client, `chat:${data.chatId}`);
     return;
   }
+  if (event === "join:support" && data?.threadId) {
+    joinRealtimeRoom(client, `support:${data.threadId}`);
+    return;
+  }
+  if (event === "join:support-admin") {
+    joinRealtimeRoom(client, "support:admin");
+    return;
+  }
   if (event === "leave:chat" && data?.chatId) {
     leaveRealtimeRoom(client, `chat:${data.chatId}`);
     return;
@@ -331,6 +339,11 @@ function handleRealtimeEvent(client: RealtimeClient, event: string, data: any) {
   }
   if (event === "notification:send" && data?.id && data?.targetUserId) {
     emitRealtime(`user:${data.targetUserId}`, "notification:new", data);
+    return;
+  }
+  if (event === "support:send" && data?.id && data?.threadId) {
+    emitRealtime(`support:${data.threadId}`, "support:message", data);
+    emitRealtime("support:admin", "support:message", data);
     return;
   }
   if (event === "pin:publish" && data?.id) {

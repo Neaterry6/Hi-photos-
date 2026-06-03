@@ -19,11 +19,17 @@ import {
   Heart,
   MessageCircle,
   UserPlus,
-  Crown
+  Crown,
+  Activity,
+  Database,
+  Eye,
+  HardDrive,
+  SlidersHorizontal
 } from "lucide-react";
 import { db, getStoredLocalAuthUsers } from "../supabase";
 import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc } from "../supabase";
 import { UserProfile, Pin, Board } from "../types";
+import SupportChatBox from "./SupportChatBox";
 
 
 const SUPER_ADMIN_EMAIL = "akewusholaabdulbakri101@gmail.com";
@@ -42,6 +48,7 @@ interface AdminDashboardProps {
   boards: Board[];
   currentUser: UserProfile | null;
   isSuperAdmin: boolean;
+  onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
 }
 
 export default function AdminDashboard({
@@ -50,7 +57,8 @@ export default function AdminDashboard({
   pinsCatalog,
   boards,
   currentUser,
-  isSuperAdmin
+  isSuperAdmin,
+  onViewUserProfile
 }: AdminDashboardProps) {
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -301,6 +309,22 @@ export default function AdminDashboard({
   const verifiedUsersCount = usersList.filter(u => u.isVerified || isProtectedSuperAdmin(u)).length;
   const adminUsersCount = usersList.filter(u => u.isAdmin || isProtectedSuperAdmin(u)).length;
   const loginDetailsCount = usersList.filter(u => u.email || u.lastLoginAt || u.authProvider).length;
+  const now = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const newUsersThisWeek = usersList.filter(u => u.createdAt && now - new Date(u.createdAt).getTime() <= 7 * dayMs).length;
+  const activeUsersThisWeek = usersList.filter(u => u.lastLoginAt && now - new Date(u.lastLoginAt).getTime() <= 7 * dayMs).length;
+  const publicPostsCount = pinsCatalog.filter(pin => pin.isPublic !== false).length;
+  const totalLikesCount = pinsCatalog.reduce((sum, pin) => sum + Math.max(pin.likesCount || 0, pin.likedBy?.length || 0), 0);
+  const totalBoostedComments = pinsCatalog.reduce((sum, pin) => sum + (pin.commentBoostCount || 0), 0);
+  const completedProfileCount = usersList.filter(u => u.username && u.dateOfBirth && u.gender && u.location).length;
+  const latestUser = usersList[0];
+  const healthChecks = [
+    { label: "Realtime users", healthy: !loading && totalUsersCount > 0, detail: `${totalUsersCount} accounts synced` },
+    { label: "Content feed", healthy: pinsCatalog.length > 0, detail: `${publicPostsCount} public posts available` },
+    { label: "Board storage", healthy: Array.isArray(boards), detail: `${boards.length} boards indexed` },
+    { label: "Admin session", healthy: Boolean(currentUser?.isAdmin || currentUser?.isSuperAdmin || isSuperAdmin), detail: isSuperAdmin ? "Super admin controls active" : "Admin controls active" }
+  ];
+  const healthyCount = healthChecks.filter(check => check.healthy).length;
 
   return (
     <div className="w-full max-w-4xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in font-sans">
@@ -368,6 +392,96 @@ export default function AdminDashboard({
               <span className="text-xs text-gray-400">admins</span>
             </div>
             <span className="text-[9px] text-gray-400 block mt-1">{loginDetailsCount} login records tracked</span>
+          </div>
+        </div>
+
+        {/* APP STATISTICS, HEALTH, AND OPERATIONS */}
+        <div className={`mt-2 mb-8 p-5 rounded-2xl border ${
+          currentTheme === "dark"
+            ? "bg-neutral-905 border-neutral-800"
+            : "bg-gray-50 border-gray-150"
+        }`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <h3 className="text-xs font-bold tracking-tight flex items-center gap-2">
+                <Activity size={15} className="text-blue-500" />
+                App statistics & health status
+              </h3>
+              <p className="text-[10px] text-gray-400 mt-0.5">Live overview of account growth, content activity, storage coverage, and operational settings.</p>
+            </div>
+            <span className={`text-[9px] font-bold uppercase tracking-wider rounded-full px-3 py-1 border ${healthyCount === healthChecks.length ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/15" : "text-amber-500 bg-amber-500/10 border-amber-500/15"}`}>
+              {healthyCount}/{healthChecks.length} systems healthy
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+            <div className={`p-3.5 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <p className="text-[9px] uppercase tracking-wider font-bold text-gray-400">New users / 7d</p>
+              <p className="text-xl font-black mt-1">{newUsersThisWeek}</p>
+              <p className="text-[9px] text-gray-400">Latest: {latestUser?.displayName || "No account yet"}</p>
+            </div>
+            <div className={`p-3.5 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <p className="text-[9px] uppercase tracking-wider font-bold text-gray-400">Active users / 7d</p>
+              <p className="text-xl font-black mt-1">{activeUsersThisWeek}</p>
+              <p className="text-[9px] text-gray-400">{loginDetailsCount} login records</p>
+            </div>
+            <div className={`p-3.5 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <p className="text-[9px] uppercase tracking-wider font-bold text-gray-400">Engagement</p>
+              <p className="text-xl font-black mt-1">{totalLikesCount.toLocaleString()}</p>
+              <p className="text-[9px] text-gray-400">likes + {totalBoostedComments.toLocaleString()} boosted comments</p>
+            </div>
+            <div className={`p-3.5 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <p className="text-[9px] uppercase tracking-wider font-bold text-gray-400">Profile completion</p>
+              <p className="text-xl font-black mt-1">{completedProfileCount}/{totalUsersCount}</p>
+              <p className="text-[9px] text-gray-400">username, DOB, gender, location</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className={`p-4 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <div className="flex items-center gap-2 mb-3">
+                <Database size={15} className="text-emerald-500" />
+                <h4 className="text-[11px] font-bold">Health checks</h4>
+              </div>
+              <div className="space-y-2">
+                {healthChecks.map((check) => (
+                  <div key={check.label} className="flex items-center justify-between gap-3 rounded-xl bg-gray-500/5 px-3 py-2">
+                    <div>
+                      <p className="text-[10px] font-bold">{check.label}</p>
+                      <p className="text-[9px] text-gray-400">{check.detail}</p>
+                    </div>
+                    <span className={`text-[8px] font-black uppercase rounded-full px-2 py-1 ${check.healthy ? "bg-emerald-500/10 text-emerald-500" : "bg-amber-500/10 text-amber-500"}`}>
+                      {check.healthy ? "Healthy" : "Review"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className={`p-4 rounded-2xl border ${currentTheme === "dark" ? "bg-black/40 border-neutral-850" : "bg-white border-gray-150"}`}>
+              <div className="flex items-center gap-2 mb-3">
+                <SlidersHorizontal size={15} className="text-purple-500" />
+                <h4 className="text-[11px] font-bold">More admin settings</h4>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="rounded-xl bg-gray-500/5 px-3 py-2">
+                  <p className="text-[9px] font-bold uppercase text-gray-400">Join alerts</p>
+                  <p className="text-[10px] font-semibold">Enabled for every existing user</p>
+                </div>
+                <div className="rounded-xl bg-gray-500/5 px-3 py-2">
+                  <p className="text-[9px] font-bold uppercase text-gray-400">Notification links</p>
+                  <p className="text-[10px] font-semibold">Likes open liker profile + post</p>
+                </div>
+                <div className="rounded-xl bg-gray-500/5 px-3 py-2">
+                  <p className="text-[9px] font-bold uppercase text-gray-400">Storage mode</p>
+                  <p className="text-[10px] font-semibold">Supabase with local fallback</p>
+                </div>
+                <div className="rounded-xl bg-gray-500/5 px-3 py-2">
+                  <p className="text-[9px] font-bold uppercase text-gray-400">Boards indexed</p>
+                  <p className="text-[10px] font-semibold">{boards.length.toLocaleString()} collections</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -495,6 +609,25 @@ export default function AdminDashboard({
           </div>
         </div>
 
+        {/* ADMIN SUPPORT REPLY CENTER */}
+        <div className={`mt-2 mb-8 p-5 rounded-2xl border ${
+          currentTheme === "dark"
+            ? "bg-neutral-905 border-neutral-800"
+            : "bg-gray-50 border-gray-150"
+        }`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 className="text-xs font-bold tracking-tight flex items-center gap-2">
+                <MessageCircle size={15} className="text-blue-500" />
+                Help center admin inbox
+              </h3>
+              <p className="text-[10px] text-gray-400 mt-0.5">Reply to live Help center chats, assistant signup requests, and user reports from the admin console.</p>
+            </div>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-blue-500 bg-blue-500/10 border border-blue-500/15 rounded-full px-3 py-1">Support replies</span>
+          </div>
+          <SupportChatBox user={currentUser} currentTheme={currentTheme} adminMode title="Admin support inbox" />
+        </div>
+
         {/* PLATFORM DIAGNOSTIC & VERIFICATION CENTER */}
         <div className={`mt-2 mb-8 p-5 rounded-2xl border ${
           currentTheme === "dark"
@@ -604,7 +737,7 @@ export default function AdminDashboard({
                     <th className="py-3 px-4 hidden lg:table-cell">Login details</th>
                     <th className="py-3 px-4 hidden md:table-cell">Account ID/UID</th>
                     <th className="py-3 px-4 text-center">Status Badge</th>
-                    <th className="py-3 px-4 text-right">Verification actions</th>
+                    <th className="py-3 px-4 text-right">Profile & verification actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100/5">
@@ -697,6 +830,13 @@ export default function AdminDashboard({
                         {/* TOGGLE VERIFICATION BUTTON */}
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex flex-col sm:flex-row justify-end gap-2">
+                            <button
+                              onClick={() => onViewUserProfile?.(u.id, u.displayName || u.username || "Hi Photos user", u.photoURL)}
+                              disabled={!onViewUserProfile}
+                              className="px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer bg-sky-500/10 text-sky-600 hover:bg-sky-500/20 disabled:opacity-50 inline-flex items-center justify-center gap-1"
+                            >
+                              <Eye size={11} /> View profile
+                            </button>
                             <button
                               onClick={() => handleToggleVerification(u)}
                               disabled={updatingUserId === u.id || superAdminAccount}
