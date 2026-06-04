@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pin, Board } from "../types";
-import { Heart, Folder, Check, Download, ImageOff, Share2, FileText, Music } from "lucide-react";
+import { Heart, Folder, Check, Download, ImageOff, Share2, FileText, Music, Volume2, VolumeX } from "lucide-react";
 import { auth } from "../supabase";
 import { formatCompactCount } from "../utils/formatCounts";
 import { useResolvedMediaUrl } from "../utils/mediaStorage";
@@ -21,6 +21,10 @@ const getPinLikesTotal = (pin: Pin) => Math.max(pin.likedBy?.length || 0, pin.li
 export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeToggle, onViewUserProfile, onSharePin }: PinCardProps) {
   const [showBoardDropdown, setShowBoardDropdown] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [videoInView, setVideoInView] = useState(false);
+  const [videoMuted, setVideoMuted] = useState(true);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const user = auth.currentUser;
   const [imageFailed, setImageFailed] = useState(false);
   const fallbackImage = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=900&q=80";
@@ -29,6 +33,33 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
   const resolvedImageUrl = useResolvedMediaUrl(pin.imageUrl);
   const resolvedVideoUrl = useResolvedMediaUrl(pin.videoUrl);
   const resolvedAudioUrl = useResolvedMediaUrl(pin.audioUrl);
+  const shouldPlayVideo = Boolean(pin.mediaType === "video" && pin.videoUrl && (videoInView || hovered));
+
+  useEffect(() => {
+    if (pin.mediaType !== "video") return;
+    const target = cardRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") {
+      setVideoInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      setVideoInView(entry.isIntersecting && entry.intersectionRatio >= 0.45);
+    }, { threshold: [0, 0.45, 0.7] });
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [pin.id, pin.mediaType]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (shouldPlayVideo) {
+      video.play().catch(() => undefined);
+    } else {
+      video.pause();
+    }
+  }, [shouldPlayVideo, resolvedVideoUrl, pin.videoUrl]);
 
   // Check if liked by logged in user
   const isLiked = user ? pin.likedBy?.includes(user.uid) : false;
@@ -54,6 +85,7 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
 
   return (
     <div
+      ref={cardRef}
       id={`pin-${pin.id}`}
       className="masonry-grid-item w-full relative group cursor-pointer animate-fade-in break-inside-avoid focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-650 focus-visible:ring-offset-2 rounded-3xl"
       onClick={onClick}
@@ -94,32 +126,34 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
           </div>
         ) : pin.mediaType === "video" && pin.videoUrl ? (
           <div className="relative w-full aspect-[4/5] overflow-hidden bg-black flex items-center justify-center">
-            {hovered ? (
-              <video
-                src={resolvedVideoUrl || pin.videoUrl}
-                autoPlay
-                muted
-                loop
-                playsInline
-                preload="metadata"
-                className="w-full h-full object-cover transition-transform duration-500 scale-[1.025]"
-              />
-            ) : (
-              <>
-                <img
-                  src={imageFailed ? fallbackImage : (resolvedImageUrl || pin.imageUrl || fallbackImage)}
-                  alt={pin.title}
-                  loading="lazy"
-                  className="w-full h-full object-cover bg-gray-100"
-                  referrerPolicy="no-referrer"
-                  onError={() => setImageFailed(true)}
-                />
-                <div className="absolute top-3 right-3 bg-red-600/90 text-[10px] font-sans font-black text-white px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm border border-white/20">
-                  <span>▶</span>
-                  <span>VIDEO</span>
-                </div>
-              </>
-            )}
+            <video
+              ref={videoRef}
+              src={resolvedVideoUrl || pin.videoUrl}
+              poster={imageFailed ? fallbackImage : (resolvedImageUrl || pin.imageUrl || fallbackImage)}
+              muted={videoMuted}
+              loop
+              playsInline
+              preload="metadata"
+              className={`w-full h-full object-cover transition-transform duration-500 ${shouldPlayVideo ? "scale-[1.025]" : "scale-100"}`}
+              onClick={(event) => event.stopPropagation()}
+              onError={() => setImageFailed(true)}
+            />
+            <div className="absolute top-3 right-3 bg-red-600/90 text-[10px] font-sans font-black text-white px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm border border-white/20 pointer-events-none">
+              <span>{shouldPlayVideo ? "▶" : "▣"}</span>
+              <span>{shouldPlayVideo ? "PLAYING" : "VIDEO"}</span>
+            </div>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setVideoMuted(prev => !prev);
+              }}
+              className="absolute bottom-3 left-3 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-md border border-white/20 hover:bg-black/80 transition-colors cursor-pointer"
+              aria-label={videoMuted ? "Unmute video" : "Mute video"}
+              title={videoMuted ? "Unmute video" : "Mute video"}
+            >
+              {videoMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
           </div>
         ) : pin.mediaType === "audio" && pin.audioUrl ? (
           <div className="relative min-h-64 overflow-hidden bg-linear-to-br from-purple-950 via-fuchsia-900 to-black p-5 flex flex-col justify-between text-white">

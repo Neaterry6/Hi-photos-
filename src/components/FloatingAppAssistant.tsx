@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Bot, MessageCircle, Send, Sparkles, UserPlus, X } from "lucide-react";
-import { db, doc, setDoc } from "../supabase";
+import { auth, db, doc, setDoc } from "../supabase";
 import { UserProfile, Tab } from "../types";
 import { realtimeSocket } from "../utils/realtimeSocket";
 import { safeStorage } from "../utils/browserStorage";
@@ -17,6 +17,24 @@ interface FloatingAppAssistantProps {
   onNavigate: (tab: Tab) => void;
   onOpenAuth: () => void;
 }
+
+
+const APP_ASSISTANT_SYSTEM_PROMPT = `You are the small circular Hi Photos app assistant. Chat naturally in full helpful sentences. You can answer normal friendly questions, explain Hi Photos, and guide users around the app. Hi Photos is a visual social app for discovering inspiration, creating photo/video/audio/text posts, saving boards, sharing profile links, direct messaging creators, using Pina/Hi AI, and contacting admin support. The founder/developer shown in the app admin account is Abdulbakri / AkeWushola Abdulbakri. Keep replies concise but never one-word unless the user explicitly asks for one word.`;
+
+const localAssistantFallback = (text: string, user: UserProfile | null) => {
+  const lower = text.toLowerCase();
+  const greeting = user?.username || user?.displayName ? ` ${user.username || user.displayName}` : "";
+  if (lower.includes("developer") || lower.includes("founder") || lower.includes("owner") || lower.includes("who made")) {
+    return "Hi Photos was built for photo-first creativity, sharing, and community. The app identifies Abdulbakri (AkeWushola Abdulbakri) as the founder/developer/admin behind the platform.";
+  }
+  if (lower.includes("what") && (lower.includes("app") || lower.includes("hi photos"))) {
+    return "Hi Photos is a visual social app where you can discover inspiration, upload photos/videos/audio/text posts, save boards, share profile links, message creators, and use Pina AI for creative help.";
+  }
+  if (lower.includes("hello") || lower.includes("hi") || lower.includes("hey")) {
+    return `Hey${greeting}! I’m here with you. Ask me about posting, profiles, DMs, boards, settings, admin support, or anything else you want to do in Hi Photos.`;
+  }
+  return "I can chat normally and help with Hi Photos. You can ask me to open Create, Profile, DMs, Settings, explain the app, tell you about the developer, or help report a problem to the admin.";
+};
 
 const getAssistantGuestId = () => {
   const existing = safeStorage.getItem("hi_photo_assistant_guest_id");
@@ -65,6 +83,37 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
     const lower = text.toLowerCase();
     const emailMatch = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
 
+    if (!lower.includes("report") && !lower.includes("problem") && !lower.includes("abuse") && !lower.includes("bug") &&
+      !lower.includes("sign") && !lower.includes("account") && !emailMatch &&
+      !lower.includes("create") && !lower.includes("post") && !lower.includes("upload") &&
+      !lower.includes("profile") && !lower.includes("message") && !lower.includes("dm") && !lower.includes("chat") &&
+      !lower.includes("setting") && !lower.includes("help") && !lower.includes("privacy") && !lower.includes("terms") && !lower.includes("admin")) {
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            history: messages.slice(-8).map((message) => ({ role: message.role, content: message.text })),
+            systemInstruction: APP_ASSISTANT_SYSTEM_PROMPT,
+            uid: auth.currentUser?.uid || user?.id || getAssistantGuestId()
+          })
+        });
+        if (response.ok) {
+          const result = await response.json();
+          const reply = typeof result?.text === "string" ? result.text.trim() : "";
+          if (reply.length > 8) {
+            addAssistantMessage(reply);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn("Floating assistant AI fallback used:", err);
+      }
+      addAssistantMessage(localAssistantFallback(text, user));
+      return;
+    }
+
     if (lower.includes("report") || lower.includes("problem") || lower.includes("abuse") || lower.includes("bug")) {
       await sendReportToAdmin(text);
       addAssistantMessage("I sent your report to the Hi Photos admin inbox. You can also open Settings → Help center for live chat with the admin.");
@@ -110,7 +159,23 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
       return;
     }
 
-    addAssistantMessage("Hi Photos lets you discover visual inspiration, create posts, save boards, chat with creators, use Pina AI, manage privacy/settings, and contact admins through Help center. Ask me to open Create, Profile, DMs, Settings, or report a problem.");
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text,
+          history: messages.slice(-8).map((message) => ({ role: message.role, content: message.text })),
+          systemInstruction: APP_ASSISTANT_SYSTEM_PROMPT,
+          uid: auth.currentUser?.uid || user?.id || getAssistantGuestId()
+        })
+      });
+      const result = response.ok ? await response.json() : null;
+      const reply = typeof result?.text === "string" ? result.text.trim() : "";
+      addAssistantMessage(reply.length > 8 ? reply : localAssistantFallback(text, user));
+    } catch {
+      addAssistantMessage(localAssistantFallback(text, user));
+    }
   };
 
   const send = async () => {
