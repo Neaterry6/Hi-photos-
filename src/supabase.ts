@@ -7,6 +7,7 @@ const ADMIN_EMAIL = "akewusholaabdulbakri101@gmail.com";
 const ADMIN_PASSWORD = "Makemoney@11";
 const TABLE_PREFIX = "hi_photos_local_table_";
 const LOCAL_CHANGE_EVENT = "hi-photos-local-db-change";
+const LOCAL_AUTH_CHANGE_EVENT = "hi-photos-local-auth-change";
 
 const supabaseUrl = (import.meta.env.EXPO_PUBLIC_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
 const supabaseAnonKey = import.meta.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -99,6 +100,10 @@ const readLocalAccounts = (): Record<string, StoredLocalAccount> => (
 
 const writeLocalAccounts = (accounts: Record<string, StoredLocalAccount>) => {
   safeStorage.setItem(LOCAL_AUTH_ACCOUNTS_KEY, JSON.stringify(accounts));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(LOCAL_AUTH_CHANGE_EVENT));
+    window.dispatchEvent(new CustomEvent(LOCAL_CHANGE_EVENT, { detail: { table: "users" } }));
+  }
 };
 
 const adminAccount = (): StoredLocalAccount => ({
