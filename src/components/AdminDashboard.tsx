@@ -150,6 +150,9 @@ export default function AdminDashboard({
       setLoading(false);
     };
 
+    let latestRemoteUsers: UserProfile[] = [];
+    const refreshFromLocalAuth = () => mergeAdminUsers(latestRemoteUsers);
+
     const q = collection(db, "users");
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const list: UserProfile[] = [];
@@ -157,13 +160,23 @@ export default function AdminDashboard({
         const u = doc.data() as UserProfile;
         list.push({ ...u, id: doc.id });
       });
+      latestRemoteUsers = list;
       mergeAdminUsers(list);
     }, (error) => {
       console.error("Supabase users snapshot error:", error);
-      mergeAdminUsers();
+      mergeAdminUsers(latestRemoteUsers);
     });
 
-    return () => unsubscribe();
+    const intervalId = window.setInterval(refreshFromLocalAuth, 5000);
+    window.addEventListener("storage", refreshFromLocalAuth);
+    window.addEventListener("hi-photos-local-auth-change", refreshFromLocalAuth);
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(intervalId);
+      window.removeEventListener("storage", refreshFromLocalAuth);
+      window.removeEventListener("hi-photos-local-auth-change", refreshFromLocalAuth);
+    };
   }, []);
 
   useEffect(() => {

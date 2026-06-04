@@ -14,6 +14,53 @@ interface CreatePinViewProps {
 
 // Curated beautiful UHD image presets that represent high-fashion, high-architecture ideas!
 
+
+const VIDEO_THUMBNAIL_FALLBACK = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80";
+
+const createVideoThumbnail = (src: string): Promise<string> => new Promise((resolve, reject) => {
+  const video = document.createElement("video");
+  video.crossOrigin = "anonymous";
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "metadata";
+
+  const cleanup = () => {
+    video.removeAttribute("src");
+    video.load();
+  };
+
+  const capture = () => {
+    try {
+      const width = video.videoWidth || 720;
+      const height = video.videoHeight || 900;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.min(width, 900);
+      canvas.height = Math.max(1, Math.round((canvas.width / width) * height));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const thumbnail = canvas.toDataURL("image/jpeg", 0.78);
+      cleanup();
+      resolve(thumbnail);
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
+  };
+
+  video.onerror = () => { cleanup(); reject(new Error("Video thumbnail could not be generated.")); };
+  video.onloadeddata = () => {
+    if (Number.isFinite(video.duration) && video.duration > 0.2) {
+      video.currentTime = Math.min(0.2, video.duration / 3);
+    } else {
+      capture();
+    }
+  };
+  video.onseeked = capture;
+  video.src = src;
+  video.load();
+});
+
 const TEXT_POST_PLACEHOLDER_IMAGE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='1200' viewBox='0 0 1200 1200'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23fff1f2'/%3E%3Cstop offset='0.52' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23fee2e2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='1200' rx='96' fill='url(%23g)'/%3E%3Ctext x='600' y='570' text-anchor='middle' font-family='Arial,sans-serif' font-size='72' font-weight='800' fill='%23dc2626'%3EHi Photos%3C/text%3E%3Ctext x='600' y='655' text-anchor='middle' font-family='Arial,sans-serif' font-size='38' font-weight='600' fill='%239f1239'%3EText Post%3C/text%3E%3C/svg%3E";
 
 const INSPIRATIONAL_PRESETS = [
@@ -297,7 +344,15 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       if (isVideoFile) {
         setVideoUrl(localMediaUrl);
         setAudioUrl("");
-        setImageUrl("https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80");
+        try {
+          const objectUrl = URL.createObjectURL(file);
+          const thumbnail = await createVideoThumbnail(objectUrl);
+          URL.revokeObjectURL(objectUrl);
+          setImageUrl(thumbnail);
+        } catch (thumbnailError) {
+          console.warn("Video thumbnail generation failed; using fallback poster:", thumbnailError);
+          setImageUrl(VIDEO_THUMBNAIL_FALLBACK);
+        }
       } else if (isAudioFile) {
         setAudioUrl(localMediaUrl);
         setVideoUrl("");
@@ -383,10 +438,20 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       .map((t) => t.trim().toLowerCase())
       .filter((t) => t.length > 0);
 
+    let thumbnailUrl = imageUrl.trim();
+    if (mediaType === "video" && !thumbnailUrl && videoUrl.trim()) {
+      try {
+        thumbnailUrl = await createVideoThumbnail(resolvedVideoUrl || videoUrl.trim());
+      } catch (thumbnailError) {
+        console.warn("Could not generate thumbnail for linked video; using fallback poster:", thumbnailError);
+        thumbnailUrl = VIDEO_THUMBNAIL_FALLBACK;
+      }
+    }
+
     const pinPayload = {
       title: title.trim(),
       description: description.trim() || "",
-      imageUrl: mediaType === "text" ? TEXT_POST_PLACEHOLDER_IMAGE : (imageUrl.trim() || "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80"),
+      imageUrl: mediaType === "text" ? TEXT_POST_PLACEHOLDER_IMAGE : (thumbnailUrl || VIDEO_THUMBNAIL_FALLBACK),
       category,
       tags,
       videoUrl: videoUrl.trim() || "",
