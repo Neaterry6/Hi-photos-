@@ -166,7 +166,7 @@ export default function CommunityChatroom({
   const [loungeReplyTo, setLoungeReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [dmReplyTo, setDmReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [activeCall, setActiveCall] = useState<any | null>(null);
-  const usersCatalogKey = usersCatalog.map((catalogUser) => catalogUser.id).sort().join("|");
+  const usersCatalogKey = usersCatalog.map((catalogUser) => `${catalogUser.id}:${catalogUser.username || catalogUser.displayName || ""}:${catalogUser.photoURL || ""}`).sort().join("|");
   const [blockedIds, setBlockedIds] = useState<string[]>(() => { try { return JSON.parse(safeStorage.getItem("hi_photo_blocked_users") || "[]"); } catch { return []; } });
 
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -188,6 +188,12 @@ export default function CommunityChatroom({
   const inputClass = isDark
     ? "bg-slate-900 border-slate-700 text-slate-100 placeholder-slate-500 focus:bg-slate-950 focus:ring-purple-500/40"
     : "bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400 focus:bg-white focus:ring-purple-500/40";
+
+  const getBestKnownUser = (candidate: any) => {
+    if (!candidate?.id) return candidate;
+    const live = usersCatalog.find((item) => item.id === candidate.id);
+    return live ? { ...candidate, ...live, displayName: live.username || live.displayName || candidate.displayName, photoURL: live.photoURL || candidate.photoURL } : candidate;
+  };
 
   const readDmMessagesByChatId = (chatId: string) => {
     try {
@@ -212,18 +218,18 @@ export default function CommunityChatroom({
     if (message.senderId === ownerUserId) {
       return message.receiverId ? {
         id: message.receiverId,
-        displayName: message.receiverName || "Hi Photos User",
-        username: message.receiverName || undefined,
-        photoURL: message.receiverAvatar || "",
+        displayName: getBestKnownUser({ id: message.receiverId, displayName: message.receiverName }).displayName || message.receiverName || "Hi Photos User",
+        username: getBestKnownUser({ id: message.receiverId, displayName: message.receiverName }).username || message.receiverName || undefined,
+        photoURL: getBestKnownUser({ id: message.receiverId, photoURL: message.receiverAvatar }).photoURL || message.receiverAvatar || "",
         createdAt: message.createdAt || new Date().toISOString()
       } : null;
     }
     if (message.receiverId === ownerUserId) {
       return message.senderId ? {
         id: message.senderId,
-        displayName: message.senderName || "Hi Photos User",
-        username: message.senderName || undefined,
-        photoURL: message.senderAvatar || "",
+        displayName: getBestKnownUser({ id: message.senderId, displayName: message.senderName }).displayName || message.senderName || "Hi Photos User",
+        username: getBestKnownUser({ id: message.senderId, displayName: message.senderName }).username || message.senderName || undefined,
+        photoURL: getBestKnownUser({ id: message.senderId, photoURL: message.senderAvatar }).photoURL || message.senderAvatar || "",
         createdAt: message.createdAt || new Date().toISOString()
       } : null;
     }
@@ -354,8 +360,9 @@ export default function CommunityChatroom({
   useEffect(() => {
     if (directMessageTarget) {
       setActiveMode("dms");
-      setAllUsers(prev => prev.some(u => u.id === directMessageTarget.id) ? prev : [directMessageTarget, ...prev]);
-      setSelectedActiveUser(directMessageTarget);
+      const hydratedTarget = getBestKnownUser(directMessageTarget);
+      setAllUsers(prev => [hydratedTarget, ...prev.filter(u => u.id !== hydratedTarget.id)]);
+      setSelectedActiveUser(hydratedTarget);
       onResetDirectMessageTarget?.();
     }
   }, [directMessageTarget, onResetDirectMessageTarget]);
@@ -401,7 +408,9 @@ export default function CommunityChatroom({
         DEMO_CHAT_USERS.forEach((demo) => {
           if (!merged.some(u => u.id === demo.id) && demo.id !== user?.uid) merged.push(demo);
         });
-        return merged.filter((item, index, arr) => arr.findIndex(u => u.id === item.id) === index);
+        return merged
+          .filter((item, index, arr) => arr.findIndex(u => u.id === item.id) === index)
+          .map(getBestKnownUser);
       });
     };
 
@@ -470,7 +479,7 @@ export default function CommunityChatroom({
     }, (err) => console.warn("Direct messages query failed:", err));
 
     return () => unsubscribe();
-  }, [selectedActiveUser, user]);
+  }, [selectedActiveUser, user, usersCatalogKey]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -696,7 +705,8 @@ export default function CommunityChatroom({
     setDmAttachedVideo(null);
     setDmReplyTo(null);
 
-    const chatId = [user.uid, selectedActiveUser.id].sort().join("_");
+    const hydratedReceiver = getBestKnownUser(selectedActiveUser);
+    const chatId = [user.uid, hydratedReceiver.id].sort().join("_");
     const newMessageDocId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
     const payload: any = {
       id: newMessageDocId,
@@ -704,9 +714,9 @@ export default function CommunityChatroom({
       senderId: user.uid,
       senderName: currentDisplayName || "Explorer",
       senderAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
-      receiverId: selectedActiveUser.id,
-      receiverName: selectedActiveUser.displayName || "Creator",
-      receiverAvatar: selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`,
+      receiverId: hydratedReceiver.id,
+      receiverName: hydratedReceiver.username || hydratedReceiver.displayName || "Creator",
+      receiverAvatar: hydratedReceiver.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${hydratedReceiver.id}`,
       text: defaultText,
       createdAt: new Date().toISOString(),
       attachedImage: attachedImg || undefined,
@@ -943,7 +953,7 @@ export default function CommunityChatroom({
   };
 
   const openConversation = (usr: any) => {
-    setSelectedActiveUser(usr);
+    setSelectedActiveUser(getBestKnownUser(usr));
   };
 
   const renderThemeToggle = () => (
@@ -1022,7 +1032,7 @@ export default function CommunityChatroom({
             >
               <div className="relative shrink-0">
                 <img
-                  src={usr.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${usr.id}`}
+                  src={getBestKnownUser(usr).photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${usr.id}`}
                   alt={usr.displayName}
                   referrerPolicy="no-referrer"
                   onClick={(event) => { event.stopPropagation(); handleProfileOrStatus(usr); }}
@@ -1032,7 +1042,7 @@ export default function CommunityChatroom({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <h4 className="text-sm font-bold truncate">{usr.displayName || "Hi Photos User"}</h4>
+                  <h4 className="text-sm font-bold truncate">{getBestKnownUser(usr).username || getBestKnownUser(usr).displayName || "Hi Photos User"}</h4>
                   {isVerified(usr) && <ShieldCheck size={13} className={active ? "text-white" : "text-blue-500"} />}
                 </div>
                 <p className={`text-[11px] truncate mt-0.5 ${active ? "text-white/80" : mutedText}`}>{getConversationPreview(usr)}</p>
@@ -1127,11 +1137,11 @@ export default function CommunityChatroom({
               <ArrowLeft size={16} />
             </button>
             <button type="button" onClick={() => handleProfileOrStatus(selectedActiveUser)} className="shrink-0" title="View profile or status">
-              <img src={selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`} alt={selectedActiveUser.displayName} referrerPolicy="no-referrer" className={`w-10 h-10 rounded-full border border-white/20 object-cover bg-white ${getStoriesForUser(selectedActiveUser.id).length ? "ring-2 ring-purple-500 ring-offset-2" : ""}`} />
+              <img src={getBestKnownUser(selectedActiveUser).photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`} alt={selectedActiveUser.displayName} referrerPolicy="no-referrer" className={`w-10 h-10 rounded-full border border-white/20 object-cover bg-white ${getStoriesForUser(selectedActiveUser.id).length ? "ring-2 ring-purple-500 ring-offset-2" : ""}`} />
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
-                <h3 className="text-sm font-bold truncate">{selectedActiveUser.displayName}</h3>
+                <h3 className="text-sm font-bold truncate">{getBestKnownUser(selectedActiveUser).username || getBestKnownUser(selectedActiveUser).displayName}</h3>
                 {isVerified(selectedActiveUser) && <ShieldCheck size={14} className="text-blue-500 shrink-0" />}
               </div>
               <p className={`text-[10px] truncate max-w-[180px] sm:max-w-xs ${mutedText}`}>{selectedActiveUser.bio || "Photo-first conversation"}</p>
@@ -1164,7 +1174,7 @@ export default function CommunityChatroom({
                 onPointerUp={(e) => { if (e.pointerType !== "mouse") handleSwipeReply(m, "dm", e.clientX); }}
                 className={`group flex gap-2.5 max-w-[88%] sm:max-w-[78%] min-w-0 touch-pan-y ${isSelf ? "self-end flex-row-reverse" : "self-start"}`}
               >
-                <img src={isSelf ? (user?.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.uid}`) : (selectedActiveUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`)} alt="Sender" referrerPolicy="no-referrer" className="w-7 h-7 rounded-full border border-white/20 shrink-0 object-cover bg-white self-end" />
+                <img src={isSelf ? (currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.uid}`) : (getBestKnownUser(selectedActiveUser).photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`)} alt="Sender" referrerPolicy="no-referrer" className="w-7 h-7 rounded-full border border-white/20 shrink-0 object-cover bg-white self-end" />
                 <div className="min-w-0">{renderBubbleBody(m, isSelf, m.id, "dm")}</div>
               </div>
             );

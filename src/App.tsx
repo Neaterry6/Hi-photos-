@@ -1279,8 +1279,11 @@ export default function App() {
       const userDocRef = doc(db, "users", user.id);
       try {
         const base64Str = await compressImage(origBase64, 150, 150, 0.65);
-        await updateDoc(userDocRef, { photoURL: base64Str });
-        setUser(prev => prev ? { ...prev, photoURL: base64Str } : null);
+        await updateDoc(userDocRef, { photoURL: base64Str, updatedAt: new Date().toISOString() });
+        const refreshedProfile = { ...user, photoURL: base64Str, updatedAt: new Date().toISOString() } as UserProfile;
+        setUser(refreshedProfile);
+        setAllUsersList(prev => mergeById([refreshedProfile], prev));
+        writeLocalArray(LOCAL_KEYS.users, mergeById([refreshedProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
         alert("Awesome! New profile image saved permanently to database!");
       } catch (err) {
         console.error("Avatar write err", err);
@@ -1379,6 +1382,8 @@ export default function App() {
         pinterestUrl: updatedProfile.pinterestUrl
       });
       setUser(updatedProfile);
+      setAllUsersList(prev => mergeById([updatedProfile], prev));
+      writeLocalArray(LOCAL_KEYS.users, mergeById([updatedProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
       alert("Bio parameters stored successfully!");
     } catch (err) {
       handleSupabaseError(err, OperationType.WRITE, `users/${user.id}`);
@@ -1459,28 +1464,32 @@ export default function App() {
     return normalizeUsername(publicName) || profile?.id || "profile";
   };
 
-  const getProfileShareUrl = (profile?: UserProfile | null) => `${getPublicAppBaseUrl()}/user/${encodeURIComponent(getProfileSlug(profile))}`;
+  const getProfileShareUrl = (profile?: UserProfile | null) => {
+    const profileId = profile?.id || "";
+    const base = `${getPublicAppBaseUrl()}/user/${encodeURIComponent(getProfileSlug(profile))}`;
+    return profileId ? `${base}?profileUserId=${encodeURIComponent(profileId)}` : base;
+  };
 
   const getProfileIdentifierFromUrl = () => {
     const url = new URL(window.location.href);
     const pathMatch = url.pathname.match(/\/(?:user|profile)\/([^/?#]+)/i) || url.pathname.match(/\/@([^/?#]+)/i);
     const pathIdentifier = pathMatch ? decodeURIComponent(pathMatch[1]) : "";
-    return pathIdentifier ||
+    return url.searchParams.get("profileUserId") ||
+      url.searchParams.get("userId") ||
+      url.searchParams.get("userid") ||
       url.searchParams.get("username") ||
       url.searchParams.get("profile") ||
       url.searchParams.get("user") ||
-      url.searchParams.get("userId") ||
-      url.searchParams.get("userid") ||
-      url.searchParams.get("profileUserId") ||
+      pathIdentifier ||
       "";
   };
 
   const setProfileUrlParam = (profile: UserProfile | { id: string; username?: string; displayName?: string }) => {
     const url = new URL(window.location.href);
     url.pathname = `/user/${encodeURIComponent(getProfileSlug(profile as UserProfile))}`;
+    if (profile.id) url.searchParams.set("profileUserId", profile.id);
     url.searchParams.delete("userId");
     url.searchParams.delete("userid");
-    url.searchParams.delete("profileUserId");
     url.searchParams.delete("username");
     url.searchParams.delete("profile");
     url.searchParams.delete("user");
@@ -1547,13 +1556,17 @@ export default function App() {
 
   // Access user account lookup handler
   const handleViewUserProfile = async (userId: string, userName: string, userAvatar?: string) => {
-    const cachedUser = allUsersList.find(u => u.id === userId);
+    const localKnownUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getStoredLocalAuthUsers() as UserProfile[]));
+    const cachedUser = localKnownUsers.find(u => u.id === userId);
     const authoredPin = pinsCatalog.find(pin => pin.authorId === userId);
     setProfileUrlParam(cachedUser || { id: userId, username: cachedUser?.username, displayName: cachedUser?.username || cachedUser?.displayName || userName || authoredPin?.authorName });
 
     const fallbackProfile: UserProfile = {
       id: userId,
-      displayName: cachedUser?.displayName || userName || authoredPin?.authorName || "Aesthetic Creator",
+      ...cachedUser,
+      displayName: cachedUser?.displayName || cachedUser?.username || userName || authoredPin?.authorName || "Aesthetic Creator",
+      username: cachedUser?.username,
+      usernameLower: cachedUser?.usernameLower,
       photoURL: cachedUser?.photoURL || userAvatar || authoredPin?.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${userId}`,
       bio: cachedUser?.bio || "Design aesthetics curator on hi photo. Sharing visual high-definition art concepts.",
       createdAt: cachedUser?.createdAt || authoredPin?.createdAt || new Date().toISOString(),
