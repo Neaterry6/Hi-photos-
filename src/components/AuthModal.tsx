@@ -129,7 +129,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       } else if (message.toLowerCase().includes("password")) {
         setError("The password must be at least 6 characters.");
       } else if (message.toLowerCase().includes("already")) {
-        setError("This email already has a Supabase account. Please log in instead.");
+        setError("This email already has a Hi Photos account. Please log in instead.");
       } else {
         setError(message);
       }
@@ -282,7 +282,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           <div className="w-full bg-emerald-50 text-emerald-700 text-xs rounded-xl p-3 mb-4 leading-relaxed border border-emerald-100 flex gap-2">
             <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
             <div>
-              <span className="font-semibold block">Supabase account ready</span>
+              <span className="font-semibold block">Hi Photos account ready</span>
               <span>{success}</span>
             </div>
           </div>
