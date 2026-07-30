@@ -290,35 +290,22 @@ export default function App() {
   });
 
   const uploadImageToImgbb = async (rawImage: string): Promise<string> => {
-    const apiKey = import.meta.env.VITE_IMGBB_API_KEY;
-    if (!apiKey) {
-      throw new Error("IMGBB API key is missing. Set VITE_IMGBB_API_KEY in your environment.");
-    }
-
     if (!rawImage.startsWith("data:image/")) {
       return rawImage;
     }
 
-    const base64Payload = rawImage.split(",")[1];
-    if (!base64Payload) {
-      throw new Error("Invalid image payload.");
-    }
-
-    const body = new URLSearchParams();
-    body.set("key", apiKey);
-    body.set("image", base64Payload);
-
-    const response = await fetch("https://api.imgbb.com/1/upload", {
+    const response = await fetch("/api/upload-image", {
       method: "POST",
-      body
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: rawImage })
     });
 
     const data = await response.json();
-    if (!response.ok || !data?.success || !data?.data?.url) {
-      throw new Error(data?.error?.message || "IMGBB upload failed.");
+    if (!response.ok || !data?.url) {
+      throw new Error(data?.error || "Image upload failed.");
     }
 
-    return data.data.url as string;
+    return data.url as string;
   };
 
   const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 28);
