@@ -134,6 +134,7 @@ export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authDismissed, setAuthDismissed] = useState(false);
 
   // Tab Navigation state
   const [activeTab, setActiveTab] = useState<Tab>(Tab.EXPLORE);
@@ -488,6 +489,19 @@ export default function App() {
 
     return () => unsubscribe();
   }, []);
+
+  // Auto-show auth modal for unauthenticated users on first load
+  useEffect(() => {
+    if (!authChecking && !user && !authDismissed) {
+      setAuthModalOpen(true);
+    }
+  }, [authChecking, user, authDismissed]);
+
+  // Handle auth modal close with dismiss tracking
+  const handleCloseAuth = () => {
+    setAuthModalOpen(false);
+    setAuthDismissed(true);
+  };
 
   // Fetch and sync all registered users for global user searches.
   // This merges DB profiles, cached profile snapshots, and local-auth signups so search can surface every app user.
@@ -2805,7 +2819,7 @@ export default function App() {
       {/* Auth Panel modal */}
       <AuthModal
         isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={handleCloseAuth}
       />
 
       {/* Share Post modal */}
