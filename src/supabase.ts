@@ -133,6 +133,28 @@ export const auth = {
     const { error } = await supabase.auth.updateUser({ data: updates });
     if (error) throw error;
   },
+
+  // Email OTP verification
+  verifyOtp: async (email: string, token: string) => {
+    if (!supabase) throw new Error("Supabase not available for OTP verification");
+    const { data, error } = await supabase.auth.verifyOtp({
+      email,
+      token,
+      type: "email",
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  signInWithOtp: async (email: string) => {
+    if (!supabase) throw new Error("Supabase not available for OTP sign in");
+    const { data, error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false },
+    });
+    if (error) throw error;
+    return data;
+  },
 };
 
 // LOCAL STORAGE MOCK DB (backward-compatible fallback)
@@ -348,6 +370,10 @@ const mockSignOut = () => {
 };
 
 export const db = "local_db";
+
+export const sendEmailVerification = auth.sendEmailVerification.bind(auth);
+export const verifyOtp = auth.verifyOtp.bind(auth);
+export const signInWithOtp = auth.signInWithOtp.bind(auth);
 
 export const getStoredLocalAuthUsers = () => {
   const accounts = readLocalAccounts();
