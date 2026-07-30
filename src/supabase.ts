@@ -78,7 +78,7 @@ export const auth = {
   onAuthStateChanged: (handler: (user: SupabaseCompatUser | null) => void) => {
     authListeners.add(handler);
     if (auth.currentUser) handler(auth.currentUser);
-    return () => authListeners.delete(handler);
+    return () => { authListeners.delete(handler); };
   },
 
   signUp: async (email: string, password: string, displayName?: string) => {
@@ -389,7 +389,10 @@ export const getStoredLocalAuthUsers = () => {
 };
 
 // Backward-compatibility exports for App.tsx
-export const onAuthStateChanged = auth.onAuthStateChanged.bind(auth);
+export const onAuthStateChanged = (authObjOrHandler: any, handler?: any) => {
+  const actualHandler = handler || authObjOrHandler;
+  return auth.onAuthStateChanged(actualHandler);
+};
 export const signOut = auth.signOut.bind(auth);
 
 export const updateDoc = async (ref: Ref, data: Record<string, any>) => {
