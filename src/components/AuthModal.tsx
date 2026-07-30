@@ -3,6 +3,8 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile,
+  verifyOtp,
+  sendEmailVerification,
   doc,
   setDoc,
   auth,
@@ -28,6 +30,9 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [verifyEmail, setVerifyEmail] = useState("");
+  const [needsVerification, setNeedsVerification] = useState(false);
 
   if (!isOpen) return null;
 
@@ -100,6 +105,13 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           });
         }
 
+        if (!userCredential.session) {
+          // Email confirmation required — show OTP step
+          setVerifyEmail(email);
+          setNeedsVerification(true);
+          setSuccess("Check your email for the verification code we sent.");
+          return;
+        }
         setSuccess("Account created. Your username and profile details are locked in and searchable now.");
         onClose();
         return;
@@ -125,6 +137,117 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       setLoading(false);
     }
   };
+
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!verifyCode.trim() || !verifyEmail) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await verifyOtp(verifyEmail, verifyCode.trim());
+      setNeedsVerification(false);
+      setSuccess("Email verified! Please sign in with your password.");
+      setVerifyCode("");
+    } catch (err: any) {
+      console.error("OTP verification error:", err);
+      setError(err.message || "Invalid verification code. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (!verifyEmail) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await sendEmailVerification();
+      setSuccess("Verification code resent to your email.");
+    } catch (err: any) {
+      console.error("Resend error:", err);
+      setError(err.message || "Could not resend code. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Email verification step
+  if (needsVerification) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
+        <div className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl p-4 sm:p-8 flex flex-col items-center animate-fade-in border border-gray-100">
+          <button
+            onClick={onClose}
+            className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 cursor-pointer p-1.5 rounded-full hover:bg-gray-100 transition-colors"
+          >✕</button>
+          <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center mb-4">
+            <Mail size={20} className="text-red-600" />
+          </div>
+          <h3 className="text-lg font-black text-gray-900 mb-1">Check your email</h3>
+          <p className="text-xs text-gray-500 text-center mb-6">
+            We sent a verification code to <strong>{verifyEmail}</strong>
+          </p>
+
+          {error && (
+            <div className="w-full bg-red-50 text-red-600 text-xs rounded-xl p-3 mb-4 border border-red-100">
+              {error}
+            </div>
+          )}
+          {success && !loading && (
+            <div className="w-full bg-emerald-50 text-emerald-700 text-xs rounded-xl p-3 mb-4 border border-emerald-100">
+              {success}
+            </div>
+          )}
+
+          <form onSubmit={handleVerifyCode} className="w-full space-y-4">
+            <div>
+              <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5 block">
+                Verification Code
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="000000"
+                maxLength={6}
+                value={verifyCode}
+                onChange={(e) => setVerifyCode(e.target.value.replace(/[^0-9]/g, ""))}
+                className="w-full text-center text-2xl font-bold tracking-[0.5em] px-4 py-3 rounded-2xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50 focus:border-red-600 transition-colors text-gray-900"
+                autoFocus
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading || verifyCode.length < 6}
+              className="w-full py-3.5 bg-red-600 text-white font-semibold text-sm rounded-2xl hover:bg-red-700 transition-colors shadow-lg shadow-red-200 disabled:bg-gray-400 cursor-pointer flex justify-center items-center gap-2"
+            >
+              {loading ? "Verifying..." : "Verify Code"}
+            </button>
+          </form>
+
+          <p className="text-xs text-gray-400 mt-4">
+            Didn't get it?{" "}
+            <button
+              onClick={handleResendCode}
+              disabled={loading}
+              className="text-red-600 hover:text-red-700 font-bold cursor-pointer disabled:opacity-50"
+            >
+              Resend code
+            </button>
+          </p>
+
+          <p className="text-xs text-gray-400 mt-2">
+            Already verified?{" "}
+            <button
+              onClick={() => setNeedsVerification(false)}
+              className="text-gray-600 hover:text-gray-800 underline cursor-pointer"
+            >
+              Sign in instead
+            </button>
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
