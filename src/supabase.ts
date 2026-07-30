@@ -383,9 +383,37 @@ export function handleSupabaseError(error: unknown, operationType: OperationType
 
 
 // Missing exports for AuthModal.tsx, PinDetailModal.tsx, AdminDashboard.tsx etc.
-export const signInWithEmailAndPassword = auth.signIn.bind(auth);
-export const createUserWithEmailAndPassword = auth.signUp.bind(auth);
-export const updateProfile = auth.updateProfile.bind(auth);
+export const signInWithEmailAndPassword = async (_auth: any, email: string, password: string) => {
+  const result = await auth.signIn(email, password);
+  const user = result?.user;
+  if (!user) throw new Error("Sign in failed - no user returned");
+  const fbUser = {
+    uid: user.id,
+    email: user.email,
+    emailVerified: !!user.email_confirmed_at,
+    providerData: (user.identities || []).map((id: any) => ({ providerId: id.provider, email: id.email })),
+    displayName: user.user_metadata?.displayName || user.email?.split("@")[0] || null,
+    photoURL: user.user_metadata?.photoURL || user.user_metadata?.avatar_url || "",
+  } as any;
+  return { user: fbUser, session: result?.session };
+};
+export const createUserWithEmailAndPassword = async (_auth: any, email: string, password: string, displayName?: string) => {
+  const result = await auth.signUp(email, password, displayName);
+  const user = result?.user;
+  if (!user) throw new Error("Sign up failed - no user returned");
+  const fbUser = {
+    uid: user.id,
+    email: user.email,
+    emailVerified: !!user.email_confirmed_at,
+    providerData: (user.identities || []).map((id: any) => ({ providerId: id.provider, email: id.email })),
+    displayName: user.user_metadata?.displayName || user.email?.split("@")[0] || null,
+    photoURL: user.user_metadata?.photoURL || user.user_metadata?.avatar_url || "",
+  } as any;
+  return { user: fbUser, session: result?.session };
+};
+export const updateProfile = async (_firebaseUser: any, updates: { displayName?: string; photoURL?: string }) => {
+  await auth.updateProfile(updates);
+};
 
 // query overloads for multi-arg Firestore style: query(collection(db, "table"), where(...), orderBy(...), limit(...))
 // Already supported via spread.
