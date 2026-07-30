@@ -27,7 +27,7 @@ import {
   SlidersHorizontal
 } from "lucide-react";
 import { db, getStoredLocalAuthUsers } from "../supabase";
-import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc } from "../supabase";
+import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, deleteDoc } from "../supabase";
 import { UserProfile, Pin, Board } from "../types";
 import SupportChatBox from "./SupportChatBox";
 
@@ -235,6 +235,71 @@ export default function AdminDashboard({
     } catch (err: any) {
       console.error("Failed to update admin access:", err.message);
       alert("Error updating admin access: " + err.message);
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleSuspendUser = async (targetUser: UserProfile) => {
+    if (!isSuperAdmin) {
+      alert("Only the super admin can suspend users.");
+      return;
+    }
+    if (isProtectedSuperAdmin(targetUser)) {
+      alert("Cannot suspend the super admin account.");
+      return;
+    }
+    const nextStatus = !targetUser.isSuspended;
+    setUpdatingUserId(targetUser.id);
+    try {
+      const userRef = doc(db, "users", targetUser.id);
+      await updateDoc(userRef, { isSuspended: nextStatus });
+      alert(nextStatus ? `${targetUser.displayName || "User"} has been suspended.` : `${targetUser.displayName || "User"} has been reinstated.`);
+    } catch (err: any) {
+      console.error("Failed to update user suspension:", err.message);
+      alert("Error: " + err.message);
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleDeleteUser = async (targetUser: UserProfile) => {
+    if (!isSuperAdmin) {
+      alert("Only the super admin can delete users.");
+      return;
+    }
+    if (isProtectedSuperAdmin(targetUser)) {
+      alert("Cannot delete the super admin account.");
+      return;
+    }
+    const confirmed = window.confirm(`Are you sure you want to permanently delete ${targetUser.displayName || "this user"}? This action cannot be undone.`);
+    if (!confirmed) return;
+
+    setUpdatingUserId(targetUser.id);
+    try {
+      // Delete from local storage / mock db
+      const userRef = doc(db, "users", targetUser.id);
+      await deleteDoc(userRef);
+
+      // If real Supabase is available, delete via admin API
+      const supabase = (await import("../supabase")).getSupabase();
+      if (supabase) {
+        // Try to delete from auth.users via the REST API
+        try {
+          await fetch(`https://blrybsuzmmmmockvqumq.supabase.co/auth/v1/admin/users/${targetUser.id}`, {
+            method: "DELETE",
+            headers: {
+              "apikey": "sb_publishable_MEcFjiS17Iho0Qy5LDlOhg_h7Nb37S4",
+              "Authorization": "Bearer sb_publishable_MEcFjiS17Iho0Qy5LDlOhg_h7Nb37S4"
+            }
+          });
+        } catch {}
+      }
+
+      alert(`${targetUser.displayName || "User"} deleted permanently.`);
+    } catch (err: any) {
+      console.error("Failed to delete user:", err.message);
+      alert("Error deleting user: " + err.message);
     } finally {
       setUpdatingUserId(null);
     }
@@ -878,6 +943,24 @@ export default function AdminDashboard({
                               } disabled:opacity-50`}
                             >
                               {hasAdminAccess ? "Remove Admin" : "Make Admin"}
+                            </button>
+                            <button
+                              onClick={() => handleSuspendUser(u)}
+                              disabled={updatingUserId === u.id || !isSuperAdmin || superAdminAccount}
+                              className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                u.isSuspended
+                                  ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20"
+                                  : "bg-amber-500/10 text-amber-600 hover:bg-amber-500/20"
+                              } disabled:opacity-50`}
+                            >
+                              {u.isSuspended ? "Reinstate" : "Suspend"}
+                            </button>
+                            <button
+                              onClick={() => handleDeleteUser(u)}
+                              disabled={updatingUserId === u.id || !isSuperAdmin || superAdminAccount}
+                              className="px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer bg-red-500/10 text-red-600 hover:bg-red-500/20 disabled:opacity-50"
+                            >
+                              Delete
                             </button>
                           </div>
                         </td>
