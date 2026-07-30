@@ -198,6 +198,40 @@ const chatLimiter = rateLimit({
 app.use("/api/chat", chatLimiter);
 app.use("/api/", apiLimiter);
 
+// Proxy endpoint for ImgBB upload (keeps API key server-side)
+app.post("/api/upload-image", express.json({ limit: "10mb" }), async (req, res) => {
+  try {
+    const { image } = req.body;
+    if (!image || typeof image !== "string") {
+      res.status(400).json({ error: "Missing image data" });
+      return;
+    }
+    const base64Payload = image.startsWith("data:image/") ? image.split(",")[1] : image;
+    if (!base64Payload) {
+      res.status(400).json({ error: "Invalid image payload" });
+      return;
+    }
+    const apiKey = process.env.VITE_IMGBB_API_KEY || "";
+    if (!apiKey) {
+      res.status(500).json({ error: "IMGBB API key not configured on server" });
+      return;
+    }
+    const body = new URLSearchParams();
+    body.set("key", apiKey);
+    body.set("image", base64Payload);
+    const response = await fetch("https://api.imgbb.com/1/upload", { method: "POST", body });
+    const data = await response.json();
+    if (!response.ok || !data?.success || !data?.data?.url) {
+      res.status(500).json({ error: data?.error?.message || "IMGBB upload failed" });
+      return;
+    }
+    res.json({ url: data.data.url });
+  } catch (error) {
+    console.error("Image upload proxy failed:", error);
+    res.status(500).json({ error: "Image upload failed" });
+  }
+});
+
 app.get("/health", (_req, res) => {
   res.status(200).json({
     ok: true,
@@ -282,18 +316,6 @@ function handleRealtimeEvent(ws: WebSocket, wsClientRooms: Set<string>, event: s
     emitToRoom("chat:" + data.chatId, "dm:message", data);
     if (data.receiverId) {
       emitToRoom("user:" + data.receiverId, "dm:message", data);
-      emitToRoom("user:" + data.receiverId, "notification:new", {
-        id: "dm_notif_" + data.id,
-        targetUserId: data.receiverId,
-        actorId: data.senderId,
-        actorName: data.senderName || "Someone",
-        actorAvatar: data.senderAvatar || "",
-        type: "dm",
-        title: "New message from " + (data.senderName || "Someone"),
-        message: data.text || "Sent you a message",
-        read: false,
-        createdAt: new Date().toISOString()
-      });
     }
     return;
   }
