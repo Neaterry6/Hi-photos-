@@ -1982,7 +1982,26 @@ export default function App() {
       </div>
 
       {/* 2. DYNAMIC WORKSPACE WITH INTEGRATED RESPONSIVE SIDEBAR */}
-      <div className="flex grow relative min-h-0 w-full overflow-hidden">
+      <div
+        className="flex grow relative min-h-0 w-full overflow-hidden"
+        onTouchStart={(e) => {
+          const touch = e.touches[0];
+          (window as any)._swipeStartX = touch?.clientX ?? 0;
+          (window as any)._swipeStartY = touch?.clientY ?? 0;
+        }}
+        onTouchEnd={(e) => {
+          const touch = e.changedTouches[0];
+          if (!touch) return;
+          const dx = touch.clientX - ((window as any)._swipeStartX || 0);
+          const dy = touch.clientY - ((window as any)._swipeStartY || 0);
+          if (Math.abs(dx) > Math.abs(dy) && dx > 50 && !sidebarOpen) {
+            setSidebarOpen(true);
+          }
+          if (Math.abs(dx) > Math.abs(dy) && dx < -50 && sidebarOpen && window.innerWidth < 1024) {
+            setSidebarOpen(false);
+          }
+        }}
+      >
 
         {/* RESPONSIVE FLOATING SIDEBAR OVERLAY FOR MOBILE VIEW */}
         {sidebarOpen && (
