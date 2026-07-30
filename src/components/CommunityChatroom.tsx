@@ -427,33 +427,6 @@ export default function CommunityChatroom({
   }, [user?.uid, usersCatalogKey]);
 
   useEffect(() => {
-    if (!user?.uid) return;
-
-    const unsubscribe = onSnapshot(collection(db, "dms"), (snapshot) => {
-      const myMessages: any[] = [];
-      snapshot.forEach((docSnap) => {
-        const message = { id: docSnap.id, ...docSnap.data() };
-        if (isMessageForCurrentUser(message)) myMessages.push(message);
-      });
-
-      myMessages.forEach((message) => {
-        storeDmMessage(message);
-        rememberDmParticipant(message);
-      });
-
-      if (selectedActiveUser) {
-        const activeChatId = [user.uid, selectedActiveUser.id].sort().join("_");
-        const activeMessages = myMessages.filter(message => message.chatId === activeChatId);
-        if (activeMessages.length > 0) {
-          setDmMessagesList(prev => mergeUniqueMessages([...prev, ...activeMessages]));
-        }
-      }
-    }, (err) => console.warn("Direct messages inbox sync failed:", err));
-
-    return () => unsubscribe();
-  }, [selectedActiveUser?.id, user?.uid]);
-
-  useEffect(() => {
     if (!user || !selectedActiveUser) {
       setDmMessagesList([]);
       return;

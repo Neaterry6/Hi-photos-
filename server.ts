@@ -2,13 +2,15 @@ import express from "express";
 import fs from "fs";
 import path from "path";
 import { createServer } from "http";
-import { createHash } from "crypto";
+import { WebSocketServer, WebSocket } from "ws";
 import { spawn } from "child_process";
 import type { IncomingMessage } from "http";
 import type { Socket } from "net";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 
 dotenv.config();
 
@@ -170,6 +172,32 @@ app.use("/uploads", express.static(uploadsDir, {
 
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "200mb" }));
 
+// Security headers
+app.use(helmet({
+  contentSecurityPolicy: false, // Disabled because we load images/styles from many CDNs
+  crossOriginEmbedderPolicy: false,
+}));
+
+// Rate limiting
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests, please try again later." },
+});
+
+const chatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Chat rate limit exceeded. Please slow down." },
+});
+
+app.use("/api/chat", chatLimiter);
+app.use("/api/", apiLimiter);
+
 app.get("/health", (_req, res) => {
   res.status(200).json({
     ok: true,
@@ -178,216 +206,142 @@ app.get("/health", (_req, res) => {
   });
 });
 
-type RealtimeClient = {
-  id: string;
-  socket: Socket;
-  rooms: Set<string>;
-  buffer: Buffer;
-};
+const wss = new WebSocketServer({ noServer: true });
+const wsRooms = new Map<string, Set<WebSocket>>();
 
-const realtimeClients = new Map<string, RealtimeClient>();
-const realtimeRooms = new Map<string, Set<string>>();
-
-function writeSocketFrame(socket: Socket, value: unknown) {
-  const payload = Buffer.from(JSON.stringify(value));
-  let header: Buffer;
-  if (payload.length < 126) {
-    header = Buffer.from([0x81, payload.length]);
-  } else if (payload.length <= 0xffff) {
-    header = Buffer.alloc(4);
-    header[0] = 0x81;
-    header[1] = 126;
-    header.writeUInt16BE(payload.length, 2);
-  } else {
-    header = Buffer.alloc(10);
-    header[0] = 0x81;
-    header[1] = 127;
-    header.writeBigUInt64BE(BigInt(payload.length), 2);
-  }
-  socket.write(Buffer.concat([header, payload]));
-}
-
-function emitRealtime(room: string, event: string, data: unknown) {
-  const clientIds = realtimeRooms.get(room);
-  if (!clientIds) return;
-  clientIds.forEach((clientId) => {
-    const client = realtimeClients.get(clientId);
-    if (client && !client.socket.destroyed) {
-      writeSocketFrame(client.socket, { event, data });
-    }
-  });
-}
-
-function broadcastRealtime(event: string, data: unknown) {
-  realtimeClients.forEach((client) => {
-    if (!client.socket.destroyed) {
-      writeSocketFrame(client.socket, { event, data });
-    }
-  });
-}
-
-function joinRealtimeRoom(client: RealtimeClient, room: string) {
-  if (!room) return;
-  client.rooms.add(room);
-  const members = realtimeRooms.get(room) || new Set<string>();
-  members.add(client.id);
-  realtimeRooms.set(room, members);
-}
-
-function leaveRealtimeRoom(client: RealtimeClient, room: string) {
-  client.rooms.delete(room);
-  const members = realtimeRooms.get(room);
+function emitToRoom(room: string, event: string, data: unknown) {
+  const members = wsRooms.get(room);
   if (!members) return;
-  members.delete(client.id);
-  if (members.size === 0) realtimeRooms.delete(room);
+  const payload = JSON.stringify({ event, data });
+  members.forEach((ws) => {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(payload);
+    }
+  });
 }
 
-function cleanupRealtimeClient(client: RealtimeClient) {
-  [...client.rooms].forEach((room) => leaveRealtimeRoom(client, room));
-  realtimeClients.delete(client.id);
+function broadcastAll(event: string, data: unknown) {
+  const payload = JSON.stringify({ event, data });
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(payload);
+    }
+  });
 }
 
-function decodeSocketFrames(client: RealtimeClient, chunk: Buffer) {
-  client.buffer = Buffer.concat([client.buffer, chunk]);
-
-  while (client.buffer.length >= 2) {
-    const firstByte = client.buffer[0];
-    const opcode = firstByte & 0x0f;
-    const secondByte = client.buffer[1];
-    const masked = (secondByte & 0x80) === 0x80;
-    let payloadLength = secondByte & 0x7f;
-    let offset = 2;
-
-    if (payloadLength === 126) {
-      if (client.buffer.length < offset + 2) return;
-      payloadLength = client.buffer.readUInt16BE(offset);
-      offset += 2;
-    } else if (payloadLength === 127) {
-      if (client.buffer.length < offset + 8) return;
-      const bigLength = client.buffer.readBigUInt64BE(offset);
-      if (bigLength > BigInt(Number.MAX_SAFE_INTEGER)) {
-        client.socket.destroy();
-        return;
-      }
-      payloadLength = Number(bigLength);
-      offset += 8;
-    }
-
-    const maskLength = masked ? 4 : 0;
-    if (client.buffer.length < offset + maskLength + payloadLength) return;
-
-    const mask = masked ? client.buffer.subarray(offset, offset + 4) : null;
-    offset += maskLength;
-    const payload = client.buffer.subarray(offset, offset + payloadLength);
-    client.buffer = client.buffer.subarray(offset + payloadLength);
-
-    if (opcode === 0x8) {
-      if (!client.socket.destroyed) client.socket.write(Buffer.from([0x88, 0x00]));
-      client.socket.end();
-      cleanupRealtimeClient(client);
-      return;
-    }
-    if (opcode !== 0x1) continue;
-
-    const unmasked = Buffer.alloc(payloadLength);
-    for (let i = 0; i < payloadLength; i += 1) {
-      unmasked[i] = mask ? payload[i] ^ mask[i % 4] : payload[i];
-    }
-
-    try {
-      const parsed = JSON.parse(unmasked.toString("utf8"));
-      handleRealtimeEvent(client, parsed.event, parsed.data);
-    } catch (err) {
-      console.warn("Invalid realtime socket payload ignored:", err);
-    }
-  }
+function joinWsRoom(ws: WebSocket, room: string) {
+  if (!room) return;
+  const members = wsRooms.get(room) || new Set<WebSocket>();
+  members.add(ws);
+  wsRooms.set(room, members);
 }
 
-function handleRealtimeEvent(client: RealtimeClient, event: string, data: any) {
+function leaveWsRoom(ws: WebSocket, room: string) {
+  const members = wsRooms.get(room);
+  if (!members) return;
+  members.delete(ws);
+  if (members.size === 0) wsRooms.delete(room);
+}
+
+function handleRealtimeEvent(ws: WebSocket, wsClientRooms: Set<string>, event: string, data: any) {
   if (event === "join:user" && data?.userId) {
-    joinRealtimeRoom(client, `user:${data.userId}`);
+    wsClientRooms.add("user:" + data.userId);
+    joinWsRoom(ws, "user:" + data.userId);
     return;
   }
   if (event === "join:lounge") {
-    joinRealtimeRoom(client, "lounge");
+    wsClientRooms.add("lounge");
+    joinWsRoom(ws, "lounge");
     return;
   }
   if (event === "join:chat" && data?.chatId) {
-    joinRealtimeRoom(client, `chat:${data.chatId}`);
+    wsClientRooms.add("chat:" + data.chatId);
+    joinWsRoom(ws, "chat:" + data.chatId);
     return;
   }
   if (event === "join:support" && data?.threadId) {
-    joinRealtimeRoom(client, `support:${data.threadId}`);
+    wsClientRooms.add("support:" + data.threadId);
+    joinWsRoom(ws, "support:" + data.threadId);
     return;
   }
   if (event === "join:support-admin") {
-    joinRealtimeRoom(client, "support:admin");
+    wsClientRooms.add("support:admin");
+    joinWsRoom(ws, "support:admin");
     return;
   }
   if (event === "leave:chat" && data?.chatId) {
-    leaveRealtimeRoom(client, `chat:${data.chatId}`);
+    wsClientRooms.delete("chat:" + data.chatId);
+    leaveWsRoom(ws, "chat:" + data.chatId);
     return;
   }
   if (event === "lounge:send" && data?.id) {
-    emitRealtime("lounge", "lounge:message", data);
+    emitToRoom("lounge", "lounge:message", data);
     return;
   }
   if (event === "dm:send" && data?.id && data?.chatId) {
-    emitRealtime(`chat:${data.chatId}`, "dm:message", data);
-    if (data.receiverId) emitRealtime(`user:${data.receiverId}`, "dm:message", data);
+    emitToRoom("chat:" + data.chatId, "dm:message", data);
+    if (data.receiverId) {
+      emitToRoom("user:" + data.receiverId, "dm:message", data);
+      emitToRoom("user:" + data.receiverId, "notification:new", {
+        id: "dm_notif_" + data.id,
+        targetUserId: data.receiverId,
+        actorId: data.senderId,
+        actorName: data.senderName || "Someone",
+        actorAvatar: data.senderAvatar || "",
+        type: "dm",
+        title: "New message from " + (data.senderName || "Someone"),
+        message: data.text || "Sent you a message",
+        read: false,
+        createdAt: new Date().toISOString()
+      });
+    }
     return;
   }
   if (event === "notification:send" && data?.id && data?.targetUserId) {
-    emitRealtime(`user:${data.targetUserId}`, "notification:new", data);
+    emitToRoom("user:" + data.targetUserId, "notification:new", data);
     return;
   }
   if (event === "support:send" && data?.id && data?.threadId) {
-    emitRealtime(`support:${data.threadId}`, "support:message", data);
-    emitRealtime("support:admin", "support:message", data);
+    emitToRoom("support:" + data.threadId, "support:message", data);
+    emitToRoom("support:admin", "support:message", data);
     return;
   }
   if (event === "pin:publish" && data?.id) {
-    broadcastRealtime("pin:new", data);
+    broadcastAll("pin:new", data);
   }
 }
 
-httpServer.on("upgrade", (req: IncomingMessage, socket: Socket) => {
+wss.on("connection", (ws) => {
+  const wsClientRooms = new Set<string>();
+
+  ws.send(JSON.stringify({
+    event: "socket:ready",
+    data: { id: "ws_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10) }
+  }));
+
+  ws.on("message", (raw) => {
+    try {
+      const parsed = JSON.parse(raw.toString());
+      handleRealtimeEvent(ws, wsClientRooms, parsed.event, parsed.data);
+    } catch (err) {
+      console.warn("Invalid WebSocket message:", err);
+    }
+  });
+
+  ws.on("close", () => {
+    wsClientRooms.forEach((room) => leaveWsRoom(ws, room));
+    wsClientRooms.clear();
+  });
+});
+
+httpServer.on("upgrade", (req, socket, head) => {
   if (req.url !== "/realtime") {
     socket.destroy();
     return;
   }
-
-  const key = req.headers["sec-websocket-key"];
-  if (!key || Array.isArray(key)) {
-    socket.destroy();
-    return;
-  }
-
-  const acceptKey = createHash("sha1")
-    .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
-    .digest("base64");
-
-  socket.write([
-    "HTTP/1.1 101 Switching Protocols",
-    "Upgrade: websocket",
-    "Connection: Upgrade",
-    `Sec-WebSocket-Accept: ${acceptKey}`,
-    "",
-    ""
-  ].join("\r\n"));
-
-  const client: RealtimeClient = {
-    id: `client_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-    socket,
-    rooms: new Set(),
-    buffer: Buffer.alloc(0)
-  };
-  realtimeClients.set(client.id, client);
-  writeSocketFrame(socket, { event: "socket:ready", data: { id: client.id } });
-
-  socket.on("data", (chunk) => decodeSocketFrames(client, chunk));
-  socket.on("close", () => cleanupRealtimeClient(client));
-  socket.on("error", () => cleanupRealtimeClient(client));
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    wss.emit("connection", ws, req);
+  });
 });
 
 
