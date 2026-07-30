@@ -375,6 +375,13 @@ export const sendEmailVerification = auth.sendEmailVerification.bind(auth);
 export const verifyOtp = auth.verifyOtp.bind(auth);
 export const signInWithOtp = auth.signInWithOtp.bind(auth);
 
+export const removeLocalAccount = (email: string) => {
+  const normalizedEmail = email.trim().toLowerCase();
+  const accounts = readLocalAccounts();
+  delete accounts[normalizedEmail];
+  writeLocalAccounts(accounts);
+};
+
 export const getStoredLocalAuthUsers = () => {
   const accounts = readLocalAccounts();
   return Object.values(accounts).map((account) => ({

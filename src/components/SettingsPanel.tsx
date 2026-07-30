@@ -27,7 +27,9 @@ import {
   Send
 } from "lucide-react";
 import { UserProfile } from "../types";
+import { auth, signOut } from "../supabase";
 import SupportChatBox from "./SupportChatBox";
+// Icons used for future settings features
 
 export type SettingsView = 
   | "main" 
@@ -46,6 +48,21 @@ export type SettingsView =
   | "privacy_policy"
   | "add_account" 
   | "security";
+
+// Helper to read stored accounts from localStorage
+const readStoredAccounts = () => {
+  try {
+    const stored = JSON.parse(safeStorage.getItem("hi_photos_local_auth_accounts") || "{}");
+    return Object.values(stored) as { email: string; displayName: string; photoURL: string; isAdmin?: boolean }[];
+  } catch { return []; }
+};
+
+const switchAccount = (email: string) => {
+  // Clear current session and reload to trigger auth modal
+  safeStorage.removeItem("hi_photos_supabase_session");
+  safeStorage.removeItem("hi_photos_local_session");
+  window.location.reload();
+};
 
 interface SettingsPanelProps {
   user: UserProfile | null;
@@ -103,7 +120,7 @@ export default function SettingsPanel({
     if (user?.id) safeStorage.setItem(`hi_photo_pinterest_acc_${user.id}`, normalized);
     safeStorage.setItem("hi_photo_pinterest_acc", normalized);
     setPinterestAccount(normalized);
-    alert("Pinterest account linked successfully!");
+    setView("main");
     setView("main");
   };
 
@@ -347,7 +364,7 @@ export default function SettingsPanel({
                 
                 <div className="space-y-4">
                   <button 
-                    onClick={() => alert("Personal information setup: Country default US, Gender Undefined")}
+                    onClick={() => setView("edit_profile")}
                     className="w-full py-3 flex items-center justify-between text-left hover:opacity-80"
                   >
                     <div className="flex flex-col">
@@ -371,7 +388,7 @@ export default function SettingsPanel({
                   </div>
 
                   <button 
-                    onClick={() => alert("Password reset trigger email sent to: " + currentEmail)}
+                    onClick={() => setView("main")}
                     className="w-full py-3 flex items-start justify-between text-left hover:opacity-80"
                   >
                     <div className="flex flex-col">
@@ -382,7 +399,7 @@ export default function SettingsPanel({
                   </button>
 
                   <button 
-                    onClick={() => alert("Already converted to active premium personal design account.")}
+                    onClick={() => setView("main")}
                     className="w-full py-3 flex items-start justify-between text-left hover:opacity-80"
                   >
                     <div className="flex flex-col">
@@ -501,7 +518,7 @@ export default function SettingsPanel({
                 <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Deactivation and deletion</h3>
                 
                 <button 
-                  onClick={() => alert("Profile deactivation panel activated. Hide Pins, boards, and custom portfolio successfully.")}
+                  onClick={() => setView("main")}
                   className="w-full py-3 flex items-start justify-between text-left hover:opacity-80 group"
                 >
                   <div className="flex flex-col">
@@ -655,7 +672,7 @@ export default function SettingsPanel({
                 {["Architecture", "Style & Outfits", "Japandi Interiors", "Japandi Gardens", "Sports & Neymar", "Anime Art"].map((topic) => (
                   <button
                     key={topic}
-                    onClick={() => alert(`Interest in "${topic}" increased!`)}
+                    onClick={() => setView("main")}
                     className="p-3 text-left bg-gray-500/5 rounded-xl border border-transparent hover:border-red-550 transition-colors"
                   >
                     <span className="font-bold block">{topic}</span>
@@ -850,7 +867,7 @@ export default function SettingsPanel({
                   <span className="text-[10px] text-gray-400">Request a catalog ZIP copy of your created pins and board lists</span>
                 </div>
                 <button
-                  onClick={() => alert("Preparing download archive... link will be sent to confirmed email address.")}
+                  onClick={() => setView("main")}
                   className="px-3 py-1.5 bg-gray-800 hover:bg-black text-white text-[11px] font-bold rounded-lg"
                 >
                   Request Download
@@ -970,22 +987,49 @@ export default function SettingsPanel({
           </div>
         )}
 
-        {/* VIEW 12: ADD ACCOUNT */}
+        {/* VIEW 12: ADD / SWITCH ACCOUNT */}
         {view === "add_account" && (
           <div>
-            {renderHeader("Add account", () => setView("main"), "Log into alternative creator profile accounts inline")}
+            {renderHeader("Account Switcher", () => setView("main"), "Add or switch between accounts")}
 
             <div className="space-y-4 text-xs font-sans">
-              <p className="text-gray-400 leading-relaxed">
-                Connect and swap between multiple profiles seamlessly:
-              </p>
+              {/* Current account */}
+              {user && (
+                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
+                  <p className="text-[10px] font-bold uppercase text-blue-500 mb-1">Current Account</p>
+                  <p className="font-bold text-sm">{user.displayName || user.username || user.email}</p>
+                  <p className="text-[11px] text-gray-400">{user.email || "No email"}</p>
+                </div>
+              )}
+
+              {/* Stored accounts */}
+              {(() => {
+                const stored = readStoredAccounts();
+                if (stored.length <= 1) return (
+                  <p className="text-[11px] text-gray-400">No other accounts stored. Sign up or log in with another email to add it.</p>
+                );
+                return stored.map((account) => (
+                  <div
+                    key={account.email}
+                    onClick={() => switchAccount(account.email)}
+                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                      account.email === user?.email
+                        ? "bg-blue-500/10 border-blue-500/20"
+                        : "bg-gray-500/5 border-gray-100 hover:bg-gray-100"
+                    }`}
+                  >
+                    <p className="font-bold text-sm">{account.displayName || account.email.split("@")[0]}</p>
+                    <p className="text-[11px] text-gray-400">{account.email}</p>
+                    {account.email === user?.email && <span className="text-[10px] text-blue-500 font-bold mt-1 inline-block">Active</span>}
+                  </div>
+                ));
+              })()}
 
               <button
-                onClick={() => alert("Simulation: Redirecting to alternative authentication terminal")}
-                className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold flex items-center justify-center gap-1.5 rounded-xl cursor-pointer"
+                onClick={() => signOut().then(() => window.location.reload())}
+                className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl cursor-pointer text-center"
               >
-                <Plus size={16} />
-                <span>Add an existing account</span>
+                Log out of all accounts
               </button>
             </div>
           </div>
