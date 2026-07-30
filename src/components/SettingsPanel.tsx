@@ -715,6 +715,26 @@ export default function SettingsPanel({
                   </button>
                 </div>
               </div>
+
+              <div className="flex items-center justify-between p-3 rounded-xl bg-gray-500/5">
+                <div>
+                  <h4 className="font-semibold text-sm">Language</h4>
+                  <p className="text-xs text-gray-400 mt-0.5">App interface language</p>
+                </div>
+                <select className="text-xs font-bold bg-transparent border border-gray-200 rounded-lg px-2 py-1 cursor-pointer">
+                  <option>English</option>
+                  <option>Spanish</option>
+                  <option>French</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-xl bg-gray-500/5">
+                <div>
+                  <h4 className="font-semibold text-sm">Reduced Motion</h4>
+                  <p className="text-xs text-gray-400 mt-0.5">Minimize animations and transitions</p>
+                </div>
+                <input type="checkbox" className="w-4 h-4 cursor-pointer accent-red-600" />
+              </div>
             </div>
           </div>
         )}
