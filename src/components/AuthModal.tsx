@@ -130,7 +130,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
       <div
         id="auth-card"
-        className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl p-8 flex flex-col items-center animate-fade-in border border-gray-100 my-8"
+        className="relative bg-white w-full max-w-md rounded-3xl shadow-2xl p-4 sm:p-8 flex flex-col items-center animate-fade-in border border-gray-100 my-8"
       >
         {/* Banner with Logo */}
         <div className="flex flex-col items-center mb-6">
