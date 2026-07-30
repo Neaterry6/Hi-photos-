@@ -17,6 +17,7 @@ export interface UserProfile {
   pinterestUrl?: string;
   createdAt: string; // ISO String
   isVerified?: boolean;
+  isSuspended?: boolean;
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
   followerBoost?: number;
