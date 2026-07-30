@@ -119,7 +119,7 @@ export default function CommunityChatroom({
 }: CommunityChatroomProps) {
   const user = auth.currentUser;
   const currentUserProfile = usersCatalog.find((catalogUser) => catalogUser.id === user?.uid);
-  const currentDisplayName = currentUserProfile?.username || currentUserProfile?.displayName || user?.displayName || "Explorer";
+  const currentDisplayName = currentUserProfile?.username || currentUserProfile?.displayName || user?.displayName || (user?.email ? user.email.split("@")[0] : "User");
   const currentAvatar = currentUserProfile?.photoURL || user?.photoURL || (user?.uid ? `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}` : "");
   const [activeMode, setActiveMode] = useState<"groups" | "dms">("dms");
   const [theme, setTheme] = useState<"light" | "dark">(() => safeStorage.getItem("hi_photo_chat_theme") === "dark" ? "dark" : "light");
@@ -142,7 +142,7 @@ export default function CommunityChatroom({
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
 
-  const [allUsers, setAllUsers] = useState<any[]>(DEMO_CHAT_USERS);
+  const [allUsers, setAllUsers] = useState<any[]>([]);
   const [selectedActiveUser, setSelectedActiveUser] = useState<any | null>(null);
   const [dmMessagesList, setDmMessagesList] = useState<any[]>([]);
   const [selectedUserSearch, setSelectedUserSearch] = useState("");
@@ -405,9 +405,7 @@ export default function CommunityChatroom({
     const mergeChatUsers = (dbUsers: any[] = []) => {
       setAllUsers(prev => {
         const merged = [...usersCatalog.filter(u => u.id && u.id !== user?.uid), ...dbUsers.filter(u => u.id && u.id !== user?.uid), ...prev.filter(u => u.id && u.id !== user?.uid)];
-        DEMO_CHAT_USERS.forEach((demo) => {
-          if (!merged.some(u => u.id === demo.id) && demo.id !== user?.uid) merged.push(demo);
-        });
+        // Real users populate the list via onSnapshot, no demo users needed
         return merged
           .filter((item, index, arr) => arr.findIndex(u => u.id === item.id) === index)
           .map(getBestKnownUser);
@@ -685,7 +683,7 @@ export default function CommunityChatroom({
       id: newMessageDocId,
       chatId,
       senderId: user.uid,
-      senderName: currentDisplayName || "Explorer",
+      senderName: currentDisplayName || (user?.email ? user.email.split("@")[0] : "User"),
       senderAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       receiverId: hydratedReceiver.id,
       receiverName: hydratedReceiver.username || hydratedReceiver.displayName || "Creator",
@@ -731,7 +729,7 @@ export default function CommunityChatroom({
             senderName: "Hi AI Photo Bot",
             senderAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=HiAIPhotoBot&backgroundColor=7c3aed",
             receiverId: user.uid,
-            receiverName: currentDisplayName || "Explorer",
+            receiverName: currentDisplayName || (user?.email ? user.email.split("@")[0] : "User"),
             receiverAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
             text: resData.text,
             createdAt: new Date().toISOString(),
@@ -806,7 +804,7 @@ export default function CommunityChatroom({
     const story = {
       id: `story_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       authorId: user.uid,
-      authorName: currentDisplayName || user.displayName || "Explorer",
+      authorName: currentDisplayName || user.displayName || (user?.email ? user.email.split("@")[0] : "User"),
       authorAvatar: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       imageUrl: image,
       title,
@@ -980,7 +978,7 @@ export default function CommunityChatroom({
             <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><CalendarDays size={18} className="text-purple-500" /></div></div>
             <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Memory</span>
           </button>
-          <button type="button" onClick={() => openConversation(DEMO_CHAT_USERS[0])} className="shrink-0 text-center cursor-pointer group">
+          <button type="button" onClick={() => openConversation({ id: "ai_assistant", displayName: "Hi AI Photo Bot", photoURL: "https://api.dicebear.com/7.x/bottts/svg?seed=HiAIPhotoBot&backgroundColor=7c3aed", bio: "Ask me for captions, filters, photo edits, and moodboard ideas." })} className="shrink-0 text-center cursor-pointer group">
             <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><Sparkles size={18} className="text-purple-500" /></div></div>
             <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Hi AI</span>
           </button>
