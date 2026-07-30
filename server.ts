@@ -938,6 +938,14 @@ async function setupVite() {
     const distPath = resolveProductionDistPath();
     console.log(`Serving production assets from ${distPath}`);
     app.use(express.static(distPath));
+    // API routes get JSON 404, not SPA shell
+    app.use("/api/*", (_req, res) => {
+      res.status(404).json({ error: "API endpoint not found" });
+    });
+    app.use("/uploads/*", (_req, res) => {
+      res.status(404).json({ error: "Upload not found" });
+    });
+
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
