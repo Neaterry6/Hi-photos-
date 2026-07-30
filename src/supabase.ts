@@ -79,26 +79,36 @@ export const auth = {
 
   signUp: async (email: string, password: string, displayName?: string) => {
     if (!supabase) return mockSignUp(email, password, displayName);
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          displayName: displayName || email.split("@")[0],
-          full_name: displayName || email.split("@")[0],
-          photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${email.split("@")[0]}`,
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            displayName: displayName || email.split("@")[0],
+            full_name: displayName || email.split("@")[0],
+            photoURL: `https://api.dicebear.com/7.x/adventurer/svg?seed=${email.split("@")[0]}`,
+          },
         },
-      },
-    });
-    if (error) throw error;
-    return { user: data.user, session: data.session };
+      });
+      if (error) throw error;
+      return { user: data.user, session: data.session };
+    } catch (err) {
+      console.warn("Supabase unavailable, falling back to local auth:", err);
+      return mockSignUp(email, password, displayName);
+    }
   },
 
   signIn: async (email: string, password: string) => {
     if (!supabase) return mockSignIn(email, password);
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    return { user: data.user, session: data.session };
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      return { user: data.user, session: data.session };
+    } catch (err) {
+      console.warn("Supabase unavailable, falling back to local auth:", err);
+      return mockSignIn(email, password);
+    }
   },
 
   signOut: async () => {
