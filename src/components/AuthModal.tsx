@@ -32,6 +32,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [loading, setLoading] = useState(false);
   const [verifyCode, setVerifyCode] = useState("");
   const [verifyEmail, setVerifyEmail] = useState("");
+  const [showResendOption, setShowResendOption] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
 
   if (!isOpen) return null;
@@ -124,12 +125,19 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     } catch (err: any) {
       console.error("Email Auth Error:", err);
       const message = err.message || "An authentication error occurred.";
-      if (message.toLowerCase().includes("invalid")) {
+      const lowerMsg = message.toLowerCase();
+      if (lowerMsg.includes("not confirmed") || lowerMsg.includes("unconfirmed") || lowerMsg.includes("email not verified")) {
+        setError("Please verify your email first. Check your inbox for the verification code, then enter it on the verification screen.");
+      } else if (lowerMsg.includes("invalid") && lowerMsg.includes("password")) {
         setError("Invalid email or password. Please try again.");
-      } else if (message.toLowerCase().includes("password")) {
+      } else if (lowerMsg.includes("invalid")) {
+        setError("Invalid email or password. Please try again.");
+      } else if (lowerMsg.includes("password")) {
         setError("The password must be at least 6 characters.");
-      } else if (message.toLowerCase().includes("already")) {
+      } else if (lowerMsg.includes("already")) {
         setError("This email already has a Hi Photos account. Please log in instead.");
+      } else if (lowerMsg.includes("user not found") || lowerMsg.includes("invalid login")) {
+        setError("Invalid email or password. Please try again.");
       } else {
         setError(message);
       }
