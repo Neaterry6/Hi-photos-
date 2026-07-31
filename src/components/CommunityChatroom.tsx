@@ -402,10 +402,18 @@ export default function CommunityChatroom({
   }, [activeMode]);
 
   useEffect(() => {
+    const getDmContacts = () => {
+      try {
+        const inbox = JSON.parse(safeStorage.getItem("hi_photo_dm_inbox_" + user?.uid) || "[]");
+        return Array.isArray(inbox) ? inbox.map((item: any) => ({ id: item.id, displayName: item.displayName || item.lastSenderName, photoURL: item.photoURL })) : [];
+      } catch { return []; }
+    };
+
     const mergeChatUsers = (dbUsers: any[] = []) => {
       setAllUsers(prev => {
-        const merged = [...usersCatalog.filter(u => u.id && u.id !== user?.uid), ...dbUsers.filter(u => u.id && u.id !== user?.uid), ...prev.filter(u => u.id && u.id !== user?.uid)];
-        // Real users populate the list via onSnapshot, no demo users needed
+        const dmContacts = getDmContacts();
+        const aiBot = { id: "ai_assistant", displayName: "Hi AI Photo Bot", photoURL: "https://api.dicebear.com/7.x/bottts/svg?seed=HiAIPhotoBot&backgroundColor=7c3aed", bio: "AI assistant" };
+        const merged = [...dmContacts, aiBot, ...prev.filter(u => u.id !== aiBot.id)];
         return merged
           .filter((item, index, arr) => arr.findIndex(u => u.id === item.id) === index)
           .map(getBestKnownUser);
