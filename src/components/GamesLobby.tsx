@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { X, Circle, ArrowLeft, Send, Zap, MessageCircle } from "lucide-react";
+import { X, Circle, ArrowLeft, Send, Zap, MessageCircle, Apple, Crosshair, Grid3x3, Shuffle, Brain, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Target, Swords } from "lucide-react";
 import { realtimeSocket } from "../utils/realtimeSocket";
 import { UserProfile } from "../types";
 
@@ -60,6 +60,9 @@ export default function GamesLobby({ user, currentTheme, dmContacts, onBack }: G
   if (gameView === "arrowshoot") {
     return <ArrowShoot isDark={isDark} onBack={() => setGameView("lobby")} />;
   }
+  if (gameView === "memory") {
+    return <MemoryMatch isDark={isDark} onBack={() => setGameView("lobby")} />;
+  }
   if (gameView === "tictactoe" && activeGame) {
     return <TicTacToe game={activeGame} userId={user?.id || ""} isDark={isDark} onBack={() => { setGameView("lobby"); setActiveGame(null); }} />;
   }
@@ -77,19 +80,34 @@ export default function GamesLobby({ user, currentTheme, dmContacts, onBack }: G
         <h4 className="text-[11px] font-bold mb-2">Choose a Game</h4>
         <div className="grid grid-cols-3 gap-2 mb-4">
           <div onClick={() => setGameView("fruitslash")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <span className="text-2xl block mb-1">🍎</span>
+            <div className="flex justify-center mb-1"><Apple size={22} className="text-red-500" /></div>
             <p className="text-[10px] font-bold">Fruit Slash</p>
-            <p className="text-[8px] text-gray-400">Swipe fruits</p>
+            <p className="text-[8px] text-gray-400">Tap fruits</p>
           </div>
           <div onClick={() => setGameView("arrowshoot")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <span className="text-2xl block mb-1">🎯</span>
+            <div className="flex justify-center mb-1"><Crosshair size={22} className="text-green-500" /></div>
             <p className="text-[10px] font-bold">Arrow Shoot</p>
-            <p className="text-[8px] text-gray-400">Tap targets</p>
+            <p className="text-[8px] text-gray-400">Hit targets</p>
+          </div>
+          <div onClick={() => setGameView("memory")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <div className="flex justify-center mb-1"><Brain size={22} className="text-purple-500" /></div>
+            <p className="text-[10px] font-bold">Memory</p>
+            <p className="text-[8px] text-gray-400">Match pairs</p>
           </div>
           <div className={"p-3 rounded-2xl border text-center " + softPanel}>
-            <X size={20} className="mx-auto mb-1 text-blue-500" />
+            <div className="flex justify-center mb-1"><Grid3x3 size={22} className="text-blue-500" /></div>
             <p className="text-[10px] font-bold">Tic Tac Toe</p>
             <p className="text-[8px] text-gray-400">2 players</p>
+          </div>
+          <div className={"p-3 rounded-2xl border text-center " + softPanel}>
+            <div className="flex justify-center mb-1"><Target size={22} className="text-orange-500" /></div>
+            <p className="text-[10px] font-bold">Speed Tap</p>
+            <p className="text-[8px] text-gray-400">Coming soon</p>
+          </div>
+          <div className={"p-3 rounded-2xl border text-center " + softPanel}>
+            <div className="flex justify-center mb-1"><Dice1 size={22} className="text-yellow-500" /></div>
+            <p className="text-[10px] font-bold">Dice Duel</p>
+            <p className="text-[8px] text-gray-400">Coming soon</p>
           </div>
         </div>
 
@@ -226,6 +244,101 @@ function ArrowShoot({ isDark, onBack }: { isDark: boolean; onBack: () => void })
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40">
             <p className="text-white text-lg font-black mb-2">Score: {score}</p>
             <button onClick={() => { setScore(0); setTimeLeft(30); setGameOver(false); }} className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-xl cursor-pointer">Retry</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════ MEMORY MATCH ═══════════
+function MemoryMatch({ isDark, onBack }: { isDark: boolean; onBack: () => void }) {
+  const [cards, setCards] = useState<{ id: number; emoji: string; flipped: boolean; matched: boolean }[]>([]);
+  const [flipped, setFlipped] = useState<number[]>([]);
+  const [moves, setMoves] = useState(0);
+  const [matchedPairs, setMatchedPairs] = useState(0);
+  const [gameOver, setGameOver] = useState(false);
+  const [lockBoard, setLockBoard] = useState(false);
+  const emojis = ["🐶","🐱","🐼","🐸","🦊","🐰","🐨","🦁"];
+
+  // Initialize game
+  useEffect(() => {
+    if (cards.length === 0) {
+      const pairs = [...emojis, ...emojis];
+      pairs.sort(() => Math.random() - 0.5);
+      setCards(pairs.map((emoji, i) => ({ id: i, emoji, flipped: false, matched: false })));
+    }
+  }, []);
+
+  const handleCardClick = (id: number) => {
+    if (lockBoard || cards[id].flipped || cards[id].matched) return;
+    const newCards = [...cards];
+    newCards[id].flipped = true;
+    setCards(newCards);
+    const newFlipped = [...flipped, id];
+    setFlipped(newFlipped);
+
+    if (newFlipped.length === 2) {
+      setLockBoard(true);
+      setMoves(m => m + 1);
+      const [first, second] = newFlipped;
+      if (newCards[first].emoji === newCards[second].emoji) {
+        newCards[first].matched = true;
+        newCards[second].matched = true;
+        setCards(newCards);
+        const newMatched = matchedPairs + 1;
+        setMatchedPairs(newMatched);
+        setFlipped([]);
+        setLockBoard(false);
+        if (newMatched === emojis.length) setGameOver(true);
+      } else {
+        setTimeout(() => {
+          newCards[first].flipped = false;
+          newCards[second].flipped = false;
+          setCards([...newCards]);
+          setFlipped([]);
+          setLockBoard(false);
+        }, 800);
+      }
+    }
+  };
+
+  const restart = () => {
+    setCards([]);
+    setFlipped([]);
+    setMoves(0);
+    setMatchedPairs(0);
+    setGameOver(false);
+    setLockBoard(false);
+    const pairs = [...emojis, ...emojis];
+    pairs.sort(() => Math.random() - 0.5);
+    setCards(pairs.map((emoji, i) => ({ id: i, emoji, flipped: false, matched: false })));
+  };
+
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  const cellBg = isDark ? "bg-slate-900" : "bg-gray-50";
+
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+        <span className="text-xs font-black">Memory Match</span>
+        <span className="text-[10px]">Moves: {moves}</span>
+      </div>
+      <div className="p-4">
+        <div className="grid grid-cols-4 gap-2">
+          {cards.map(card => (
+            <button key={card.id} onClick={() => handleCardClick(card.id)}
+              disabled={card.flipped || card.matched}
+              className={"w-14 h-14 rounded-xl border flex items-center justify-center text-xl cursor-pointer " + (card.flipped || card.matched ? "bg-blue-500/10 border-blue-500/30" : cellBg)}>
+              {card.flipped || card.matched ? card.emoji : "?"}
+            </button>
+          ))}
+        </div>
+        {gameOver && (
+          <div className="mt-4 text-center">
+            <p className="text-xs font-bold mb-2">Complete! {moves} moves</p>
+            <button onClick={restart} className="px-4 py-2 bg-blue-600 text-white text-[10px] font-bold rounded-xl cursor-pointer">Play Again</button>
           </div>
         )}
       </div>
