@@ -1,5 +1,6 @@
 import { safeStorage } from "../utils/browserStorage";
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import GamesLobby from "./GamesLobby";
 import { ChatMessage, UserProfile } from "../types";
 import { 
   collection, 
@@ -42,7 +43,8 @@ import {
   CalendarDays,
   UserCircle,
   SlidersHorizontal,
-  Reply
+  Reply,
+  Zap
 } from "lucide-react";
 
 interface CommunityChatroomProps {
@@ -121,7 +123,7 @@ export default function CommunityChatroom({
   const currentUserProfile = usersCatalog.find((catalogUser) => catalogUser.id === user?.uid);
   const currentDisplayName = currentUserProfile?.username || currentUserProfile?.displayName || user?.displayName || (user?.email ? user.email.split("@")[0] : "User");
   const currentAvatar = currentUserProfile?.photoURL || user?.photoURL || (user?.uid ? `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}` : "");
-  const [activeMode, setActiveMode] = useState<"groups" | "dms">("dms");
+  const [activeMode, setActiveMode] = useState<"groups" | "dms" | "games">("dms");
   const [theme, setTheme] = useState<"light" | "dark">(() => safeStorage.getItem("hi_photo_chat_theme") === "dark" ? "dark" : "light");
   const isDark = theme === "dark";
 
@@ -1215,7 +1217,9 @@ export default function CommunityChatroom({
         </button>
       </div>
 
-      {activeMode === "dms" ? (
+      {activeMode === "games" ? (
+        <GamesLobby user={user as any} currentTheme={isDark ? "dark" : "white"} dmContacts={allUsers.filter((u: any) => u.id && u.id !== "ai_assistant")} onBack={() => setActiveMode("dms")} />
+      ) : activeMode === "dms" ? (
         <div className={`flex grow rounded-3xl shadow-2xs overflow-hidden border min-h-0 ${panel}`}>
           <div className={`${selectedActiveUser ? "hidden lg:flex" : "flex"} w-full lg:w-[360px] lg:max-w-[38%] border-r min-w-0 ${isDark ? "border-slate-800" : "border-gray-150"}`}>{renderConversationList()}</div>
           <div className={`${selectedActiveUser ? "flex" : "hidden lg:flex"} flex-1 min-w-0`}>{renderDmChat()}</div>

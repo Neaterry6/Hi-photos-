@@ -331,6 +331,20 @@ function handleRealtimeEvent(ws: WebSocket, wsClientRooms: Set<string>, event: s
   if (event === "pin:publish" && data?.id) {
     broadcastAll("pin:new", data);
   }
+  if (event === "game:create" && data?.gameId && data?.players) {
+    emitToRoom("game:" + data.gameId, "game:created", data);
+    data.players.forEach((pid: string) => emitToRoom("user:" + pid, "game:invite", data));
+  }
+  if (event === "game:join" && data?.gameId) {
+    emitToRoom("game:" + data.gameId, "game:player-joined", data);
+    emitToRoom("user:" + data.opponentId, "game:player-joined", data);
+  }
+  if (event === "game:move" && data?.gameId) {
+    emitToRoom("game:" + data.gameId, "game:move", data);
+  }
+  if (event === "game:chat" && data?.gameId) {
+    emitToRoom("game:" + data.gameId, "game:chat", data);
+  }
 }
 
 wss.on("connection", (ws) => {
