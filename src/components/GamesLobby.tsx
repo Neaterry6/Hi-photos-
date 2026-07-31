@@ -1,0 +1,316 @@
+import React, { useState, useEffect, useRef } from "react";
+import { X, Circle, ArrowLeft, Send, Zap, MessageCircle } from "lucide-react";
+import { realtimeSocket } from "../utils/realtimeSocket";
+import { UserProfile } from "../types";
+
+interface GamesLobbyProps {
+  user: UserProfile | null;
+  currentTheme: string;
+  dmContacts: any[];
+  onBack: () => void;
+}
+
+export default function GamesLobby({ user, currentTheme, dmContacts, onBack }: GamesLobbyProps) {
+  const [gameView, setGameView] = useState<string>("lobby");
+  const [activeGame, setActiveGame] = useState<any>(null);
+  const [invites, setInvites] = useState<any[]>([]);
+  const isDark = currentTheme === "dark";
+
+  useEffect(() => {
+    realtimeSocket.connect();
+    const offInvite = realtimeSocket.on("game:invite", (data) => {
+      if (data && data.gameId) setInvites(prev => [...prev, data]);
+    });
+    return () => offInvite();
+  }, []);
+
+  const createGame = (type: string, opponentId: string, opponentName: string) => {
+    const gameId = "game_" + Date.now();
+    const data = {
+      gameId, gameType: type,
+      players: [user?.id, opponentId],
+      playersInfo: [{ id: user?.id, name: user?.displayName || "Player1" }, { id: opponentId, name: opponentName }],
+      board: Array(9).fill(null),
+      currentTurn: user?.id,
+      status: "waiting",
+    };
+    realtimeSocket.emit("game:create", data);
+    setActiveGame(data);
+    setGameView(type);
+  };
+
+  const joinGame = (invite: any) => {
+    realtimeSocket.emit("game:join", { gameId: invite.gameId, opponentId: invite.fromUserId });
+    setActiveGame({
+      gameId: invite.gameId, gameType: invite.gameType,
+      players: [user?.id, invite.fromUserId],
+      playersInfo: [{ id: user?.id, name: user?.displayName || "Player" }, { id: invite.fromUserId, name: invite.fromUserName }],
+      board: Array(9).fill(null), currentTurn: invite.fromUserId, status: "playing"
+    });
+    setGameView(invite.gameType);
+    setInvites(prev => prev.filter(i => i.gameId !== invite.gameId));
+  };
+
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  const softPanel = isDark ? "bg-slate-900" : "bg-gray-50";
+
+  if (gameView === "fruitslash") {
+    return <FruitSlash isDark={isDark} onBack={() => setGameView("lobby")} />;
+  }
+  if (gameView === "arrowshoot") {
+    return <ArrowShoot isDark={isDark} onBack={() => setGameView("lobby")} />;
+  }
+  if (gameView === "tictactoe" && activeGame) {
+    return <TicTacToe game={activeGame} userId={user?.id || ""} isDark={isDark} onBack={() => { setGameView("lobby"); setActiveGame(null); }} />;
+  }
+
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+          <span className="w-8 h-8 rounded-full bg-purple-500/10 text-purple-500 flex items-center justify-center"><Zap size={16} /></span>
+          <div><h3 className="text-xs font-black">Games</h3><p className="text-[10px] text-gray-400">Play with friends</p></div>
+        </div>
+      </div>
+      <div className="p-4 max-h-[420px] overflow-y-auto">
+        <h4 className="text-[11px] font-bold mb-2">Choose a Game</h4>
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          <div onClick={() => setGameView("fruitslash")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <span className="text-2xl block mb-1">🍎</span>
+            <p className="text-[10px] font-bold">Fruit Slash</p>
+            <p className="text-[8px] text-gray-400">Swipe fruits</p>
+          </div>
+          <div onClick={() => setGameView("arrowshoot")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <span className="text-2xl block mb-1">🎯</span>
+            <p className="text-[10px] font-bold">Arrow Shoot</p>
+            <p className="text-[8px] text-gray-400">Tap targets</p>
+          </div>
+          <div className={"p-3 rounded-2xl border text-center " + softPanel}>
+            <X size={20} className="mx-auto mb-1 text-blue-500" />
+            <p className="text-[10px] font-bold">Tic Tac Toe</p>
+            <p className="text-[8px] text-gray-400">2 players</p>
+          </div>
+        </div>
+
+        {invites.length > 0 && (
+          <div className="mb-4">
+            <h4 className="text-[11px] font-bold mb-2">Game Invites</h4>
+            {invites.map((inv: any) => (
+              <div key={inv.gameId} className={"p-3 rounded-xl border mb-2 flex items-center justify-between " + softPanel}>
+                <span className="text-xs font-bold">{inv.fromUserName} invited you!</span>
+                <button onClick={() => joinGame(inv)} className="px-3 py-1.5 bg-green-600 text-white text-[10px] font-bold rounded-lg cursor-pointer">Join</button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <h4 className="text-[11px] font-bold mb-2">Challenge a Friend</h4>
+        {dmContacts.map((contact: any) => (
+          <div key={contact.id} className={"p-3 rounded-xl border mb-1 flex items-center gap-3 " + softPanel}>
+            <span className="text-xs font-bold grow truncate">{contact.displayName || contact.id}</span>
+            <button onClick={() => createGame("tictactoe", contact.id, contact.displayName || "Player")}
+              className="px-3 py-1.5 bg-blue-600 text-white text-[10px] font-bold rounded-lg cursor-pointer">Play</button>
+          </div>
+        ))}
+        {dmContacts.length === 0 && <p className="text-[10px] text-gray-400">No DM contacts yet. Start a chat first.</p>}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════ FRUIT SLASH ═══════════
+function FruitSlash({ isDark, onBack }: { isDark: boolean; onBack: () => void }) {
+  const [score, setScore] = useState(0);
+  const [fruits, setFruits] = useState<{ id: number; x: number; y: number; fruit: string; sliced: boolean }[]>([]);
+  const [lives, setLives] = useState(3);
+  const [gameOver, setGameOver] = useState(false);
+  const gameRef = useRef<any>(null);
+  const fruitEmojis = ["🍎","🍊","🍋","🍇","🍉","🍓","🍑","🍒","🥝","🍌"];
+
+  useEffect(() => {
+    if (gameOver) return;
+    const interval = setInterval(() => {
+      setFruits(prev => {
+        const moved = prev
+          .map(f => ({ ...f, y: f.y - (10 + Math.random() * 15) }))
+          .filter(f => f.y > -50);
+        if (moved.some(f => f.y < 0 && !f.sliced)) {
+          setLives(l => { if (l <= 1) setGameOver(true); return l - 1; });
+        }
+        const newFruit = { id: Date.now() + Math.random(), x: Math.random() * 260, y: 350, fruit: fruitEmojis[Math.floor(Math.random() * fruitEmojis.length)], sliced: false };
+        return [newFruit, ...moved];
+      });
+    }, 400);
+    return () => clearInterval(interval);
+  }, [gameOver]);
+
+  const sliceFruit = (id: number) => {
+    if (gameOver) return;
+    setFruits(prev => prev.map(f => f.id === id && !f.sliced ? { ...f, sliced: true } : f));
+    setScore(s => s + 1);
+  };
+
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+        <span className="text-xs font-black">Fruit Slash</span>
+        <span className="text-xs font-bold">{gameOver ? "Game Over!" : "Score: " + score + "  ♥" + lives}</span>
+      </div>
+      <div ref={gameRef} className="relative h-[350px] overflow-hidden">
+        {fruits.map(f => (
+          <div key={f.id} onClick={() => sliceFruit(f.id)}
+            className={"absolute text-3xl cursor-pointer select-none transition-opacity " + (f.sliced ? "opacity-0" : "opacity-100")}
+            style={{ left: f.x, top: f.y }}>
+            {f.fruit}
+          </div>
+        ))}
+        {gameOver && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40">
+            <p className="text-white text-lg font-black mb-2">Score: {score}</p>
+            <button onClick={() => { setScore(0); setLives(3); setGameOver(false); setFruits([]); }} className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-xl cursor-pointer">Play Again</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════ ARROW SHOOT ═══════════  
+function ArrowShoot({ isDark, onBack }: { isDark: boolean; onBack: () => void }) {
+  const [score, setScore] = useState(0);
+  const [targets, setTargets] = useState<{ id: number; x: number; hit: boolean }[]>([]);
+  const [arrows, setArrows] = useState<{ id: number; x: number }[]>([]);
+  const [gameOver, setGameOver] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(30);
+  const [canShoot, setCanShoot] = useState(true);
+
+  useEffect(() => {
+    setTargets([{ id: 1, x: 60, hit: false }, { id: 2, x: 150, hit: false }, { id: 3, x: 240, hit: false }]);
+    const gameTimer = setInterval(() => setTimeLeft(t => { if (t <= 1) { setGameOver(true); return 0; } return t - 1; }), 1000);
+    const targetTimer = setInterval(() => setTargets(prev => prev.map(t => t.hit ? { id: Date.now() + Math.random(), x: Math.random() * 260, hit: false } : t)), 2000);
+    return () => { clearInterval(gameTimer); clearInterval(targetTimer); };
+  }, []);
+
+  const shoot = (x: number) => {
+    if (!canShoot || gameOver) return;
+    setCanShoot(false);
+    setArrows(prev => [...prev, { id: Date.now(), x }]);
+    setTargets(prev => prev.map(t => Math.abs(t.x - x) < 30 && !t.hit ? (setScore(s => s + 1), { ...t, hit: true }) : t));
+    setTimeout(() => { setArrows([]); setCanShoot(true); }, 300);
+  };
+
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+        <span className="text-xs font-black">Arrow Shoot</span>
+        <span className="text-xs">Score: {score} | ⏱{timeLeft}s</span>
+      </div>
+      <div className="relative h-[280px]">
+        {targets.map(t => (
+          <div key={t.id} className="absolute bottom-0" style={{ left: t.x }}>
+            <div className="w-10 h-10 rounded-full bg-red-500 border-2 border-white flex items-center justify-center text-[9px] font-bold text-white">{t.hit ? "💥" : "🎯"}</div>
+          </div>
+        ))}
+        {arrows.map(a => <div key={a.id} className="absolute bottom-12 text-lg" style={{ left: a.x }}>⬆️</div>)}
+        <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-4">
+          <button onClick={() => shoot(60)} disabled={!canShoot} className="w-16 h-8 bg-blue-600 text-white text-[10px] font-bold rounded-lg cursor-pointer">←</button>
+          <button onClick={() => shoot(150)} disabled={!canShoot} className="w-16 h-8 bg-blue-600 text-white text-[10px] font-bold rounded-lg cursor-pointer">↑</button>
+          <button onClick={() => shoot(240)} disabled={!canShoot} className="w-16 h-8 bg-blue-600 text-white text-[10px] font-bold rounded-lg cursor-pointer">→</button>
+        </div>
+        {gameOver && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40">
+            <p className="text-white text-lg font-black mb-2">Score: {score}</p>
+            <button onClick={() => { setScore(0); setTimeLeft(30); setGameOver(false); }} className="px-4 py-2 bg-red-600 text-white text-xs font-bold rounded-xl cursor-pointer">Retry</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TicTacToe({ game, userId, isDark, onBack }: { game: any; userId: string; isDark: boolean; onBack: () => void }) {
+  const [board, setBoard] = useState<(string | null)[]>(game.board || Array(9).fill(null));
+  const [currentTurn, setCurrentTurn] = useState(game.currentTurn || "");
+  const [winner, setWinner] = useState<string | null>(null);
+  const [gameChat, setGameChat] = useState("");
+  const [chatMsgs, setChatMsgs] = useState<{ text: string; sender: string }[]>([]);
+  const myMark = userId === game.players?.[0] ? "X" : "O";
+  const isMyTurn = currentTurn === userId;
+
+  useEffect(() => {
+    realtimeSocket.connect();
+    if (game.gameId) realtimeSocket.emit("join:chat", { chatId: "game:" + game.gameId });
+    const offMove = realtimeSocket.on("game:move", (data: any) => {
+      if (data.gameId === game.gameId) { setBoard(data.board); setCurrentTurn(data.nextTurn); checkWinner(data.board); }
+    });
+    const offChat = realtimeSocket.on("game:chat", (data: any) => {
+      if (data.gameId === game.gameId) setChatMsgs(prev => [...prev, { text: data.text, sender: data.senderName }]);
+    });
+    return () => { offMove(); offChat(); };
+  }, []);
+
+  const checkWinner = (b: (string | null)[]) => {
+    const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    for (const [a,bb,c] of lines) {
+      if (b[a] && b[a] === b[bb] && b[a] === b[c]) { setWinner(b[a]); return; }
+    }
+  };
+
+  const makeMove = (idx: number) => {
+    if (board[idx] || winner || !isMyTurn) return;
+    const nb = [...board];
+    nb[idx] = myMark;
+    setBoard(nb);
+    const nextTurn = game.players?.find((p: string) => p !== userId) || "";
+    setCurrentTurn(nextTurn);
+    checkWinner(nb);
+    realtimeSocket.emit("game:move", { gameId: game.gameId, board: nb, nextTurn });
+  };
+
+  const sendChat = () => {
+    if (!gameChat.trim()) return;
+    realtimeSocket.emit("game:chat", { gameId: game.gameId, text: gameChat.trim(), senderName: userId });
+    setChatMsgs(prev => [...prev, { text: gameChat.trim(), sender: "You" }]);
+    setGameChat("");
+  };
+
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  const cellBg = isDark ? "bg-slate-900" : "bg-gray-50";
+
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+          <span className="text-xs font-black">Tic Tac Toe</span>
+        </div>
+        {winner ? <span className="text-[10px] font-bold text-green-600">{winner === myMark ? "You win!" : "Opponent wins!"}</span>
+          : <span className="text-[10px]">{isMyTurn ? "Your turn" : "Opponent's turn"}</span>}
+      </div>
+      <div className="p-4 flex flex-col items-center">
+        <div className="grid grid-cols-3 gap-1.5 mb-3">
+          {board.map((cell, i) => (
+            <button key={i} onClick={() => makeMove(i)} disabled={!!cell || !!winner || !isMyTurn}
+              className={"w-16 h-16 rounded-xl border flex items-center justify-center text-xl font-black cursor-pointer " + cellBg + " " + (isMyTurn && !cell ? "hover:bg-blue-500/10" : "")}>
+              {cell === "X" && <X size={28} />}
+              {cell === "O" && <Circle size={28} />}
+            </button>
+          ))}
+        </div>
+        <div className="w-full">
+          <div className="max-h-[60px] overflow-y-auto text-[10px] space-y-0.5 mb-1">{[...chatMsgs].slice(-5).map((m, i) => <p key={i}><strong>{m.sender}:</strong> {m.text}</p>)}</div>
+          <div className="flex gap-2">
+            <input value={gameChat} onChange={e => setGameChat(e.target.value)} onKeyDown={e => e.key === "Enter" && sendChat()}
+              className="grow text-[11px] px-2.5 py-1.5 rounded-xl border" placeholder="Chat..." />
+            <button onClick={sendChat} className="p-2 bg-blue-600 text-white rounded-xl cursor-pointer"><Send size={12} /></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
