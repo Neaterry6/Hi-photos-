@@ -3005,7 +3005,7 @@ export default function App() {
         <span>•</span>
         <span>UHD 4K Explorations</span>
         <span>•</span>
-        <span>Powered by Gemini 3.5 Assistant</span>
+        <span>Hi Photos Platform</span>
       </footer>
 
     </div>

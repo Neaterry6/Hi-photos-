@@ -578,7 +578,7 @@ export default function CommunityChatroom({
   const handleSelectReply = (item: any, scope: "dm" | "lounge") => {
     const replyPreview = {
       id: item.id,
-      authorName: item.senderName || "Creator",
+      authorName: item.senderName || "Hi Photos user",
       text: toReplyPreviewText(item)
     };
     if (scope === "dm") setDmReplyTo(replyPreview);
@@ -618,7 +618,7 @@ export default function CommunityChatroom({
       id: "msg_" + Math.random().toString(36).slice(2, 11),
       text: defaultText,
       senderId: user.uid,
-      senderName: currentDisplayName || "Anonymous Creator",
+      senderName: currentDisplayName || "Hi Photos user",
       senderAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       createdAt: new Date().toISOString(),
       attachedImage: attachedImage || undefined,
@@ -686,7 +686,7 @@ export default function CommunityChatroom({
       senderName: currentDisplayName || (user?.email ? user.email.split("@")[0] : "User"),
       senderAvatar: currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       receiverId: hydratedReceiver.id,
-      receiverName: hydratedReceiver.username || hydratedReceiver.displayName || "Creator",
+      receiverName: hydratedReceiver.username || hydratedReceiver.displayName || "Hi Photos user",
       receiverAvatar: hydratedReceiver.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${hydratedReceiver.id}`,
       text: defaultText,
       createdAt: new Date().toISOString(),
