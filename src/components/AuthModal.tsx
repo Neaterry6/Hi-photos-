@@ -5,6 +5,7 @@ import {
   updateProfile,
   verifyOtp,
   sendEmailVerification,
+  resetPassword,
   doc,
   setDoc,
   auth,
@@ -159,6 +160,29 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     } catch (err: any) {
       console.error("OTP verification error:", err);
       setError(err.message || "Invalid verification code. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const [showForgot, setShowForgot] = useState(false);
+  const [resetNewPw, setResetNewPw] = useState("");
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email || !resetNewPw || resetNewPw.length < 6) {
+      setError("Enter your email and a new password (min 6 chars).");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      await resetPassword(email, resetNewPw);
+      setSuccess("Password updated! You can now sign in with your new password.");
+      setShowForgot(false);
+      setResetNewPw("");
+    } catch (err: any) {
+      setError(err.message || "Password reset failed.");
     } finally {
       setLoading(false);
     }
@@ -428,6 +452,38 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             )}
           </button>
         </form>
+
+        {/* Forgot password */}
+        {!isSignUp && (
+          <>
+            {showForgot && (
+              <form onSubmit={handleForgotPassword} className="w-full mt-4 p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
+                <h4 className="text-xs font-bold text-gray-800">Reset Password</h4>
+                <p className="text-[10px] text-gray-500">Enter your email and a new password.</p>
+                <input
+                  type="email" required placeholder="Your email" readOnly
+                  value={email} className="w-full text-xs px-3 py-2 rounded-xl border border-gray-200 bg-gray-100 cursor-not-allowed"
+                />
+                <input
+                  type="password" required placeholder="New password (min 6 chars)"
+                  value={resetNewPw}
+                  onChange={(e) => setResetNewPw(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50"
+                />
+                <button type="submit" className="w-full py-2.5 bg-blue-600 text-white text-xs font-bold rounded-xl cursor-pointer">Update Password</button>
+                <button type="button" onClick={() => setShowForgot(false)} className="w-full text-[10px] text-gray-400 cursor-pointer">Cancel</button>
+              </form>
+            )}
+            {!showForgot && (
+              <button
+                onClick={() => setShowForgot(true)}
+                className="text-xs text-blue-600 hover:text-blue-700 font-bold cursor-pointer mt-2 block"
+              >
+                Forgot password?
+              </button>
+            )}
+          </>
+        )}
 
         {/* Local account notice */}
         <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
