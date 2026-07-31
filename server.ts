@@ -583,7 +583,33 @@ app.post("/api/chat", async (req, res) => {
 
     res.json({ text });
   } catch (error: any) {
-    console.warn("Gemini chat path failed. Cascading to external/local fallback:", error.message);
+    console.warn("Gemini chat path failed. Trying Agnes AI:", error.message);
+    // Try Agnes AI for image generation if the message asks for an image
+    if (message.toLowerCase().includes("generate") || message.toLowerCase().includes("create") || message.toLowerCase().includes("draw") || message.toLowerCase().includes("imagine") || message.toLowerCase().includes("make an image") || message.toLowerCase().includes("picture")) {
+      try {
+        const agnesApiKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+        const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "agnes-image-2.0-flash",
+            prompt: message.replace(/generate|create|draw|imagine|make an image|picture/gi, "").trim() || message,
+            n: 1,
+            size: "1024x1024",
+            extra_body: { response_format: "url" }
+          })
+        });
+        if (agnesRes.ok) {
+          const agnesData = await agnesRes.json();
+          const agnesUrl = agnesData?.data?.[0]?.url;
+          if (agnesUrl) {
+            res.json({ text: "Here's an image generated with Agnes AI!", generatedImageUrl: agnesUrl });
+            return;
+          }
+        }
+      } catch {}
+    }
+    console.warn("Cascading to external/local fallback:", error.message);
     try {
       const promptParts = [];
       if (activeSystemInstruction) promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
