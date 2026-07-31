@@ -303,6 +303,11 @@ function handleRealtimeEvent(ws: WebSocket, wsClientRooms: Set<string>, event: s
     joinWsRoom(ws, "support:admin");
     return;
   }
+  if (event === "join:game" && data?.gameId) {
+    wsClientRooms.add("game:" + data.gameId);
+    joinWsRoom(ws, "game:" + data.gameId);
+    return;
+  }
   if (event === "leave:chat" && data?.chatId) {
     wsClientRooms.delete("chat:" + data.chatId);
     leaveWsRoom(ws, "chat:" + data.chatId);

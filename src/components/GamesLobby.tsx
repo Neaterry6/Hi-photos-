@@ -503,7 +503,7 @@ function TicTacToe({ game, userId, isDark, onBack }: { game: any; userId: string
 
   useEffect(() => {
     realtimeSocket.connect();
-    if (game.gameId) realtimeSocket.emit("join:chat", { chatId: "game:" + game.gameId });
+    if (game.gameId) realtimeSocket.emit("join:game", { gameId: game.gameId });
     const offMove = realtimeSocket.on("game:move", (data: any) => {
       if (data.gameId === game.gameId) { setBoard(data.board); setCurrentTurn(data.nextTurn); checkWinner(data.board); }
     });
