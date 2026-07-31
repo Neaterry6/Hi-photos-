@@ -121,6 +121,25 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
     }
 
     if (lower.includes("sign") || lower.includes("account") || emailMatch) {
+      // Auto-signup: if user provides email + password
+      const passwordMatch = text.match(/password(\s+is)?[:\s]+(.+?)(?:\.|$)/i);
+      if (emailMatch && passwordMatch) {
+        const pw = passwordMatch[2].trim();
+        if (pw.length >= 6) {
+          try {
+            setMessages(prev => [...prev, { id: `sys_${Date.now()}`, role: "assistant", text: "Creating your account..." }]);
+            const { createUserWithEmailAndPassword } = await import("../supabase");
+            const result = await createUserWithEmailAndPassword(auth, emailMatch[0], pw, emailMatch[0].split("@")[0]);
+            if (result.user) {
+              addAssistantMessage(`Great! Account created for ${emailMatch[0]}. You can now log in. Check email for verification if needed.`);
+              return;
+            }
+          } catch (err: any) {
+            addAssistantMessage(`Couldn't create account: ${err.message}`);
+            return;
+          }
+        }
+      }
       if (emailMatch) await sendReportToAdmin(`Signup help requested for ${emailMatch[0]}. Message: ${text}`);
       onOpenAuth();
       addAssistantMessage(emailMatch
@@ -157,6 +176,20 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
       onNavigate(Tab.ADMIN_DASHBOARD);
       addAssistantMessage("If your account has admin access, the Admin Dashboard opens with users, app stats, health checks, growth tools, and support replies.");
       return;
+    }
+
+    if (lower.includes("search") || lower.includes("find") || lower.includes("show me") || lower.includes("look for")) {
+      // Search pins/images for the user
+      try {
+        const res = await fetch(`/api/pinterest/search?q=${encodeURIComponent(text.replace(/search|find|show me|look for/gi, "").trim())}`);
+        const data = await res.json();
+        if (data?.pins?.length > 0) {
+          const pin = data.pins[0];
+          addAssistantMessage(`Here's what I found: ${pin.title || "Check out this pin"} ${pin.imageUrl || pin.images?.orig?.url || ""}`);
+          onNavigate(Tab.EXPLORE);
+          return;
+        }
+      } catch {}
     }
 
     try {
