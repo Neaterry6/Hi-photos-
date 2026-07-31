@@ -618,7 +618,34 @@ app.post("/api/chat", async (req, res) => {
     try {
       const promptParts = [];
       if (activeSystemInstruction) promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
-      if (attachedImage) promptParts.push("[User attached an image. Ask them to configure GEMINI_API_KEY for full vision analysis if needed.]");
+      if (attachedImage) {
+      // Try Agnes AI vision for image analysis
+      try {
+        const agnesApiKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+        const imgUrl = attachedImage.startsWith("data:") ? attachedImage : attachedImage;
+        const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "agnes-2.0-flash",
+            messages: [
+              { role: "system", content: "You are a helpful assistant that describes images concisely." },
+              { role: "user", content: [{ type: "text", text: message + " (describe any image if attached)" }, { type: "image_url", image_url: { url: imgUrl } }] }
+            ],
+            max_tokens: 500
+          })
+        });
+        if (agnesRes.ok) {
+          const agnesData = await agnesRes.json();
+          const agnesReply = agnesData?.choices?.[0]?.message?.content;
+          if (agnesReply && agnesReply.trim()) {
+            res.json({ text: agnesReply.trim() });
+            return;
+          }
+        }
+      } catch {}
+      promptParts.push("[User attached an image. Vision analysis via Agnes AI was attempted.]");
+    }
       promptParts.push(message);
       const fullPrompt = promptParts.join("\n\n");
       const targetUrl = `https://arychauhann.onrender.com/api/gpt-3.5-turbo?prompt=${encodeURIComponent(fullPrompt)}&uid=${encodeURIComponent(userSessionId)}`;

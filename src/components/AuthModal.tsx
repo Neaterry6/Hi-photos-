@@ -451,6 +451,11 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
               "Log In"
             )}
           </button>
+          {!isSignUp && !showForgot && (
+            <button onClick={() => setShowForgot(true)} className="w-full text-center text-[11px] text-blue-600 hover:text-blue-800 font-bold cursor-pointer mt-2">
+              Forgot password?
+            </button>
+          )}
         </form>
 
         {/* Forgot password */}
@@ -470,17 +475,9 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
                   onChange={(e) => setResetNewPw(e.target.value)}
                   className="w-full text-xs px-3 py-2 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-2 focus:ring-red-600/50"
                 />
-                <button type="submit" className="w-full py-2.5 bg-blue-600 text-white text-xs font-bold rounded-xl cursor-pointer">Update Password</button>
-                <button type="button" onClick={() => setShowForgot(false)} className="w-full text-[10px] text-gray-400 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={loading} className="w-full py-2.5 bg-blue-600 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50">{loading ? "Resetting..." : "Update Password"}</button>
+                <button type="button" onClick={() => { setShowForgot(false); setResetNewPw(""); }} className="w-full text-[10px] text-gray-400 cursor-pointer">Back to Login</button>
               </form>
-            )}
-            {!showForgot && (
-              <button
-                onClick={() => setShowForgot(true)}
-                className="text-xs text-blue-600 hover:text-blue-700 font-bold cursor-pointer mt-2 block"
-              >
-                Forgot password?
-              </button>
             )}
           </>
         )}
