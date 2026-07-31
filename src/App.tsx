@@ -2967,6 +2967,10 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => {
+                  if (item.id === Tab.PROFILE && !user) {
+                    setAuthModalOpen(true);
+                    return;
+                  }
                   setViewingUserProfile(null);
                   setActiveTab(item.id);
                 }}
