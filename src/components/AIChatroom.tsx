@@ -320,7 +320,7 @@ export default function AIChatroom() {
       const errorMsg: AIChatMessage = {
         id: "err_" + Math.random().toString(36).substr(2, 9),
         role: "assistant",
-        content: `**Connection Interrupted:** We couldn't fetch a reply. Ensure your **GEMINI_API_KEY** is configured in AI Studio secrets.`,
+        content: `**Connection Interrupted:** We couldn't fetch a reply. Sorry, the AI service is currently unavailable. Please try again.`,
         createdAt: new Date().toISOString()
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -394,7 +394,7 @@ export default function AIChatroom() {
                 {activePersona.name}
               </span>
               <span className="bg-red-50 text-red-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-red-100 uppercase tracking-widest font-mono">
-                Gemini 3.5 Core
+                Hi Photos AI
               </span>
             </div>
             <p className={`text-[10px] mt-1 font-sans ${isDark ? "text-slate-400" : "text-gray-400"}`}>
@@ -732,7 +732,7 @@ export default function AIChatroom() {
               placeholder={
                 recording 
                   ? `Recording audio message... (${recordingDuration}s)` 
-                  : "Whisper to Gemini (ask trends, palettes, or design grids)..."
+                  : "Ask Hi Photos AI (ask trends, palettes, or design grids)..."
               }
               value={recording ? "" : newMessageText}
               onChange={(e) => setNewMessageText(e.target.value)}
