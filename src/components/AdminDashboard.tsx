@@ -66,6 +66,7 @@ export default function AdminDashboard({
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [boostingTarget, setBoostingTarget] = useState<string | null>(null);
   const [followerBoostUserId, setFollowerBoostUserId] = useState("admin");
+  const [inviteEmail, setInviteEmail] = useState("");
   const [followerBoostAmount, setFollowerBoostAmount] = useState("15000");
   const [selectedPinId, setSelectedPinId] = useState("");
   const [pinLikesAmount, setPinLikesAmount] = useState("15000");
@@ -397,9 +398,9 @@ export default function AdminDashboard({
   const completedProfileCount = usersList.filter(u => u.username && u.dateOfBirth && u.gender && u.location).length;
   const latestUser = usersList[0];
   const healthChecks = [
-    { label: "Realtime users", healthy: !loading && totalUsersCount > 0, detail: `${totalUsersCount} accounts synced` },
-    { label: "Content feed", healthy: pinsCatalog.length > 0, detail: `${publicPostsCount} public posts available` },
-    { label: "Board storage", healthy: Array.isArray(boards), detail: `${boards.length} boards indexed` },
+    { label: "Realtime users", healthy: !loading && totalUsersCount > 0, detail: `$\{totalUsersCount} accounts synced` },
+    { label: "Content feed", healthy: pinsCatalog.length > 0, detail: `$\{publicPostsCount} public posts available` },
+    { label: "Board storage", healthy: Array.isArray(boards), detail: `$\{boards.length} boards indexed` },
     { label: "Admin session", healthy: Boolean(currentUser?.isAdmin || currentUser?.isSuperAdmin || isSuperAdmin), detail: isSuperAdmin ? "Super admin controls active" : "Admin controls active" }
   ];
   const healthyCount = healthChecks.filter(check => check.healthy).length;
@@ -436,6 +437,67 @@ export default function AdminDashboard({
             {isSuperAdmin ? "Super Admin Access" : "Admin Console Access"}
           </span>
         </div>
+
+        {/* STATS CARDS */}
+        <div className="grid grid-cols-3 md:grid-cols-6 gap-3 mb-6">
+          <div className="bg-blue-500/10 rounded-2xl p-3 text-center">
+            <span className="text-[18px] font-extrabold text-blue-600 block">{totalUsersCount}</span>
+            <span className="text-[9px] font-bold text-blue-500 uppercase tracking-wider">Users</span>
+          </div>
+          <div className="bg-green-500/10 rounded-2xl p-3 text-center">
+            <span className="text-[18px] font-extrabold text-green-600 block">{pinsCatalog.length}</span>
+            <span className="text-[9px] font-bold text-green-500 uppercase tracking-wider">Pins</span>
+          </div>
+          <div className="bg-purple-500/10 rounded-2xl p-3 text-center">
+            <span className="text-[18px] font-extrabold text-purple-600 block">{totalLikesCount}</span>
+            <span className="text-[9px] font-bold text-purple-500 uppercase tracking-wider">Likes</span>
+          </div>
+          <div className="bg-emerald-500/10 rounded-2xl p-3 text-center">
+            <span className="text-[18px] font-extrabold text-emerald-600 block">{verifiedUsersCount}</span>
+            <span className="text-[9px] font-bold text-emerald-500 uppercase tracking-wider">Verified</span>
+          </div>
+          <div className="bg-amber-500/10 rounded-2xl p-3 text-center">
+            <span className="text-[18px] font-extrabold text-amber-600 block">{newUsersThisWeek}</span>
+            <span className="text-[9px] font-bold text-amber-500 uppercase tracking-wider">New 7d</span>
+          </div>
+          <div className="bg-rose-500/10 rounded-2xl p-3 text-center">
+            <span className="text-[18px] font-extrabold text-rose-600 block">{adminUsersCount}</span>
+            <span className="text-[9px] font-bold text-rose-500 uppercase tracking-wider">Admins</span>
+          </div>
+        </div>
+
+        {/* INVITE ADMIN */}
+        {isSuperAdmin && (
+          <div className="mb-6 p-4 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl">
+            <h4 className="text-xs font-bold text-indigo-600 mb-2">Invite Admin</h4>
+            <div className="flex gap-2">
+              <input
+                type="email"
+                placeholder="Enter email to invite as admin..."
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                className="grow px-3 py-2 rounded-xl border border-gray-200 text-xs focus:outline-hidden focus:ring-2 focus:ring-indigo-500/50"
+              />
+              <button
+                onClick={async () => {
+                  if (!inviteEmail.trim()) return;
+                  const target = usersList.find(u => u.email?.toLowerCase() === inviteEmail.trim().toLowerCase());
+                  if (!target) { alert("User not found with that email."); return; }
+                  if (isProtectedSuperAdmin(target)) { alert("Cannot modify the super admin."); return; }
+                  try {
+                    await updateDoc(doc(db, "users", target.id), { isAdmin: true, isVerified: true });
+                    alert(`${target.displayName || target.email} is now an admin.`);
+                    setInviteEmail("");
+                  } catch (err) { alert("Error: " + (err as any).message); }
+                }}
+                disabled={!inviteEmail.trim()}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-400 text-white text-xs font-bold rounded-xl cursor-pointer shrink-0"
+              >
+                Invite
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* METRICS PANEL */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 select-none">
