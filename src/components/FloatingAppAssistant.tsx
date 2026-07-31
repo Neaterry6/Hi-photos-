@@ -205,7 +205,12 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
       });
       const result = response.ok ? await response.json() : null;
       const reply = typeof result?.text === "string" ? result.text.trim() : "";
-      addAssistantMessage(reply.length > 8 ? reply : localAssistantFallback(text, user));
+      // Show generated image if available
+      if (result?.generatedImageUrl) {
+        addAssistantMessage(reply + "\n\n![Generated image](" + result.generatedImageUrl + ")");
+      } else {
+        addAssistantMessage(reply.length > 8 ? reply : localAssistantFallback(text, user));
+      }
     } catch {
       addAssistantMessage(localAssistantFallback(text, user));
     }
