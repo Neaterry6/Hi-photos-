@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { X, Circle, ArrowLeft, Send, Zap, MessageCircle, Apple, Crosshair, Grid3x3, Shuffle, Brain, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Target, Swords } from "lucide-react";
 import { realtimeSocket } from "../utils/realtimeSocket";
 import { UserProfile } from "../types";
@@ -54,15 +54,12 @@ export default function GamesLobby({ user, currentTheme, dmContacts, onBack }: G
   const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
   const softPanel = isDark ? "bg-slate-900" : "bg-gray-50";
 
-  if (gameView === "fruitslash") {
-    return <FruitSlash isDark={isDark} onBack={() => setGameView("lobby")} />;
-  }
-  if (gameView === "arrowshoot") {
-    return <ArrowShoot isDark={isDark} onBack={() => setGameView("lobby")} />;
-  }
-  if (gameView === "memory") {
-    return <MemoryMatch isDark={isDark} onBack={() => setGameView("lobby")} />;
-  }
+  if (gameView === "fruitslash") { return <FruitSlash isDark={isDark} onBack={() => setGameView("lobby")} />; }
+  if (gameView === "arrowshoot") { return <ArrowShoot isDark={isDark} onBack={() => setGameView("lobby")} />; }
+  if (gameView === "memory") { return <MemoryMatch isDark={isDark} onBack={() => setGameView("lobby")} />; }
+  if (gameView === "whack") { return <WhackMole isDark={isDark} onBack={() => setGameView("lobby")} />; }
+  if (gameView === "simon") { return <SimonSays isDark={isDark} onBack={() => setGameView("lobby")} />; }
+  if (gameView === "scramble") { return <WordScramble isDark={isDark} onBack={() => setGameView("lobby")} />; }
   if (gameView === "tictactoe" && activeGame) {
     return <TicTacToe game={activeGame} userId={user?.id || ""} isDark={isDark} onBack={() => { setGameView("lobby"); setActiveGame(null); }} />;
   }
@@ -78,36 +75,38 @@ export default function GamesLobby({ user, currentTheme, dmContacts, onBack }: G
       </div>
       <div className="p-4 max-h-[420px] overflow-y-auto">
         <h4 className="text-[11px] font-bold mb-2">Choose a Game</h4>
-        <div className="grid grid-cols-3 gap-2 mb-4">
-          <div onClick={() => setGameView("fruitslash")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Apple size={22} className="text-red-500" /></div>
-            <p className="text-[10px] font-bold">Fruit Slash</p>
-            <p className="text-[8px] text-gray-400">Tap fruits</p>
+        <div className="grid grid-cols-4 gap-2 mb-4">
+          <div onClick={() => setGameView("fruitslash")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <div className="flex justify-center mb-1"><Apple size={18} className="text-red-500" /></div>
+            <p className="text-[9px] font-bold">Fruit Slash</p>
           </div>
-          <div onClick={() => setGameView("arrowshoot")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Crosshair size={22} className="text-green-500" /></div>
-            <p className="text-[10px] font-bold">Arrow Shoot</p>
-            <p className="text-[8px] text-gray-400">Hit targets</p>
+          <div onClick={() => setGameView("arrowshoot")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <div className="flex justify-center mb-1"><Crosshair size={18} className="text-green-500" /></div>
+            <p className="text-[9px] font-bold">Arrow Shoot</p>
           </div>
-          <div onClick={() => setGameView("memory")} className={"p-3 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Brain size={22} className="text-purple-500" /></div>
-            <p className="text-[10px] font-bold">Memory</p>
-            <p className="text-[8px] text-gray-400">Match pairs</p>
+          <div onClick={() => setGameView("memory")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <div className="flex justify-center mb-1"><Brain size={18} className="text-purple-500" /></div>
+            <p className="text-[9px] font-bold">Memory</p>
           </div>
-          <div className={"p-3 rounded-2xl border text-center " + softPanel}>
-            <div className="flex justify-center mb-1"><Grid3x3 size={22} className="text-blue-500" /></div>
-            <p className="text-[10px] font-bold">Tic Tac Toe</p>
-            <p className="text-[8px] text-gray-400">2 players</p>
+          <div onClick={() => setGameView("whack")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <div className="flex justify-center mb-1"><Swords size={18} className="text-amber-500" /></div>
+            <p className="text-[9px] font-bold">Whack-a-Mole</p>
           </div>
-          <div className={"p-3 rounded-2xl border text-center " + softPanel}>
-            <div className="flex justify-center mb-1"><Target size={22} className="text-orange-500" /></div>
-            <p className="text-[10px] font-bold">Speed Tap</p>
-            <p className="text-[8px] text-gray-400">Coming soon</p>
+          <div onClick={() => setGameView("simon")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <div className="flex justify-center mb-1"><Shuffle size={18} className="text-pink-500" /></div>
+            <p className="text-[9px] font-bold">Simon Says</p>
           </div>
-          <div className={"p-3 rounded-2xl border text-center " + softPanel}>
-            <div className="flex justify-center mb-1"><Dice1 size={22} className="text-yellow-500" /></div>
-            <p className="text-[10px] font-bold">Dice Duel</p>
-            <p className="text-[8px] text-gray-400">Coming soon</p>
+          <div onClick={() => setGameView("scramble")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
+            <div className="flex justify-center mb-1"><Dice1 size={18} className="text-yellow-500" /></div>
+            <p className="text-[9px] font-bold">Word Scramble</p>
+          </div>
+          <div className={"p-2 rounded-2xl border text-center " + softPanel}>
+            <div className="flex justify-center mb-1"><Grid3x3 size={18} className="text-blue-500" /></div>
+            <p className="text-[9px] font-bold">Tic Tac Toe</p>
+          </div>
+          <div className={"p-2 rounded-2xl border text-center " + softPanel}>
+            <div className="flex justify-center mb-1"><Dice2 size={18} className="text-cyan-500" /></div>
+            <p className="text-[9px] font-bold">Dice Duel</p>
           </div>
         </div>
 
@@ -341,6 +340,153 @@ function MemoryMatch({ isDark, onBack }: { isDark: boolean; onBack: () => void }
             <button onClick={restart} className="px-4 py-2 bg-blue-600 text-white text-[10px] font-bold rounded-xl cursor-pointer">Play Again</button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════ WHACK-A-MOLE ═══════════
+function WhackMole({ isDark, onBack }: { isDark: boolean; onBack: () => void }) {
+  const [score, setScore] = useState(0);
+  const [activeHole, setActiveHole] = useState(-1);
+  const [timeLeft, setTimeLeft] = useState(20);
+  const [gameOver, setGameOver] = useState(false);
+
+  useEffect(() => {
+    const interval = setInterval(() => setActiveHole(Math.floor(Math.random() * 9)), 600);
+    const timer = setInterval(() => setTimeLeft(t => { if (t <= 1) { setGameOver(true); return 0; } return t - 1; }), 1000);
+    return () => { clearInterval(interval); clearInterval(timer); };
+  }, []);
+
+  const whack = (hole: number) => {
+    if (gameOver || hole !== activeHole) return;
+    setScore(s => s + 1);
+    setActiveHole(-1);
+  };
+
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  const cellBg = isDark ? "bg-slate-900" : "bg-gray-50";
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+        <span className="text-xs font-black">Whack-a-Mole</span>
+        <span className="text-[10px]">{gameOver ? "Done!" : "Score:" + score + " ⏱" + timeLeft}</span>
+      </div>
+      <div className="p-4">
+        <div className="grid grid-cols-3 gap-2">
+          {[0,1,2,3,4,5,6,7,8].map(i => (
+            <button key={i} onClick={() => whack(i)}
+              className={"w-14 h-14 rounded-xl border flex items-center justify-center text-xl cursor-pointer " + cellBg}>
+              {i === activeHole && !gameOver ? "🐹" : ""}
+            </button>
+          ))}
+        </div>
+        {gameOver && <p className="text-center mt-3 text-xs font-bold">Score: {score}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════ SIMON SAYS ═══════════
+function SimonSays({ isDark, onBack }: { isDark: boolean; onBack: () => void }) {
+  const [sequence, setSequence] = useState<number[]>([]);
+  const [playerSeq, setPlayerSeq] = useState<number[]>([]);
+  const [round, setRound] = useState(1);
+  const [showing, setShowing] = useState(false);
+  const [activeColor, setActiveColor] = useState(-1);
+  const [gameOver, setGameOver] = useState(false);
+  const colors = ["bg-red-500", "bg-blue-500", "bg-green-500", "bg-yellow-500"];
+
+  const startRound = useCallback(() => {
+    const nextColor = Math.floor(Math.random() * 4);
+    const newSeq = [...sequence, nextColor];
+    setSequence(newSeq);
+    setPlayerSeq([]);
+    setShowing(true);
+    let i = 0;
+    const interval = setInterval(() => {
+      if (i >= newSeq.length) { clearInterval(interval); setShowing(false); return; }
+      setActiveColor(newSeq[i]);
+      setTimeout(() => setActiveColor(-1), 300);
+      i++;
+    }, 600);
+  }, [sequence]);
+
+  useEffect(() => { if (sequence.length === 0) startRound(); }, []);
+
+  const handleColorClick = (colorIdx: number) => {
+    if (showing || gameOver) return;
+    const newPlayer = [...playerSeq, colorIdx];
+    setPlayerSeq(newPlayer);
+    if (colorIdx !== sequence[playerSeq.length]) { setGameOver(true); return; }
+    if (newPlayer.length === sequence.length) { setRound(r => r + 1); setTimeout(startRound, 500); }
+  };
+
+  const resetGame = () => { setSequence([]); setPlayerSeq([]); setRound(1); setGameOver(false); startRound(); };
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+        <span className="text-xs font-black">Simon Says</span>
+        <span className="text-[10px]">Round {round}</span>
+      </div>
+      <div className="p-4 flex flex-col items-center">
+        <div className="grid grid-cols-2 gap-2">
+          {colors.map((color, i) => (
+            <button key={i} onClick={() => handleColorClick(i)} disabled={showing}
+              className={"w-20 h-20 rounded-2xl border-2 border-white/50 transition-all " + color + " " + (activeColor === i ? "brightness-150 scale-105" : "")} />
+          ))}
+        </div>
+        {gameOver && <p className="mt-3 text-xs font-bold">Game Over! Round {round}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════ WORD SCRAMBLE ═══════════
+function WordScramble({ isDark, onBack }: { isDark: boolean; onBack: () => void }) {
+  const words = ["REACT", "APPLE", "BRAIN", "FRUIT", "GAMES", "HOUSE", "LIGHT", "MUSIC", "OCEAN", "PHOTO"];
+  const [currentWord, setCurrentWord] = useState("");
+  const [scrambled, setScrambled] = useState("");
+  const [guess, setGuess] = useState("");
+  const [score, setScore] = useState(0);
+  const [gameOver, setGameOver] = useState(false);
+  const [usedWords, setUsedWords] = useState<number[]>([]);
+
+  const nextWord = () => {
+    let idx: number;
+    do { idx = Math.floor(Math.random() * words.length); } while (usedWords.includes(idx));
+    if (usedWords.length >= words.length) { setGameOver(true); return; }
+    setUsedWords([...usedWords, idx]);
+    setCurrentWord(words[idx]);
+    setScrambled(words[idx].split("").sort(() => Math.random() - 0.5).join(""));
+    setGuess("");
+  };
+
+  useEffect(() => { nextWord(); }, []);
+
+  const checkGuess = (e: React.FormEvent) => { e.preventDefault();
+    if (guess.toUpperCase() === currentWord) { setScore(s => s + 1); nextWord(); }
+    else setGuess(""); };
+    
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150";
+  return (
+    <div className={"rounded-2xl border overflow-hidden " + panel}>
+      <div className="px-4 py-3 border-b flex items-center justify-between">
+        <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
+        <span className="text-xs font-black">Word Scramble</span>
+        <span className="text-[10px]">Score: {score}</span>
+      </div>
+      <div className="p-4 text-center">
+        {gameOver ? <p className="text-xs font-bold">All done! Score: {score}/{words.length}</p> : <>
+          <p className="text-xl font-black tracking-[0.5em] mb-3">{scrambled}</p>
+          <form onSubmit={checkGuess}>
+            <input value={guess} onChange={e => setGuess(e.target.value.toUpperCase())} maxLength={5} placeholder="Type word..." className="w-full text-center text-sm px-3 py-2 rounded-xl border mb-2" />
+            <button type="submit" className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl cursor-pointer">Guess</button>
+          </form>
+        </>}
       </div>
     </div>
   );
