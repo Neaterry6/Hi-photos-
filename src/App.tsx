@@ -2967,7 +2967,7 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => {
-                  if (item.id === Tab.PROFILE && !user) {
+                  if (!user && item.id !== Tab.EXPLORE && item.id !== Tab.AI_INSPIRE) {
                     setAuthModalOpen(true);
                     return;
                   }
