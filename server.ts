@@ -903,13 +903,13 @@ app.get("/api/pinterest/feed", async (req, res) => {
 
   // Shuffle & select up to 4 unique random search queries for bulk compilation
   const randomized = [...availableQueries].sort(() => 0.5 - Math.random());
-  const selectedQueries = randomized.slice(0, 4);
+  const selectedQueries = randomized.slice(0, 6);
 
   try {
     const fetchPromises = selectedQueries.map(async (queryText) => {
       try {
         // 1. Try pinterest.js first
-        const pinsResult = await pinterestSearchHelper(queryText, 4);
+        const pinsResult = await pinterestSearchHelper(queryText, 6);
         const images: string[] = [];
         if (Array.isArray(pinsResult)) {
           pinsResult.forEach(pinObj => {
@@ -919,7 +919,7 @@ app.get("/api/pinterest/feed", async (req, res) => {
         }
 
         if (images.length > 0) {
-          return images.slice(0, 4).map((imgUrl: string, idx: number) => {
+          return images.slice(0, 6).map((imgUrl: string, idx: number) => {
             return mapImageToPin(imgUrl, queryText, idx, queryText);
           });
         }
