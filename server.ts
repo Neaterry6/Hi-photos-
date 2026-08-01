@@ -485,6 +485,45 @@ function generateLocalFallbackAIResponse(message: string, systemInstruction: str
 }
 
 // API Routes
+// Reverse image search: Agnes AI vision + Pinterest
+app.post("/api/reverse-image-search", express.json({ limit: "10mb" }), async (req, res) => {
+  try {
+    const { image } = req.body;
+    if (!image) { res.status(400).json({ error: "Missing image data" }); return; }
+    let imgUrl = image;
+    if (image.startsWith("data:")) {
+      const apiKey = process.env.VITE_IMGBB_API_KEY || "6cca118a5415ec9606c4dd4418a66051";
+      const b64 = image.split(",")[1];
+      const body = new URLSearchParams(); body.set("key", apiKey); body.set("image", b64);
+      const upRes = await fetch("https://api.imgbb.com/1/upload", { method: "POST", body });
+      const upData = await upRes.json();
+      if (upData?.data?.url) imgUrl = upData.data.url;
+    }
+    const agnesKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+    const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "agnes-2.0-flash",
+        messages: [{ role: "user", content: [{ type: "text", text: "Describe this image in 5 search keywords. Format: kw1, kw2, kw3, kw4, kw5" }, { type: "image_url", image_url: { url: imgUrl } }] }],
+        max_tokens: 100, temperature: 0.1
+      })
+    });
+    let keywords = "";
+    if (agnesRes.ok) {
+      const ad = await agnesRes.json();
+      keywords = (ad?.choices?.[0]?.message?.content || ad?.choices?.[0]?.message?.reasoning_content || "").replace(/[^a-zA-Z0-9,\s]/g, "").trim();
+    }
+    const sq = keywords || "similar image visual search";
+    let pins: any[] = [];
+    try {
+      const pr = await fetch("https://api.nabees.online/api/pinterest/search?q=" + encodeURIComponent(sq.split(",")[0].trim()));
+      if (pr.ok) { const pd = await pr.json(); if (pd?.data?.images) pins = pd.data.images.slice(0, 12).map((u: string, i: number) => ({ id: "rev_" + i, title: "Match " + (i + 1), imageUrl: u, category: "search" })); }
+    } catch {}
+    res.json({ query: sq, pins, analyzedUrl: imgUrl });
+  } catch (e) { console.error("Rev search error:", e); res.status(500).json({ error: "Search failed" }); }
+});
+
 app.post("/api/chat", async (req, res) => {
   const { message, history, attachedImage, systemInstruction, uid } = req.body;
   if (!message) {
