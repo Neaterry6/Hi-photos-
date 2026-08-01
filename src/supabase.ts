@@ -103,7 +103,7 @@ const mapSupabaseUser = (user: User | null): SupabaseCompatUser | null => {
 if (supabase) {
   supabase.auth.onAuthStateChange((_event, session) => {
     const mappedUser = mapSupabaseUser(session?.user || null);
-    (auth as any)._currentUser = mappedUser;
+    auth.currentUser = mappedUser;
     notifyAuth();
   });
 }
@@ -154,7 +154,7 @@ export const auth = {
   signOut: async () => {
     if (supabase) await supabase.auth.signOut();
     else mockSignOut();
-    (auth as any)._currentUser = null;
+    auth.currentUser = null;
     notifyAuth();
   },
 
@@ -213,6 +213,15 @@ export const auth = {
     return data;
   },
 };
+
+if (supabase) {
+  void supabase.auth.getSession().then(({ data }) => {
+    auth.currentUser = mapSupabaseUser(data.session?.user || null);
+    notifyAuth();
+  }).catch((err) => {
+    console.warn("Supabase session restore failed:", err);
+  });
+}
 
 // LOCAL STORAGE MOCK DB (backward-compatible fallback)
 const TABLE_PREFIX = "hi_photos_local_table_";
@@ -396,7 +405,7 @@ const mockSignUp = async (email: string, password: string, displayName?: string)
 
   safeStorage.setItem(SESSION_KEY, JSON.stringify(account));
   const mapped = mapSupabaseUser(user);
-  if (mapped) { (auth as any)._currentUser = mapped; notifyAuth(); }
+  if (mapped) { auth.currentUser = mapped; notifyAuth(); }
   return { user, session: null };
 };
 
@@ -407,7 +416,7 @@ const mockSignIn = async (email: string, password: string) => {
     const user: User = { id: "admin", email: ADMIN_EMAIL, email_confirmed_at: new Date().toISOString(), user_metadata: { displayName: "Abdulbakri Admin (Hi Photos)", isAdmin: true }, app_metadata: {}, aud: "authenticated", created_at: new Date().toISOString(), role: "", identities: [{ id: "admin", provider: "email", email: ADMIN_EMAIL, created_at: new Date().toISOString(), identity_data: {}, last_sign_in_at: null, updated_at: new Date().toISOString() }], is_anonymous: false } as unknown as User;
     safeStorage.setItem(SESSION_KEY, JSON.stringify({ email: ADMIN_EMAIL, isAdmin: true, password: ADMIN_PASSWORD }));
     const mapped = mapSupabaseUser(user);
-    if (mapped) { (auth as any)._currentUser = mapped; notifyAuth(); }
+    if (mapped) { auth.currentUser = mapped; notifyAuth(); }
     return { user, session: null };
   }
 
@@ -418,7 +427,7 @@ const mockSignIn = async (email: string, password: string) => {
   const user: User = { id: account.id, email: account.email, email_confirmed_at: new Date().toISOString(), user_metadata: { displayName: account.displayName, photoURL: account.photoURL }, app_metadata: {}, aud: "authenticated", created_at: new Date().toISOString(), role: "", identities: [{ id: account.id, provider: "email", email: account.email, created_at: new Date().toISOString(), identity_data: {}, last_sign_in_at: null, updated_at: new Date().toISOString() }], is_anonymous: false } as unknown as User;
   safeStorage.setItem(SESSION_KEY, JSON.stringify(account));
   const mapped = mapSupabaseUser(user);
-  if (mapped) { (auth as any)._currentUser = mapped; notifyAuth(); }
+  if (mapped) { auth.currentUser = mapped; notifyAuth(); }
   return { user, session: null };
 };
 

@@ -243,14 +243,16 @@ export default function App() {
     const queryText = terms.filter(Boolean).join(" ").trim() || "visual inspiration aesthetic";
     setSearchQuery(queryText);
     setActiveCategory("All");
-    setActiveTab(Tab.EXPLORE);
+    setVisualSearchOpen(true);
+    setActiveTab(Tab.IMAGE_SEARCH);
   };
 
   const applySmartFeatureSearch = (queryText: string, summary: string) => {
     setVisualSearchSummary(summary);
     setSearchQuery(queryText);
     setActiveCategory("All");
-    setActiveTab(Tab.EXPLORE);
+    setVisualSearchOpen(true);
+    setActiveTab(Tab.IMAGE_SEARCH);
   };
 
 
@@ -561,6 +563,27 @@ export default function App() {
           setActiveTab(Tab.EXPLORE);
         } catch (err) {
           console.error("Error fetching user profile:", err);
+          const fallbackProfile: UserProfile = {
+            id: supabaseUser.uid,
+            displayName: supabaseUser.displayName || supabaseUser.email?.split("@")[0] || "Hi Photos Creator",
+            username: supabaseUser.displayName || supabaseUser.email?.split("@")[0],
+            photoURL: supabaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${supabaseUser.uid}`,
+            bio: "Just exploring beautiful inspirations on hi photo.",
+            email: supabaseUser.email || undefined,
+            emailVerified: supabaseUser.emailVerified,
+            authProvider: supabaseUser.providerData?.[0]?.providerId || "email",
+            lastLoginAt: new Date().toISOString(),
+            createdAt: new Date().toISOString(),
+            isAdmin: supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
+            isSuperAdmin: supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
+            isVerified: supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com"
+          };
+          setUser(fallbackProfile);
+          setAllUsersList(prev => mergeById([fallbackProfile], prev));
+          writeLocalArray(LOCAL_KEYS.users, mergeById([fallbackProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
+          setBioInput(fallbackProfile.bio || "");
+          setDisplayNameInput(fallbackProfile.displayName || "");
+          setActiveTab(Tab.EXPLORE);
         }
       } else {
         setUser(null);
@@ -983,6 +1006,8 @@ export default function App() {
 
     return directMatch || tokenMatch;
   });
+
+  const visualMatchedPins = (apiPins.length > 0 ? apiPins : filteredPins).map(normalizePin);
 
   // Action: Toggle likes
   const handleLikeToggle = async (pinId: string) => {
@@ -2232,47 +2257,6 @@ export default function App() {
               ))}
             </div>
 
-            {/* Visual Search 2.0 and Pro feature launchpad */}
-            <div className="mb-5 grid grid-cols-1 lg:grid-cols-[1.25fr_0.75fr] gap-3">
-              <div className="rounded-3xl border border-red-100 bg-linear-to-br from-red-50 via-white to-purple-50 p-4 shadow-xs">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-red-600">Visual Search 2.0</p>
-                    <h3 className="mt-1 text-lg font-black text-gray-950">Upload a photo or describe a sketch</h3>
-                    <p className="mt-1 text-xs text-gray-500">Find similar pins, items in the image, exact color vibes, and style matches without leaving the feed.</p>
-                  </div>
-                  <button type="button" onClick={() => setVisualSearchOpen(v => !v)} className="shrink-0 rounded-full bg-gray-950 px-4 py-2 text-[11px] font-black text-white shadow-lg cursor-pointer inline-flex items-center gap-1.5">
-                    <Camera size={14} /> {visualSearchOpen ? "Close" : "Open"}
-                  </button>
-                </div>
-                {visualSearchOpen && (
-                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-3 items-start">
-                    <label className="h-28 rounded-2xl border-2 border-dashed border-red-200 bg-white flex items-center justify-center overflow-hidden cursor-pointer text-center text-[10px] font-bold text-gray-500">
-                      {visualSearchPreview ? <img src={visualSearchPreview} alt="Visual search upload preview" className="w-full h-full object-cover" /> : <span><ImageIcon size={22} className="mx-auto mb-1 text-red-500" />Upload image</span>}
-                      <input type="file" accept="image/*" className="hidden" onChange={(event) => void runVisualSearch(event.target.files?.[0])} />
-                    </label>
-                    <div className="space-y-2">
-                      <input value={visualSearchHint} onChange={(event) => setVisualSearchHint(event.target.value)} placeholder="Sketch idea: dark academia Lagos apartment, Ankara street style..." className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-red-500/30" />
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" onClick={() => void runVisualSearch(null)} className="rounded-full bg-red-600 px-3 py-2 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Search size={12}/>Search sketch</button>
-                        <button type="button" onClick={() => applySmartFeatureSearch("dark academia Lagos apartment interior moody wood books", "AI Style Board Generator drafted a search-board for dark academia Lagos apartment ideas.")} className="rounded-full bg-purple-600 px-3 py-2 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Wand2 size={12}/>AI board</button>
-                        <button type="button" onClick={() => applySmartFeatureSearch("red pink ankara street style fashion", "Color Hunt is filtering pins by a red/pink palette and wearable fashion cues.")} className="rounded-full bg-pink-600 px-3 py-2 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Palette size={12}/>Color hunt</button>
-                      </div>
-                      {visualSearchSummary && <p className="rounded-2xl bg-white/80 px-3 py-2 text-[10px] font-semibold text-gray-600 border border-gray-100">{visualSearchSummary}</p>}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="rounded-3xl border border-gray-150 bg-white p-4 shadow-xs">
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Hi Photos Pro stack</p>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] font-bold text-gray-700">
-                  {["Caption + Tags", "Moodboards", "Live Rooms", "Challenges", "Shop Pins", "Tipping", "Offline Boards", "Bulk Actions"].map((feature) => (
-                    <span key={feature} className="rounded-xl bg-gray-50 border border-gray-100 px-2 py-2">{feature}</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
             {/* MATCHED CREATORS / USERS SEARCH SECTION */}
             {searchQuery && matchedUsers.length > 0 && (
               <div className="bg-red-50/45 rounded-3xl p-5 mb-6 border border-red-100/60 font-sans">
@@ -2433,6 +2417,66 @@ export default function App() {
 
               </div>
             )}
+          </div>
+        )}
+
+        {activeTab === Tab.IMAGE_SEARCH && (
+          <div className="w-full max-w-7xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in flex flex-col">
+            <button type="button" onClick={() => setActiveTab(Tab.EXPLORE)} className="mb-4 inline-flex w-fit items-center gap-2 rounded-full bg-gray-100 px-4 py-2 text-xs font-black text-gray-700 hover:bg-gray-200">
+              <ArrowLeft size={14} /> Back to feed
+            </button>
+            <div className="rounded-[2rem] border border-red-100 bg-linear-to-br from-red-50 via-white to-purple-50 p-4 md:p-6 shadow-xs">
+              <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-red-600">Visual Search 2.0</p>
+                  <h2 className="mt-1 text-2xl font-black text-gray-950">Search by image in its own tab</h2>
+                  <p className="mt-1 max-w-2xl text-xs font-semibold text-gray-500">Upload a photo or describe a sketch. Hi Photos fetches live reverse-image matches when available and falls back to local color, tag, title, and description matching.</p>
+                </div>
+                <button type="button" onClick={() => setVisualSearchOpen(v => !v)} className="shrink-0 rounded-full bg-gray-950 px-4 py-2 text-[11px] font-black text-white shadow-lg cursor-pointer inline-flex items-center gap-1.5">
+                  <Camera size={14} /> {visualSearchOpen ? "Hide uploader" : "Open uploader"}
+                </button>
+              </div>
+
+              {(visualSearchOpen || !visualSearchPreview) && (
+                <div className="mt-5 grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-4 items-start">
+                  <label className="h-40 rounded-3xl border-2 border-dashed border-red-200 bg-white flex items-center justify-center overflow-hidden cursor-pointer text-center text-[11px] font-bold text-gray-500">
+                    {visualSearchPreview ? <img src={visualSearchPreview} alt="Visual search upload preview" className="w-full h-full object-cover" /> : <span><ImageIcon size={28} className="mx-auto mb-2 text-red-500" />Upload image</span>}
+                    <input type="file" accept="image/*" className="hidden" onChange={(event) => void runVisualSearch(event.target.files?.[0])} />
+                  </label>
+                  <div className="space-y-3">
+                    <input value={visualSearchHint} onChange={(event) => setVisualSearchHint(event.target.value)} placeholder="Sketch idea: dark academia Lagos apartment, Ankara street style..." className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-red-500/30" />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => void runVisualSearch(null)} className="rounded-full bg-red-600 px-4 py-2.5 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Search size={12}/>Search sketch</button>
+                      <button type="button" onClick={() => applySmartFeatureSearch("dark academia Lagos apartment interior moody wood books", "AI Style Board Generator drafted a search-board for dark academia Lagos apartment ideas.")} className="rounded-full bg-purple-600 px-4 py-2.5 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Wand2 size={12}/>AI board</button>
+                      <button type="button" onClick={() => applySmartFeatureSearch("red pink ankara street style fashion", "Color Hunt is filtering pins by a red/pink palette and wearable fashion cues.")} className="rounded-full bg-pink-600 px-4 py-2.5 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Palette size={12}/>Color hunt</button>
+                    </div>
+                    {visualSearchSummary && <p className="rounded-2xl bg-white/80 px-3 py-2 text-[10px] font-semibold text-gray-600 border border-gray-100">{visualSearchSummary}</p>}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Similar image results</p>
+                <h3 className="text-lg font-black text-gray-950">{visualMatchedPins.length} matches found</h3>
+              </div>
+              {apiLoading && <RefreshCw size={18} className="animate-spin text-red-600" />}
+            </div>
+
+            <div className="mt-4 grow">
+              {visualMatchedPins.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center text-xs font-bold text-gray-400">Upload an image to fetch and display similar images.</div>
+              ) : (
+                <div className="columns-2 sm:columns-3 md:columns-4 lg:columns-5 xl:columns-6 gap-4">
+                  {visualMatchedPins.map((pin) => (
+                    <div key={pin.id} className="break-inside-avoid mb-4">
+                      <PinCard pin={pin} onClick={() => setSelectedPinId(pin.id)} boards={boards} onSaveToBoard={handleSaveToBoard} onLikeToggle={handleLikeToggle} onViewUserProfile={handleViewUserProfile} onSharePin={openShareSheet} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -3073,31 +3117,12 @@ export default function App() {
         />
       )}
 
-      {/* Image search button - upload image to find similar pins */}
+      {/* Floating image search launcher - opens Visual Search 2.0 in its own tab */}
       <button
         onClick={() => {
-          const input = document.createElement("input");
-          input.type = "file";
-          input.accept = "image/*";
-          input.onchange = async (e: any) => {
-            const file = e.target?.files?.[0];
-            if (!file) return;
-            // Upload to ImgBB to get a shareable URL, then search Pinterest
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-              const base64 = reader.result as string;
-              try {
-                const res = await fetch("/api/reverse-image-search", {
-                  method: "POST", headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ image: base64 })
-                });
-                const data = await res.json();
-                if (data?.pins?.length > 0) { setApiPins(data.pins); setActiveTab(Tab.EXPLORE); }
-              } catch {}
-            };
-            reader.readAsDataURL(file);
-          };
-          input.click();
+          setViewingUserProfile(null);
+          setVisualSearchOpen(true);
+          setActiveTab(Tab.IMAGE_SEARCH);
         }}
         className="fixed bottom-56 right-4 z-80 w-12 h-12 rounded-full bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-xl flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
         title="Find similar images"

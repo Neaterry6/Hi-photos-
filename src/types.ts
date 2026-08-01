@@ -121,6 +121,7 @@ export enum Tab {
   CHATROOM = "chatroom",
   AI_INSPIRE = "ai_inspire",
   PROFILE = "profile",
+  IMAGE_SEARCH = "image_search",
   SETTINGS = "settings",
   ABOUT = "about",
   ADMIN_DASHBOARD = "admin_dashboard"
