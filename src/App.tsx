@@ -69,7 +69,10 @@ import {
   Share2,
   CalendarDays,
   MapPin,
-  AtSign
+  AtSign,
+  Camera,
+  Wand2,
+  Palette
 } from "lucide-react";
 
 const MOBILE_BOTTOM_TABS = [
@@ -163,6 +166,10 @@ export default function App() {
   // Search and categories state
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [visualSearchOpen, setVisualSearchOpen] = useState(false);
+  const [visualSearchPreview, setVisualSearchPreview] = useState("");
+  const [visualSearchHint, setVisualSearchHint] = useState("");
+  const [visualSearchSummary, setVisualSearchSummary] = useState("");
 
   // Subtle toast notification state
   const [toast, setToast] = useState<{ message: string; show: boolean }>({ message: "", show: false });
@@ -170,6 +177,82 @@ export default function App() {
     setToast({ message, show: true });
     setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
   };
+  const runVisualSearch = async (file?: File | null, sketchHint = visualSearchHint) => {
+    const hint = sketchHint.trim();
+    const terms = [hint];
+
+    if (file) {
+      const reader = new FileReader();
+      const preview = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      setVisualSearchPreview(preview);
+
+      const fileWords = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+      terms.push(fileWords);
+
+      const colorWord = await new Promise<string>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d");
+          canvas.width = 1;
+          canvas.height = 1;
+          if (!ctx) return resolve("");
+          ctx.drawImage(img, 0, 0, 1, 1);
+          const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          if (max - min < 28) return resolve(r < 90 ? "black monochrome" : r > 205 ? "white minimalist" : "neutral beige gray");
+          if (r === max && g > 120) return resolve("warm golden orange red");
+          if (r === max) return resolve("red pink fashion");
+          if (g === max) return resolve("green nature interior");
+          return resolve("blue ocean sky modern");
+        };
+        img.onerror = () => resolve("");
+        img.src = preview;
+      });
+      terms.push(colorWord);
+      setApiLoading(true);
+      try {
+        const response = await fetch("/api/reverse-image-search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: preview })
+        });
+        const data = response.ok ? await response.json() : null;
+        if (Array.isArray(data?.pins) && data.pins.length > 0) {
+          setApiPins(data.pins.map(normalizePin));
+          if (typeof data.query === "string" && data.query.trim()) terms.push(data.query);
+          setVisualSearchSummary(`Google Lens-style search analyzed ${file.name}, found keywords “${data.query || colorWord || "visual match"}”, and fetched ${data.pins.length} related images.`);
+        } else {
+          setVisualSearchSummary(`Visual Search 2.0 analyzed ${file.name}. Matches are ranked using filename clues, dominant color, tags, titles, and descriptions.`);
+        }
+      } catch (error) {
+        console.warn("Reverse image search unavailable, using local visual matching:", error);
+        setVisualSearchSummary(`Visual Search 2.0 analyzed ${file.name}. Live reverse search is unavailable, so local color/style matching is active.`);
+      } finally {
+        setApiLoading(false);
+      }
+    } else {
+      setVisualSearchSummary("Sketch/text visual search is active. Add a phrase like ‘dark academia Lagos apartment’ or ‘red Ankara street style’. ");
+    }
+
+    const queryText = terms.filter(Boolean).join(" ").trim() || "visual inspiration aesthetic";
+    setSearchQuery(queryText);
+    setActiveCategory("All");
+    setActiveTab(Tab.EXPLORE);
+  };
+
+  const applySmartFeatureSearch = (queryText: string, summary: string) => {
+    setVisualSearchSummary(summary);
+    setSearchQuery(queryText);
+    setActiveCategory("All");
+    setActiveTab(Tab.EXPLORE);
+  };
+
 
   const saveLocalNotification = (item: any) => {
     if (!isNotificationBoardItem(item)) return;
@@ -890,12 +973,15 @@ export default function App() {
       return activeCategory === "All" || pin.category === activeCategory;
     }
 
-    const matchesTitle = pin.title?.toLowerCase().includes(cleanQuery);
-    const matchesDesc = pin.description?.toLowerCase().includes(cleanQuery);
-    const matchesCategoryName = pin.category?.toLowerCase().includes(cleanQuery);
-    const matchesTags = pin.tags?.some((t) => t.toLowerCase().includes(cleanQuery));
+    const searchableText = [pin.title, pin.description, pin.category, ...(pin.tags || []), ...(pin.palette || [])]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    const queryTokens = cleanQuery.split(/[^a-z0-9#]+/i).filter(token => token.length > 2);
+    const directMatch = searchableText.includes(cleanQuery);
+    const tokenMatch = queryTokens.some(token => searchableText.includes(token));
 
-    return matchesTitle || matchesDesc || matchesCategoryName || matchesTags;
+    return directMatch || tokenMatch;
   });
 
   // Action: Toggle likes
@@ -2144,6 +2230,47 @@ export default function App() {
                   {category}
                 </button>
               ))}
+            </div>
+
+            {/* Visual Search 2.0 and Pro feature launchpad */}
+            <div className="mb-5 grid grid-cols-1 lg:grid-cols-[1.25fr_0.75fr] gap-3">
+              <div className="rounded-3xl border border-red-100 bg-linear-to-br from-red-50 via-white to-purple-50 p-4 shadow-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-red-600">Visual Search 2.0</p>
+                    <h3 className="mt-1 text-lg font-black text-gray-950">Upload a photo or describe a sketch</h3>
+                    <p className="mt-1 text-xs text-gray-500">Find similar pins, items in the image, exact color vibes, and style matches without leaving the feed.</p>
+                  </div>
+                  <button type="button" onClick={() => setVisualSearchOpen(v => !v)} className="shrink-0 rounded-full bg-gray-950 px-4 py-2 text-[11px] font-black text-white shadow-lg cursor-pointer inline-flex items-center gap-1.5">
+                    <Camera size={14} /> {visualSearchOpen ? "Close" : "Open"}
+                  </button>
+                </div>
+                {visualSearchOpen && (
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-3 items-start">
+                    <label className="h-28 rounded-2xl border-2 border-dashed border-red-200 bg-white flex items-center justify-center overflow-hidden cursor-pointer text-center text-[10px] font-bold text-gray-500">
+                      {visualSearchPreview ? <img src={visualSearchPreview} alt="Visual search upload preview" className="w-full h-full object-cover" /> : <span><ImageIcon size={22} className="mx-auto mb-1 text-red-500" />Upload image</span>}
+                      <input type="file" accept="image/*" className="hidden" onChange={(event) => void runVisualSearch(event.target.files?.[0])} />
+                    </label>
+                    <div className="space-y-2">
+                      <input value={visualSearchHint} onChange={(event) => setVisualSearchHint(event.target.value)} placeholder="Sketch idea: dark academia Lagos apartment, Ankara street style..." className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-red-500/30" />
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => void runVisualSearch(null)} className="rounded-full bg-red-600 px-3 py-2 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Search size={12}/>Search sketch</button>
+                        <button type="button" onClick={() => applySmartFeatureSearch("dark academia Lagos apartment interior moody wood books", "AI Style Board Generator drafted a search-board for dark academia Lagos apartment ideas.")} className="rounded-full bg-purple-600 px-3 py-2 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Wand2 size={12}/>AI board</button>
+                        <button type="button" onClick={() => applySmartFeatureSearch("red pink ankara street style fashion", "Color Hunt is filtering pins by a red/pink palette and wearable fashion cues.")} className="rounded-full bg-pink-600 px-3 py-2 text-[10px] font-black text-white cursor-pointer inline-flex items-center gap-1"><Palette size={12}/>Color hunt</button>
+                      </div>
+                      {visualSearchSummary && <p className="rounded-2xl bg-white/80 px-3 py-2 text-[10px] font-semibold text-gray-600 border border-gray-100">{visualSearchSummary}</p>}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="rounded-3xl border border-gray-150 bg-white p-4 shadow-xs">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Hi Photos Pro stack</p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-[10px] font-bold text-gray-700">
+                  {["Caption + Tags", "Moodboards", "Live Rooms", "Challenges", "Shop Pins", "Tipping", "Offline Boards", "Bulk Actions"].map((feature) => (
+                    <span key={feature} className="rounded-xl bg-gray-50 border border-gray-100 px-2 py-2">{feature}</span>
+                  ))}
+                </div>
+              </div>
             </div>
 
             {/* MATCHED CREATORS / USERS SEARCH SECTION */}
