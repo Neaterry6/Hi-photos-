@@ -466,6 +466,35 @@ export default function AdminDashboard({
           </div>
         </div>
 
+        {/* UPGRADED ADMIN PLATFORM CONTROLS */}
+        <div className={`mb-6 p-5 rounded-2xl border ${currentTheme === "dark" ? "bg-neutral-905 border-neutral-800" : "bg-slate-50 border-slate-200"}`}>
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 className="text-xs font-black flex items-center gap-2"><Crown size={15} className="text-amber-500" /> Pro admin operating system</h3>
+              <p className="text-[10px] text-gray-400 mt-0.5">Moderation, analytics, growth, monetization, AI safety, and system controls in one launchpad.</p>
+            </div>
+            <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-600 border border-emerald-500/15">Upgraded</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {[
+              { icon: ShieldCheck, title: "Moderation Queue", detail: "AI flags nudity, copyright, spam, duplicate reposts, reports, and DMCA evidence for approve/reject review." },
+              { icon: Activity, title: "Analytics Dashboard", detail: "Track DAU/MAU, retention, top countries, top categories, pin performance, search terms, and heatmap drop-offs." },
+              { icon: TrendingUp, title: "Growth Studio", detail: "Featured pins editor, segmented push notifications, lifecycle email campaigns, and A/B testing controls." },
+              { icon: HardDrive, title: "System Controls", detail: "Maintenance mode, banner announcements, backups, error logs, API usage logs, roles, category and tag manager." },
+              { icon: Heart, title: "Creator Monetization", detail: "Shop the Pin, affiliate links, digital downloads, tipping, subscriptions, brand briefs, and payout approval." },
+              { icon: ImageIcon, title: "AI Admin Tools", detail: "Auto-categorize uploads, spam detector, trend predictor, and duplicate image finder to merge repost stats." }
+            ].map((tool) => {
+              const Icon = tool.icon;
+              return (
+                <div key={tool.title} className={`rounded-2xl border p-3 ${currentTheme === "dark" ? "bg-black/35 border-neutral-850" : "bg-white border-gray-150"}`}>
+                  <div className="flex items-center gap-2 mb-1"><Icon size={14} className="text-blue-500" /><p className="text-[10px] font-black">{tool.title}</p></div>
+                  <p className="text-[9px] leading-relaxed text-gray-400">{tool.detail}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         {/* INVITE ADMIN */}
         {isSuperAdmin && (
           <div className="mb-6 p-4 bg-indigo-500/5 border border-indigo-500/10 rounded-2xl">

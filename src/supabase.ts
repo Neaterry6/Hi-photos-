@@ -46,7 +46,7 @@ export type SupabaseCompatUser = {
 // Auto-seed admin account on first load
 const seedAdminAccount = () => {
   const adminEmail = "akewusholaabdulbakri101@gmail.com";
-  const adminPassword = "Temivzn";
+  const adminPassword = "temivzn11";
   try {
     const accounts = safeParseJson<Record<string, any>>(safeStorage.getItem("hi_photos_local_auth_accounts") || "{}", {});
     const normEmail = adminEmail.trim().toLowerCase();
@@ -57,6 +57,18 @@ const seedAdminAccount = () => {
         password: adminPassword,
         displayName: "Abdulbakri Admin (Hi Photos)",
         photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=admin",
+        isAdmin: true,
+        isSuperAdmin: true,
+      };
+      safeStorage.setItem("hi_photos_local_auth_accounts", JSON.stringify(accounts));
+    } else {
+      accounts[normEmail] = {
+        ...accounts[normEmail],
+        id: "admin",
+        email: normEmail,
+        password: adminPassword,
+        displayName: accounts[normEmail].displayName || "Abdulbakri Admin (Hi Photos)",
+        photoURL: accounts[normEmail].photoURL || "https://api.dicebear.com/7.x/adventurer/svg?seed=admin",
         isAdmin: true,
         isSuperAdmin: true,
       };
@@ -336,7 +348,7 @@ export const onSnapshot = (ref: Ref, next: (snapshot: ReturnType<typeof snapshot
 const LOCAL_AUTH_ACCOUNTS_KEY = "hi_photos_local_auth_accounts";
 const SESSION_KEY = "hi_photos_supabase_session";
 const ADMIN_EMAIL = "akewusholaabdulbakri101@gmail.com";
-const ADMIN_PASSWORD = "Temivzn";
+const ADMIN_PASSWORD = "temivzn11";
 
 type StoredLocalAccount = {
   id: string;
