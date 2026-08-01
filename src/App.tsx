@@ -1545,11 +1545,22 @@ export default function App() {
       }, { merge: true });
       setUser(lockedProfile);
       setDisplayNameInput(username);
+      setCompletionUsername(username);
       setAllUsersList(prev => mergeById([lockedProfile], prev));
       writeLocalArray(LOCAL_KEYS.users, mergeById([lockedProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
-      showToast("Profile details saved and locked. Other users can now find you by username.");
+      setViewingUserProfile(null);
+      setActiveTab(Tab.PROFILE);
+      showToast("Profile details saved and locked. Opening your profile now.");
     } catch (err) {
       handleSupabaseError(err, OperationType.WRITE, `users/${user.id}`);
+      setUser(lockedProfile);
+      setDisplayNameInput(username);
+      setCompletionUsername(username);
+      setAllUsersList(prev => mergeById([lockedProfile], prev));
+      writeLocalArray(LOCAL_KEYS.users, mergeById([lockedProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
+      setViewingUserProfile(null);
+      setActiveTab(Tab.PROFILE);
+      showToast("Profile details saved locally. Opening your profile now.");
     } finally {
       setSavingProfileCompletion(false);
     }
@@ -2948,8 +2959,8 @@ export default function App() {
       {/* 4. MAIN MODAL OVERLAYS */}
 
       {user && !isProfileIdentityComplete(user) && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-gray-100 p-6 md:p-7 animate-scale-in">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-gray-100 p-6 md:p-7 animate-scale-in">
             <div className="text-center mb-5">
               <div className="mx-auto w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center font-black text-xl">H</div>
               <h2 className="mt-3 text-2xl font-display font-black text-gray-950">Complete your profile</h2>
@@ -2966,7 +2977,7 @@ export default function App() {
                     value={completionUsername}
                     onChange={(e) => setCompletionUsername(normalizeUsername(e.target.value))}
                     placeholder="your_public_username"
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-red-600/40"
+                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 placeholder:text-gray-400 caret-red-600 focus:outline-hidden focus:ring-2 focus:ring-red-600/40"
                   />
                 </div>
                 <p className="mt-1 text-[10px] text-gray-400">This becomes your public name in DMs, profiles, and search.</p>
@@ -2976,12 +2987,12 @@ export default function App() {
                   <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Date of birth</label>
                   <div className="relative">
                     <CalendarDays size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
-                    <input type="date" required value={completionDateOfBirth} onChange={(e) => setCompletionDateOfBirth(e.target.value)} className="w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
+                    <input type="date" required value={completionDateOfBirth} onChange={(e) => setCompletionDateOfBirth(e.target.value)} className="w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 placeholder:text-gray-400 caret-red-600 [color-scheme:light] focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
                   </div>
                 </div>
                 <div>
                   <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Gender</label>
-                  <select required value={completionGender} onChange={(e) => setCompletionGender(e.target.value)} className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm bg-white focus:outline-hidden focus:ring-2 focus:ring-red-600/40">
+                  <select required value={completionGender} onChange={(e) => setCompletionGender(e.target.value)} className="w-full px-4 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 focus:outline-hidden focus:ring-2 focus:ring-red-600/40">
                     <option value="">Select</option>
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
@@ -2994,7 +3005,7 @@ export default function App() {
                 <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Location</label>
                 <div className="relative">
                   <MapPin size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
-                  <input type="text" required value={completionLocation} onChange={(e) => setCompletionLocation(e.target.value)} placeholder="City, country" className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
+                  <input type="text" required value={completionLocation} onChange={(e) => setCompletionLocation(e.target.value)} placeholder="City, country" className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 placeholder:text-gray-400 caret-red-600 focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
                 </div>
               </div>
               <button type="submit" disabled={savingProfileCompletion} className="w-full rounded-2xl bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white py-3.5 text-sm font-black shadow-lg shadow-red-200 cursor-pointer">
@@ -3128,8 +3139,8 @@ export default function App() {
         title="Find similar images"
       >
         <Search size={18} />
-      </button>
-      <FloatingAppAssistant
+      </button>}
+      {(!user || isProfileIdentityComplete(user)) && <FloatingAppAssistant
         user={user}
         currentTheme={currentTheme}
         onNavigate={(tab) => {
@@ -3137,7 +3148,7 @@ export default function App() {
           setActiveTab(tab);
         }}
         onOpenAuth={() => setAuthModalOpen(true)}
-      />
+      />}
 
       {/* MOBILE BOTTOM TAB NAVIGATION */}
       <nav className="fixed bottom-0 inset-x-0 z-50 lg:hidden border-t border-gray-200 bg-white/95 backdrop-blur-md">

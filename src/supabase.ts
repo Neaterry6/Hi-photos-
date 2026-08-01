@@ -375,6 +375,36 @@ const writeLocalAccounts = (accounts: Record<string, StoredLocalAccount>) => {
   safeStorage.setItem(LOCAL_AUTH_ACCOUNTS_KEY, JSON.stringify(accounts));
 };
 
+const localAccountToCompatUser = (account: Partial<StoredLocalAccount> | null): SupabaseCompatUser | null => {
+  if (!account?.email) return null;
+  const normalizedEmail = account.email.trim().toLowerCase();
+  const storedAccount = readLocalAccounts()[normalizedEmail];
+  const resolvedAccount = { ...storedAccount, ...account };
+  const fallbackId = normalizedEmail === ADMIN_EMAIL ? "admin" : `local_${normalizedEmail.replace(/[^a-z0-9]/g, "_")}`;
+
+  return {
+    uid: resolvedAccount.id || fallbackId,
+    id: resolvedAccount.id || fallbackId,
+    email: normalizedEmail,
+    emailVerified: true,
+    displayName: resolvedAccount.displayName || normalizedEmail.split("@")[0],
+    photoURL: resolvedAccount.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${resolvedAccount.id || fallbackId}`,
+    isAnonymous: false,
+    tenantId: null,
+    providerData: [{ providerId: "local", email: normalizedEmail }],
+  };
+};
+
+function restoreStoredLocalAuthSession(): SupabaseCompatUser | null {
+  const storedSession = safeParseJson<Partial<StoredLocalAccount> | null>(safeStorage.getItem(SESSION_KEY) || "null", null);
+  return localAccountToCompatUser(storedSession);
+}
+
+if (!supabase) {
+  auth.currentUser = restoreStoredLocalAuthSession();
+  notifyAuth();
+}
+
 const mockSignUp = async (email: string, password: string, displayName?: string) => {
   const accounts = readLocalAccounts();
   const normalizedEmail = email.trim().toLowerCase();
