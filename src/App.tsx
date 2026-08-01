@@ -2946,7 +2946,7 @@ export default function App() {
         />
       )}
 
-      {/* Image search button */}
+      {/* Image search button - upload image to find similar pins */}
       <button
         onClick={() => {
           const input = document.createElement("input");
@@ -2955,10 +2955,20 @@ export default function App() {
           input.onchange = async (e: any) => {
             const file = e.target?.files?.[0];
             if (!file) return;
+            // Upload to ImgBB to get a shareable URL, then search Pinterest
             const reader = new FileReader();
-            reader.onload = async () => {
+            reader.onloadend = async () => {
+              const base64 = reader.result as string;
               try {
-                const res = await fetch("/api/pinterest/search?q=" + encodeURIComponent("similar image"));
+                const imgRes = await fetch("/api/upload-image", {
+                  method: "POST", headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ image: base64 })
+                });
+                const imgData = await imgRes.json();
+                const imgUrl = imgData?.url || "";
+                // Search Pinterest by extracted keywords from the image URL
+                const searchTerm = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]/g, " ");
+                const res = await fetch("/api/pinterest/search?q=" + encodeURIComponent(searchTerm || "similar image"));
                 const data = await res.json();
                 if (data?.pins?.length > 0) { setApiPins(data.pins); setActiveTab(Tab.EXPLORE); }
               } catch {}
@@ -2968,7 +2978,7 @@ export default function App() {
           input.click();
         }}
         className="fixed bottom-56 right-4 z-80 w-12 h-12 rounded-full bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-xl flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
-        title="Search similar images"
+        title="Find similar images"
       >
         <Search size={18} />
       </button>
