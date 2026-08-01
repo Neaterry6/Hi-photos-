@@ -2960,15 +2960,10 @@ export default function App() {
             reader.onloadend = async () => {
               const base64 = reader.result as string;
               try {
-                const imgRes = await fetch("/api/upload-image", {
+                const res = await fetch("/api/reverse-image-search", {
                   method: "POST", headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ image: base64 })
                 });
-                const imgData = await imgRes.json();
-                const imgUrl = imgData?.url || "";
-                // Search Pinterest by extracted keywords from the image URL
-                const searchTerm = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]/g, " ");
-                const res = await fetch("/api/pinterest/search?q=" + encodeURIComponent(searchTerm || "similar image"));
                 const data = await res.json();
                 if (data?.pins?.length > 0) { setApiPins(data.pins); setActiveTab(Tab.EXPLORE); }
               } catch {}
