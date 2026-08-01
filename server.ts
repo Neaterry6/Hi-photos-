@@ -941,7 +941,7 @@ function extractImageUrl(pinObj: any): string | null {
   return null;
 }
 
-// REST Route to retrieve live query images from Nabees Pinterest API
+// REST Route to search Pinterest via pinterest.js
 app.get("/api/pinterest/search", async (req, res) => {
   const queryParam = req.query.q as string;
   if (!queryParam) {
@@ -966,9 +966,9 @@ app.get("/api/pinterest/search", async (req, res) => {
       return res.json({ query: queryParam, pins: mappedPins });
     }
 
-    // 2. Try Nabees API fallback
+    // Fallback: direct Pinterest scrape
     try {
-      const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryParam)}`;
+      const targetUrl = `https://pinterest.com/resource/BaseSearchResource?q=${encodeURIComponent(queryParam)}`;
       const result = await fetch(targetUrl);
       if (result.ok) {
         const apiData = await result.json();
@@ -987,7 +987,7 @@ app.get("/api/pinterest/search", async (req, res) => {
     const fallbackPins = generateFallbackPins(queryParam, 16);
     return res.json({ query: queryParam, pins: fallbackPins });
   } catch (err: any) {
-    console.warn("Nabees API unreachable or broken, using premium Unsplash fallbacks:", err.message);
+    console.warn("Pinterest direct scrape failed, using premium Unsplash fallbacks:", err.message);
     const fallbackPins = generateFallbackPins(queryParam, 16);
     return res.json({ query: queryParam, pins: fallbackPins });
   }
@@ -1041,8 +1041,8 @@ app.get("/api/pinterest/feed", async (req, res) => {
           });
         }
 
-        // 2. Try Nabees API
-        const targetUrl = `https://api.nabees.online/api/pinterest/search?q=${encodeURIComponent(queryText)}`;
+        // Fallback: direct Pinterest
+        const targetUrl = `https://pinterest.com/resource/BaseSearchResource?q=${encodeURIComponent(queryText)}`;
         const result = await fetch(targetUrl);
         if (result.ok) {
           const apiData = await result.json();
