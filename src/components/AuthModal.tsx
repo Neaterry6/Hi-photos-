@@ -35,6 +35,8 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [verifyEmail, setVerifyEmail] = useState("");
   const [showResendOption, setShowResendOption] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
+  const [resetNewPw, setResetNewPw] = useState("");
 
   if (!isOpen) return null;
 
@@ -164,9 +166,6 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       setLoading(false);
     }
   };
-
-  const [showForgot, setShowForgot] = useState(false);
-  const [resetNewPw, setResetNewPw] = useState("");
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
