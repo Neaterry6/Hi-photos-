@@ -1127,9 +1127,10 @@ app.get("/api/pinterest/feed", async (req, res) => {
 
 // Serve assets and setup Vite development or production assets
 async function setupVite() {
-  const isProductionServer = process.env.NODE_ENV === "production" || process.argv.some((arg) => arg.includes("dist/server.cjs"));
+  const distPath = resolveProductionDistPath();
+  const distExists = fs.existsSync(distPath);
 
-  if (isProductionServer) {
+  if (distExists) {
     const distPath = resolveProductionDistPath();
     console.log(`Serving production assets from ${distPath}`);
     app.use(express.static(distPath));
