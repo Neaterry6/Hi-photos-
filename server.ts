@@ -172,6 +172,9 @@ app.use("/uploads", express.static(uploadsDir, {
 
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "200mb" }));
 
+// Trust proxy for Railway (required by express-rate-limit when behind a proxy)
+app.set('trust proxy', 1);
+
 // Security headers
 app.use(helmet({
   contentSecurityPolicy: false, // Disabled because we load images/styles from many CDNs
