@@ -299,16 +299,17 @@ const rowsForRef = (ref: Ref) => {
   return rows;
 };
 
-export const setDoc = async (ref: Ref, data: Record<string, any>, _options?: any) => {
+export const setDoc = async (ref: Ref, data: Record<string, any>, options?: { merge?: boolean }) => {
   const rows = readTable(ref.table);
   const existingIdx = rows.findIndex((row) => row.id === ref.id);
-  const row = { ...data, id: ref.id };
+  const existingRow = existingIdx >= 0 ? rows[existingIdx] : {};
+  const row = options?.merge ? { ...existingRow, ...data, id: ref.id } : { ...data, id: ref.id };
   if (existingIdx >= 0) rows[existingIdx] = row;
   else rows.push(row);
   writeTable(ref.table, rows);
 
   if (supabase) {
-    try { await supabase.from(ref.table).upsert({ ...data, id: ref.id }).maybeSingle(); }
+    try { await supabase.from(ref.table).upsert(row).maybeSingle(); }
     catch { /* local fallback */ }
   }
 };
@@ -500,7 +501,7 @@ export const onAuthStateChanged = (authObjOrHandler: any, handler?: any) => {
 export const signOut = auth.signOut.bind(auth);
 
 export const updateDoc = async (ref: Ref, data: Record<string, any>) => {
-  await setDoc(ref, { ...data, id: ref.id });
+  await setDoc(ref, data, { merge: true });
 };
 
 export const deleteDoc = async (ref: Ref) => {
