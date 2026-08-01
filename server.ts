@@ -486,6 +486,62 @@ function generateLocalFallbackAIResponse(message: string, systemInstruction: str
 
 // API Routes
 // Reverse image search: Agnes AI vision + Pinterest
+// Color palette extraction endpoint
+app.post("/api/palette", express.json({ limit: "5mb" }), async (req, res) => {
+  try {
+    const { imageUrl } = req.body;
+    if (!imageUrl) { res.status(400).json({ error: "Missing imageUrl" }); return; }
+    // Use Agnes AI to extract colors
+    const agnesKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+    const agRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "agnes-2.0-flash",
+        messages: [{ role: "user", content: [{ type: "text", text: "Extract exactly 5 dominant hex color codes from this image. Reply with ONLY the hex codes, one per line. Example: #FF0000 #00FF00 #0000FF #FFFFFF #000000" }, { type: "image_url", image_url: { url: imageUrl } }] }],
+        max_tokens: 100, temperature: 0.1
+      })
+    });
+    let colors: string[] = [];
+    if (agRes.ok) {
+      const ad = await agRes.json();
+      const reply = (ad?.choices?.[0]?.message?.content || ad?.choices?.[0]?.message?.reasoning_content || "");
+      colors = reply.match(/#[0-9A-Fa-f]{6}/g) || [];
+    }
+    res.json({ colors: colors.slice(0, 5) });
+  } catch (e) { console.error("Palette error:", e); res.status(500).json({ error: "Color extraction failed" }); }
+});
+
+// AI Board Generator
+app.post("/api/ai-board", express.json(), async (req, res) => {
+  try {
+    const { prompt } = req.body;
+    if (!prompt) { res.status(400).json({ error: "Missing prompt" }); return; }
+    const pins = await pinterestSearchHelper(prompt + " aesthetic", 15);
+    const imageUrls: string[] = [];
+    if (Array.isArray(pins)) {
+      pins.forEach((p: any) => {
+        const url = p?.images?.orig?.url || p?.images?.original?.url || p?.imageUrl || "";
+        if (url) imageUrls.push(url);
+      });
+    }
+    const boardPins = imageUrls.slice(0, 15).map((url: string, i: number) => ({
+      id: "ai_board_" + Date.now() + "_" + i,
+      title: prompt.slice(0, 40) + " " + (i + 1),
+      imageUrl: url, category: "ai-generated", aiGenerated: true
+    }));
+    res.json({ board: { name: prompt, pins: boardPins } });
+  } catch (e) { console.error("AI Board error:", e); res.status(500).json({ error: "Board generation failed" }); }
+});
+
+// Track pin view
+app.post("/api/track-view", express.json(), (req, res) => {
+  const { pinId } = req.body;
+  if (!pinId) { res.status(400).json({ error: "Missing pinId" }); return; }
+  broadcastAll("pin:view", { pinId });
+  res.json({ ok: true });
+});
+
 app.post("/api/reverse-image-search", express.json({ limit: "10mb" }), async (req, res) => {
   try {
     const { image } = req.body;

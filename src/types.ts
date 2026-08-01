@@ -51,6 +51,17 @@ export interface Pin {
   circulatedAt?: string;
   taggedUserIds?: string[];
   taggedUsers?: { id: string; displayName: string; photoURL?: string }[];
+  // Shopping
+  price?: number;
+  currency?: string;
+  shopUrl?: string;
+  // Analytics
+  viewsCount?: number;
+  savesCount?: number;
+  // Color palette
+  palette?: string[];
+  // AI generated
+  aiGenerated?: boolean;
 }
 
 export interface PinComment {
