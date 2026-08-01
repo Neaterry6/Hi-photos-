@@ -103,7 +103,7 @@ const mapSupabaseUser = (user: User | null): SupabaseCompatUser | null => {
 if (supabase) {
   supabase.auth.onAuthStateChange((_event, session) => {
     const mappedUser = mapSupabaseUser(session?.user || null);
-    (auth as any)._currentUser = mappedUser;
+    auth.currentUser = mappedUser;
     notifyAuth();
   });
 }
@@ -153,8 +153,8 @@ export const auth = {
 
   signOut: async () => {
     if (supabase) await supabase.auth.signOut();
-    else mockSignOut();
-    (auth as any)._currentUser = null;
+    mockSignOut();
+    auth.currentUser = null;
     notifyAuth();
   },
 
@@ -213,6 +213,18 @@ export const auth = {
     return data;
   },
 };
+
+if (supabase) {
+  void supabase.auth.getSession().then(({ data }) => {
+    const restoredSupabaseUser = mapSupabaseUser(data.session?.user || null);
+    auth.currentUser = restoredSupabaseUser || restoreStoredLocalAuthSession();
+    notifyAuth();
+  }).catch((err) => {
+    console.warn("Supabase session restore failed:", err);
+    auth.currentUser = restoreStoredLocalAuthSession();
+    notifyAuth();
+  });
+}
 
 // LOCAL STORAGE MOCK DB (backward-compatible fallback)
 const TABLE_PREFIX = "hi_photos_local_table_";
@@ -366,6 +378,36 @@ const writeLocalAccounts = (accounts: Record<string, StoredLocalAccount>) => {
   safeStorage.setItem(LOCAL_AUTH_ACCOUNTS_KEY, JSON.stringify(accounts));
 };
 
+const localAccountToCompatUser = (account: Partial<StoredLocalAccount> | null): SupabaseCompatUser | null => {
+  if (!account?.email) return null;
+  const normalizedEmail = account.email.trim().toLowerCase();
+  const storedAccount = readLocalAccounts()[normalizedEmail];
+  const resolvedAccount = { ...storedAccount, ...account };
+  const fallbackId = normalizedEmail === ADMIN_EMAIL ? "admin" : `local_${normalizedEmail.replace(/[^a-z0-9]/g, "_")}`;
+
+  return {
+    uid: resolvedAccount.id || fallbackId,
+    id: resolvedAccount.id || fallbackId,
+    email: normalizedEmail,
+    emailVerified: true,
+    displayName: resolvedAccount.displayName || normalizedEmail.split("@")[0],
+    photoURL: resolvedAccount.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${resolvedAccount.id || fallbackId}`,
+    isAnonymous: false,
+    tenantId: null,
+    providerData: [{ providerId: "local", email: normalizedEmail }],
+  };
+};
+
+function restoreStoredLocalAuthSession(): SupabaseCompatUser | null {
+  const storedSession = safeParseJson<Partial<StoredLocalAccount> | null>(safeStorage.getItem(SESSION_KEY) || "null", null);
+  return localAccountToCompatUser(storedSession);
+}
+
+if (!supabase) {
+  auth.currentUser = restoreStoredLocalAuthSession();
+  notifyAuth();
+}
+
 const mockSignUp = async (email: string, password: string, displayName?: string) => {
   const accounts = readLocalAccounts();
   const normalizedEmail = email.trim().toLowerCase();
@@ -396,7 +438,7 @@ const mockSignUp = async (email: string, password: string, displayName?: string)
 
   safeStorage.setItem(SESSION_KEY, JSON.stringify(account));
   const mapped = mapSupabaseUser(user);
-  if (mapped) { (auth as any)._currentUser = mapped; notifyAuth(); }
+  if (mapped) { auth.currentUser = mapped; notifyAuth(); }
   return { user, session: null };
 };
 
@@ -407,7 +449,7 @@ const mockSignIn = async (email: string, password: string) => {
     const user: User = { id: "admin", email: ADMIN_EMAIL, email_confirmed_at: new Date().toISOString(), user_metadata: { displayName: "Abdulbakri Admin (Hi Photos)", isAdmin: true }, app_metadata: {}, aud: "authenticated", created_at: new Date().toISOString(), role: "", identities: [{ id: "admin", provider: "email", email: ADMIN_EMAIL, created_at: new Date().toISOString(), identity_data: {}, last_sign_in_at: null, updated_at: new Date().toISOString() }], is_anonymous: false } as unknown as User;
     safeStorage.setItem(SESSION_KEY, JSON.stringify({ email: ADMIN_EMAIL, isAdmin: true, password: ADMIN_PASSWORD }));
     const mapped = mapSupabaseUser(user);
-    if (mapped) { (auth as any)._currentUser = mapped; notifyAuth(); }
+    if (mapped) { auth.currentUser = mapped; notifyAuth(); }
     return { user, session: null };
   }
 
@@ -418,7 +460,7 @@ const mockSignIn = async (email: string, password: string) => {
   const user: User = { id: account.id, email: account.email, email_confirmed_at: new Date().toISOString(), user_metadata: { displayName: account.displayName, photoURL: account.photoURL }, app_metadata: {}, aud: "authenticated", created_at: new Date().toISOString(), role: "", identities: [{ id: account.id, provider: "email", email: account.email, created_at: new Date().toISOString(), identity_data: {}, last_sign_in_at: null, updated_at: new Date().toISOString() }], is_anonymous: false } as unknown as User;
   safeStorage.setItem(SESSION_KEY, JSON.stringify(account));
   const mapped = mapSupabaseUser(user);
-  if (mapped) { (auth as any)._currentUser = mapped; notifyAuth(); }
+  if (mapped) { auth.currentUser = mapped; notifyAuth(); }
   return { user, session: null };
 };
 
