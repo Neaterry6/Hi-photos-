@@ -295,12 +295,12 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             Welcome to Hi Photos
           </h2>
           <p className="text-sm text-gray-500 mt-1 text-center font-sans">
-            {isSignUp ? "Choose the permanent username other users will see and search." : "Log in to continue to your inbox, profile, and boards."}
+            {showForgot ? "Reset your password without the login form getting in your way." : isSignUp ? "Choose the permanent username other users will see and search." : "Log in to continue to your inbox, profile, and boards."}
           </p>
         </div>
 
         {/* Error Info Banner */}
-        {error && (
+        {error && !showForgot && (
           <div className="w-full bg-red-50 text-red-600 text-xs rounded-xl p-3 mb-4 leading-relaxed border border-red-100 flex gap-2">
             <div>
               <span className="font-semibold block">Login issue:</span>
@@ -320,7 +320,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         )}
 
         {/* Auth Provider Form */}
-        <form onSubmit={handleEmailAuth} className="w-full space-y-4">
+        {!showForgot && <form onSubmit={handleEmailAuth} className="w-full space-y-4">
           {isSignUp && (
             <>
               <div>
@@ -451,17 +451,17 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             )}
           </button>
           {!isSignUp && !showForgot && (
-            <button onClick={() => setShowForgot(true)} className="w-full text-center text-[11px] text-blue-600 hover:text-blue-800 font-bold cursor-pointer mt-2">
+            <button type="button" onClick={() => { setShowForgot(true); setError(null); setSuccess(null); }} className="w-full text-center text-[11px] text-blue-600 hover:text-blue-800 font-bold cursor-pointer mt-2">
               Forgot password?
             </button>
           )}
-        </form>
+        </form>}
 
         {/* Forgot password */}
         {!isSignUp && (
           <>
             {showForgot && (
-              <form onSubmit={handleForgotPassword} className="w-full mt-4 p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
+              <form onSubmit={handleForgotPassword} className="w-full p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3">
                 <h4 className="text-xs font-bold text-gray-800">Reset Password</h4>
                 <p className="text-[10px] text-gray-500">Enter your email and a new password.</p>
                 <input
@@ -482,13 +482,13 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         )}
 
         {/* Local account notice */}
-        <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
+        {!showForgot && <div className="mt-5 flex items-center gap-2 text-xs text-emerald-700 bg-emerald-50 p-3 rounded-xl border border-emerald-100">
           <CheckCircle2 size={14} className="shrink-0" />
           <span>{isSignUp ? "Your username, birth date, gender, and location are saved once so your profile stays consistent everywhere." : "Sign in with the email and password you used to sign up. The built-in admin email can log in directly without creating an account."}</span>
-        </div>
+        </div>}
 
         {/* Toggle Trigger */}
-        <button
+        {!showForgot && <button
           id="auth-toggle-btn"
           onClick={() => {
             setIsSignUp(!isSignUp);
@@ -503,7 +503,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
           ) : (
             <span>Not on Hi Photos yet? <strong className="text-red-500">Sign Up</strong></span>
           )}
-        </button>
+        </button>}
 
         {/* Close Button in absolute top right */}
         <button
