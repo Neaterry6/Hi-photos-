@@ -41,8 +41,7 @@ import {
   Search,
   Compass,
   FolderHeart,
-  PlusCircle,
-  MessageSquare,
+    MessageSquare,
   Bot,
   User,
   LogOut,
@@ -75,7 +74,7 @@ import {
 
 const MOBILE_BOTTOM_TABS = [
   { id: Tab.EXPLORE, label: "Explore", icon: Compass },
-  { id: Tab.CREATE, label: "Create", icon: PlusCircle },
+  { id: Tab.CREATE, label: "", icon: Plus },
   { id: Tab.CHATROOM, label: "DMs", icon: MessageSquare },
   { id: Tab.AI_INSPIRE, label: "AI", icon: Bot },
   { id: Tab.PROFILE, label: "Profile", icon: User }
@@ -1784,7 +1783,7 @@ export default function App() {
               }`}
               title="Create Inspo"
             >
-              <PlusCircle size={16} />
+              <Plus size={16} />
             </button>
             <button
               onClick={() => {
@@ -2035,7 +2034,7 @@ export default function App() {
                 { id: Tab.BOARDS, label: "Boards Folder", icon: FolderHeart, show: !!user },
                 { id: Tab.CHATROOM, label: "DMs / Chats", icon: MessageSquare, show: true },
                 { id: Tab.AI_INSPIRE, label: "hi photo ai", icon: Bot, show: true },
-                { id: Tab.CREATE, label: "Create Pin", icon: PlusCircle, show: true },
+                { id: Tab.CREATE, label: "New", icon: Plus, show: true },
                 { id: Tab.SETTINGS, label: "Design Settings", icon: Settings, show: true },
                 { id: Tab.ABOUT, label: "About App", icon: Info, show: true },
                 { id: Tab.ADMIN_DASHBOARD, label: "Admin Console", icon: ShieldAlert, show: isUserAdmin, highlight: true }
@@ -2947,6 +2946,32 @@ export default function App() {
         />
       )}
 
+      {/* Image search button */}
+      <button
+        onClick={() => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "image/*";
+          input.onchange = async (e: any) => {
+            const file = e.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async () => {
+              try {
+                const res = await fetch("/api/pinterest/search?q=" + encodeURIComponent("similar image"));
+                const data = await res.json();
+                if (data?.pins?.length > 0) { setApiPins(data.pins); setActiveTab(Tab.EXPLORE); }
+              } catch {}
+            };
+            reader.readAsDataURL(file);
+          };
+          input.click();
+        }}
+        className="fixed bottom-56 right-4 z-80 w-12 h-12 rounded-full bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-xl flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
+        title="Search similar images"
+      >
+        <Search size={18} />
+      </button>
       <FloatingAppAssistant
         user={user}
         currentTheme={currentTheme}
