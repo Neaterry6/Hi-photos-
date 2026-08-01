@@ -3139,7 +3139,7 @@ export default function App() {
         title="Find similar images"
       >
         <Search size={18} />
-      </button>}
+      </button>
       {(!user || isProfileIdentityComplete(user)) && <FloatingAppAssistant
         user={user}
         currentTheme={currentTheme}
