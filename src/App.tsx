@@ -3129,7 +3129,7 @@ export default function App() {
       )}
 
       {/* Floating image search launcher - opens Visual Search 2.0 in its own tab */}
-      {(!user || isProfileIdentityComplete(user)) && <button
+      <button
         onClick={() => {
           setViewingUserProfile(null);
           setVisualSearchOpen(true);
