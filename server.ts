@@ -517,9 +517,15 @@ app.post("/api/reverse-image-search", express.json({ limit: "10mb" }), async (re
     const sq = keywords || "similar image visual search";
     let pins: any[] = [];
     try {
-      const pr = await fetch("https://api.nabees.online/api/pinterest/search?q=" + encodeURIComponent(sq.split(",")[0].trim()));
-      if (pr.ok) { const pd = await pr.json(); if (pd?.data?.images) pins = pd.data.images.slice(0, 12).map((u: string, i: number) => ({ id: "rev_" + i, title: "Match " + (i + 1), imageUrl: u, category: "search" })); }
-    } catch {}
+      const result = await pinterestSearchHelper(sq.split(",")[0].trim(), 12);
+      if (Array.isArray(result)) {
+        pins = result.map((pin: any, i: number) => ({
+          id: "rev_" + i, title: pin.title || "Match " + (i + 1),
+          imageUrl: extractImageUrl(pin) || (pin.images?.orig?.url || pin.images?.original?.url || ""),
+          category: "search"
+        }));
+      }
+    } catch { console.warn("Pinterest search fallback for reverse search"); }
     res.json({ query: sq, pins, analyzedUrl: imgUrl });
   } catch (e) { console.error("Rev search error:", e); res.status(500).json({ error: "Search failed" }); }
 });
