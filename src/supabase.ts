@@ -153,7 +153,7 @@ export const auth = {
 
   signOut: async () => {
     if (supabase) await supabase.auth.signOut();
-    mockSignOut();
+    else mockSignOut();
     auth.currentUser = null;
     notifyAuth();
   },
@@ -216,13 +216,10 @@ export const auth = {
 
 if (supabase) {
   void supabase.auth.getSession().then(({ data }) => {
-    const restoredSupabaseUser = mapSupabaseUser(data.session?.user || null);
-    auth.currentUser = restoredSupabaseUser || restoreStoredLocalAuthSession();
+    auth.currentUser = mapSupabaseUser(data.session?.user || null);
     notifyAuth();
   }).catch((err) => {
     console.warn("Supabase session restore failed:", err);
-    auth.currentUser = restoreStoredLocalAuthSession();
-    notifyAuth();
   });
 }
 
