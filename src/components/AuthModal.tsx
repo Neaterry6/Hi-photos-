@@ -65,7 +65,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         const userCredential = await createUserWithEmailAndPassword(auth, email, password, username);
         const user = userCredential.user;
 
-        if (user && userCredential.session) {
+        if (user) {
           const now = new Date().toISOString();
           const photoURL = `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`;
           await updateProfile(user, {
@@ -73,6 +73,8 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             photoURL
           });
 
+          // Save the signup profile immediately, even when Supabase requires email confirmation
+          // and does not return a session yet. The auth listener will reuse this row after login.
           await setDoc(doc(db, "users", user.uid), {
             id: user.uid,
             displayName: username,
