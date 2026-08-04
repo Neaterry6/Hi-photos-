@@ -132,6 +132,9 @@ export const auth = {
         },
       });
       if (error) throw error;
+      if (data.user) {
+        mirrorLocalAuthAccount(email, password, displayName || data.user.user_metadata?.displayName || data.user.email?.split("@")[0], data.user.id, data.user.user_metadata?.photoURL);
+      }
       return { user: data.user, session: data.session };
     } catch (err) {
       console.warn("Supabase unavailable, falling back to local auth:", err);
@@ -144,6 +147,9 @@ export const auth = {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      if (data.user) {
+        mirrorLocalAuthAccount(email, password, data.user.user_metadata?.displayName || data.user.email?.split("@")[0], data.user.id, data.user.user_metadata?.photoURL);
+      }
       return { user: data.user, session: data.session };
     } catch (err) {
       console.warn("Supabase unavailable, falling back to local auth:", err);
@@ -374,6 +380,21 @@ const readLocalAccounts = (): Record<string, StoredLocalAccount> =>
 
 const writeLocalAccounts = (accounts: Record<string, StoredLocalAccount>) => {
   safeStorage.setItem(LOCAL_AUTH_ACCOUNTS_KEY, JSON.stringify(accounts));
+};
+
+const mirrorLocalAuthAccount = (email: string, password: string, displayName?: string, id?: string, photoURL?: string) => {
+  const normalizedEmail = email.trim().toLowerCase();
+  const accounts = readLocalAccounts();
+  accounts[normalizedEmail] = {
+    ...(accounts[normalizedEmail] || {}),
+    id: id || accounts[normalizedEmail]?.id || (normalizedEmail === ADMIN_EMAIL ? "admin" : `local_${normalizedEmail.replace(/[^a-z0-9]/g, "_")}`),
+    email: normalizedEmail,
+    password,
+    displayName: displayName || accounts[normalizedEmail]?.displayName || normalizedEmail.split("@")[0],
+    photoURL: photoURL || accounts[normalizedEmail]?.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${normalizedEmail.split("@")[0]}`
+  };
+  writeLocalAccounts(accounts);
+  safeStorage.setItem(SESSION_KEY, JSON.stringify(accounts[normalizedEmail]));
 };
 
 const localAccountToCompatUser = (account: Partial<StoredLocalAccount> | null): SupabaseCompatUser | null => {
