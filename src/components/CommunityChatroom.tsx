@@ -151,6 +151,7 @@ export default function CommunityChatroom({
   const [newDmText, setNewDmText] = useState("");
   const [dmAttachedImage, setDmAttachedImage] = useState<string | null>(null);
   const [dmAttachedVideo, setDmAttachedVideo] = useState<string | null>(null);
+  const [dmAttachedDocument, setDmAttachedDocument] = useState<{ name: string; url: string; type: string } | null>(null);
   const [dmRecording, setDmRecording] = useState(false);
   const [dmRecordingSeconds, setDmRecordingSeconds] = useState(0);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
@@ -612,7 +613,8 @@ export default function CommunityChatroom({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.type.startsWith("video/")) fileToDataUrl(file, setDmAttachedVideo);
-    else fileToDataUrl(file, setDmAttachedImage);
+    else if (file.type.startsWith("image/")) fileToDataUrl(file, setDmAttachedImage);
+    else fileToDataUrl(file, (url) => setDmAttachedDocument({ name: file.name, type: file.type || "document", url }));
   };
 
   const sendLoungeMessage = async (isVoice = false, voiceDuration?: string) => {
@@ -678,12 +680,15 @@ export default function CommunityChatroom({
     if (voiceDuration) defaultText = "🎤 [Sent a voice note]";
     else if (attachedImg && !defaultText) defaultText = "📷 [Uploaded a photo reference]";
     else if (attachedVid && !defaultText) defaultText = "🎥 [Shared a video reference]";
+    else if (dmAttachedDocument && !defaultText) defaultText = `📎 [Shared ${dmAttachedDocument.name}]`;
 
-    if (!defaultText && !attachedImg && !attachedVid) return;
+    if (!defaultText && !attachedImg && !attachedVid && !dmAttachedDocument) return;
 
     setNewDmText("");
     setDmAttachedImage(null);
     setDmAttachedVideo(null);
+    const documentToSend = dmAttachedDocument;
+    setDmAttachedDocument(null);
     setDmReplyTo(null);
 
     const hydratedReceiver = getBestKnownUser(selectedActiveUser);
@@ -702,6 +707,7 @@ export default function CommunityChatroom({
       createdAt: new Date().toISOString(),
       attachedImage: attachedImg || undefined,
       attachedVideo: attachedVid || undefined,
+      attachedDocument: documentToSend || undefined,
       voiceDuration,
       replyTo: dmReplyTo || undefined
     };
@@ -1064,6 +1070,9 @@ export default function CommunityChatroom({
           <video src={item.attachedVideo} controls className="w-full max-h-56" />
         </div>
       )}
+      {item.attachedDocument && (
+        <a href={item.attachedDocument.url} download={item.attachedDocument.name} className={`mb-2 inline-flex max-w-xs items-center gap-2 rounded-2xl px-3 py-2 text-[11px] font-black ${isMine ? "bg-white/15 text-white" : "bg-blue-50 text-blue-700"}`}>📎 {item.attachedDocument.name}</a>
+      )}
       {item.voiceDuration ? (
         <div className="flex items-center gap-3 py-1 min-w-[170px] max-w-full">
           <button
@@ -1173,16 +1182,16 @@ export default function CommunityChatroom({
           </div>
         )}
 
-        {(dmAttachedImage || dmAttachedVideo) && (
+        {(dmAttachedImage || dmAttachedVideo || dmAttachedDocument) && (
           <div className={`border-t px-4 py-2 flex items-center justify-between gap-4 shrink-0 ${isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-150"}`}>
             <div className="flex items-center gap-2 min-w-0">
               {dmAttachedImage ? <img src={dmAttachedImage} alt="upload preview" className="w-11 h-11 object-cover rounded-xl border border-gray-200 shrink-0" /> : <div className="w-11 h-11 bg-black rounded-xl flex items-center justify-center shrink-0"><Video size={15} className="text-white" /></div>}
               <div className="min-w-0">
-                <p className="text-[10px] font-bold truncate">{dmAttachedImage ? "Photo selected" : "Video selected"}</p>
+                <p className="text-[10px] font-bold truncate">{dmAttachedDocument ? dmAttachedDocument.name : dmAttachedImage ? "Photo selected" : "Video selected"}</p>
                 <p className={`text-[8px] ${mutedText}`}>Press send to share safely.</p>
               </div>
             </div>
-            <button onClick={() => { setDmAttachedImage(null); setDmAttachedVideo(null); }} className={`p-1 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800" : "hover:bg-gray-100"}`}><X size={14} /></button>
+            <button onClick={() => { setDmAttachedImage(null); setDmAttachedVideo(null); setDmAttachedDocument(null); }} className={`p-1 rounded-full cursor-pointer ${isDark ? "hover:bg-slate-800" : "hover:bg-gray-100"}`}><X size={14} /></button>
           </div>
         )}
 
@@ -1190,11 +1199,14 @@ export default function CommunityChatroom({
           {user ? (
             <form onSubmit={(e) => { e.preventDefault(); sendDMMessageWithAttachments(newDmText, dmAttachedImage, dmAttachedVideo); }} className="flex gap-2 items-end min-w-0">
               <button type="button" disabled={dmRecording} onClick={() => dmMediaInputRef.current?.click()} className={`p-3 rounded-2xl border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title="Add image or video"><Plus size={15} /></button>
-              <input type="file" ref={dmMediaInputRef} onChange={handleDmMediaSelect} accept="image/*,video/*" className="hidden" />
+              <input type="file" ref={dmMediaInputRef} onChange={handleDmMediaSelect} accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip" className="hidden" />
               <button type="button" className={`hidden sm:flex p-3 rounded-2xl border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title="Emoji"><Smile size={15} /></button>
-              <input type="text" required={!dmAttachedImage && !dmAttachedVideo} disabled={dmRecording || isBlocked(selectedActiveUser.id)} placeholder={isBlocked(selectedActiveUser.id) ? "You blocked this user. Unblock in DM settings to chat." : dmRecording ? `Recording voice audio (${dmRecordingSeconds}s)...` : `Message ${selectedActiveUser.displayName || "creator"}...`} value={dmRecording ? "" : newDmText} onChange={(e) => setNewDmText(e.target.value)} className={`min-w-0 grow text-xs px-4 py-3 rounded-2xl border focus:outline-hidden focus:ring-2 ${dmRecording ? "bg-purple-50 border-purple-200 text-purple-700 italic animate-pulse" : inputClass}`} />
+              <button type="button" onClick={() => sendDMMessageWithAttachments("📍 Shared location: https://maps.google.com/?q=Current+location")} className={`hidden sm:flex p-3 rounded-2xl border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title="Send location">📍</button>
+              <button type="button" onClick={() => sendDMMessageWithAttachments("📊 Poll: What should we post next?\n1. Photos\n2. Reels\n3. Text update")} className={`hidden sm:flex p-3 rounded-2xl border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title="Create poll">📊</button>
+              <button type="button" onClick={() => sendDMMessageWithAttachments(`📅 Event: Photo hangout on ${new Date(Date.now() + 86400000).toLocaleString()}`)} className={`hidden sm:flex p-3 rounded-2xl border cursor-pointer shrink-0 ${isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title="Add event">📅</button>
+              <input type="text" required={!dmAttachedImage && !dmAttachedVideo && !dmAttachedDocument} disabled={dmRecording || isBlocked(selectedActiveUser.id)} placeholder={isBlocked(selectedActiveUser.id) ? "You blocked this user. Unblock in DM settings to chat." : dmRecording ? `Recording voice audio (${dmRecordingSeconds}s)...` : `Message ${selectedActiveUser.displayName || "creator"}...`} value={dmRecording ? "" : newDmText} onChange={(e) => setNewDmText(e.target.value)} className={`min-w-0 grow text-xs px-4 py-3 rounded-2xl border focus:outline-hidden focus:ring-2 ${dmRecording ? "bg-purple-50 border-purple-200 text-purple-700 italic animate-pulse" : inputClass}`} />
               <button type="button" onClick={handleTriggerDmVoiceRecord} className={`p-3 rounded-2xl border transition-all cursor-pointer shrink-0 ${dmRecording ? "bg-purple-600 text-white border-purple-600 animate-pulse" : isDark ? "bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700" : "bg-gray-50 hover:bg-gray-100 text-gray-500 border-gray-200"}`} title={dmRecording ? "Stop & send audio" : "Voice note"}><Mic size={15} /></button>
-              <button type="submit" disabled={isBlocked(selectedActiveUser.id) || dmRecording || (!newDmText.trim() && !dmAttachedImage && !dmAttachedVideo)} className="p-3 bg-linear-to-br from-sky-500 to-purple-600 hover:from-sky-600 hover:to-purple-700 disabled:from-gray-300 disabled:to-gray-300 text-white rounded-2xl shadow-md transition-transform active:scale-95 shrink-0 cursor-pointer" title="Send"><Send size={15} /></button>
+              <button type="submit" disabled={isBlocked(selectedActiveUser.id) || dmRecording || (!newDmText.trim() && !dmAttachedImage && !dmAttachedVideo && !dmAttachedDocument)} className="p-3 bg-linear-to-br from-sky-500 to-purple-600 hover:from-sky-600 hover:to-purple-700 disabled:from-gray-300 disabled:to-gray-300 text-white rounded-2xl shadow-md transition-transform active:scale-95 shrink-0 cursor-pointer" title="Send"><Send size={15} /></button>
             </form>
           ) : (
             <div className={`rounded-2xl p-3 text-[11px] text-center ${isDark ? "bg-amber-500/10 text-amber-200 border border-amber-400/20" : "bg-amber-50 text-amber-800 border border-amber-100"}`}>Please log in or sign up inside the Profile section to send direct messages.</div>

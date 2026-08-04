@@ -73,6 +73,41 @@ export interface PinComment {
   createdAt: string; // ISO String
 }
 
+export interface GroupMember {
+  userId: string;
+  displayName: string;
+  photoURL?: string;
+  role: "admin" | "member";
+  joinedAt: string;
+}
+
+export interface SocialGroupMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+  replyTo?: { id: string; authorName: string; text: string };
+  reactions?: Record<string, string[]>;
+  document?: { name: string; url: string; type: string };
+  poll?: { question: string; options: string[]; votes: Record<string, string> };
+  event?: { title: string; date: string; location?: string };
+  location?: { label: string; url: string };
+}
+
+export interface SocialGroup {
+  id: string;
+  name: string;
+  description?: string;
+  ownerId: string;
+  admins: string[];
+  memberIds: string[];
+  members: GroupMember[];
+  sharedPinIds: string[];
+  messages?: SocialGroupMessage[];
+  createdAt: string;
+}
+
 export interface Board {
   id: string;
   name: string;
@@ -91,6 +126,10 @@ export interface ChatMessage {
   senderAvatar?: string;
   createdAt: string; // ISO String
   attachedImage?: string; // Base64 or Unsplash media attachments
+  attachedDocument?: { name: string; url: string; type: string };
+  poll?: { question: string; options: string[]; votes: Record<string, string> };
+  event?: { title: string; date: string; location?: string };
+  location?: { label: string; url: string };
   voiceDuration?: string; // e.g. "0:14" to render voice tracks
   replyTo?: {
     id: string;
@@ -117,6 +156,8 @@ export interface AIChatMessage {
 export enum Tab {
   EXPLORE = "explore",
   BOARDS = "boards",
+  REELS = "reels",
+  GROUPS = "groups",
   CREATE = "create",
   CHATROOM = "chatroom",
   AI_INSPIRE = "ai_inspire",
