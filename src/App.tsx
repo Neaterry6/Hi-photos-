@@ -101,7 +101,8 @@ const LOCAL_KEYS = {
   follows: "hi_photo_local_follows",
   users: "hi_photo_local_users",
   notifications: "hi_photo_notifications",
-  notificationEnabled: "hi_photo_notifications_enabled"
+  notificationEnabled: "hi_photo_notifications_enabled",
+  externalReels: "hi_photo_external_reels"
 };
 
 const NOTIFICATION_BOARD_TYPES = new Set(["like", "comment", "poke", "join"]);
@@ -185,6 +186,9 @@ export default function App() {
   // Live API Search and Feed Engine
   const [apiPins, setApiPins] = useState<Pin[]>([]);
   const [apiReels, setApiReels] = useState<Pin[]>([]);
+  const [externalReels, setExternalReels] = useState<Pin[]>(() => readLocalArray<Pin>(LOCAL_KEYS.externalReels));
+  const [reelProxyUrl, setReelProxyUrl] = useState("");
+  const [reelProxyLoading, setReelProxyLoading] = useState(false);
   const [apiLoading, setApiLoading] = useState(false);
 
   // Search and categories state
@@ -1021,9 +1025,45 @@ export default function App() {
   const matchedUsers = getSearchedUsers(appFirstDiscoverableUsers);
   const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
   const reelsCatalog = mergeById(
-    pinsCatalog.filter(pin => pin.mediaType === "video" && pin.videoUrl),
-    apiReels.filter(pin => pin.mediaType === "video" && pin.videoUrl)
+    pinsCatalog.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
+    mergeById(
+      externalReels.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
+      apiReels.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl))
+    )
   );
+
+
+  const handleAddProxyReel = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const sourceUrl = reelProxyUrl.trim();
+    if (!sourceUrl) return;
+
+    setReelProxyLoading(true);
+    try {
+      const response = await fetch("/api/reel-proxy/resolve", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: sourceUrl })
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload?.reel) {
+        throw new Error(payload?.error || "Could not resolve that reel link.");
+      }
+
+      const reel = normalizePin(payload.reel);
+      setExternalReels((current) => {
+        const next = mergeById([reel], current);
+        writeLocalArray(LOCAL_KEYS.externalReels, next);
+        return next;
+      });
+      setReelProxyUrl("");
+      showToast(`${payload.reel.sourcePlatform || "External"} reel added to the watch feed.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Could not add that reel link.");
+    } finally {
+      setReelProxyLoading(false);
+    }
+  };
 
   const isSuperAdmin = !!(user && (
     user.isSuperAdmin ||
@@ -2753,6 +2793,16 @@ export default function App() {
               </div>
               <button type="button" onClick={() => setActiveTab(Tab.CREATE)} className="rounded-full bg-red-600 px-4 py-2 text-xs font-black text-white inline-flex items-center gap-2"><Plus size={14}/>Post video</button>
             </div>
+            <form onSubmit={handleAddProxyReel} className="mb-5 rounded-3xl border border-red-100 bg-white p-3 shadow-xs">
+              <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-gray-400">Proxy a public short-video link</p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input value={reelProxyUrl} onChange={(event) => setReelProxyUrl(event.target.value)} placeholder="Paste TikTok, Facebook Reel, Snapchat Spotlight, or direct MP4 URL" className="min-w-0 flex-1 rounded-2xl border border-gray-200 px-4 py-3 text-xs font-bold outline-hidden focus:ring-2 focus:ring-red-500/25" />
+                <button disabled={reelProxyLoading || !reelProxyUrl.trim()} className="rounded-2xl bg-gray-950 px-4 py-3 text-xs font-black text-white disabled:opacity-50 inline-flex items-center justify-center gap-2">
+                  {reelProxyLoading ? <RefreshCw size={14} className="animate-spin" /> : <Film size={14} />} Add to feed
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] font-semibold text-gray-500">Uses official embeds or link previews instead of downloading protected platform videos.</p>
+            </form>
             <div className="snap-y snap-mandatory space-y-5">
               {reelsCatalog.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center">
@@ -2762,9 +2812,18 @@ export default function App() {
                 </div>
               ) : reelsCatalog.map(pin => (
                 <div key={pin.id} className="mx-auto max-w-md snap-start overflow-hidden rounded-[2rem] bg-black shadow-2xl border border-gray-900">
-                  <video src={pin.videoUrl} poster={pin.imageUrl} autoPlay muted loop playsInline controls className="aspect-[9/16] w-full object-cover" />
+                  {pin.embedUrl ? (
+                    <iframe src={pin.embedUrl} title={pin.title} className="aspect-[9/16] w-full border-0 bg-black" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen loading="lazy" />
+                  ) : pin.videoUrl ? (
+                    <video src={pin.videoUrl} poster={pin.imageUrl} autoPlay muted loop playsInline controls className="aspect-[9/16] w-full object-cover" />
+                  ) : (
+                    <a href={pin.sourceUrl} target="_blank" rel="noreferrer" className="flex aspect-[9/16] w-full flex-col items-center justify-center bg-gray-950 p-8 text-center text-white">
+                      <Film size={42} className="mb-3 text-red-400" />
+                      <span className="text-sm font-black">Open this reel on {pin.sourcePlatform || "the source platform"}</span>
+                    </a>
+                  )}
                   <div className="bg-linear-to-t from-black to-gray-950 p-4 text-white">
-                    <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-red-300"><Film size={12}/>Reel</div>
+                    <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-red-300"><Film size={12}/>{pin.sourcePlatform ? `${pin.sourcePlatform} proxy` : "Reel"}</div>
                     <h3 className="mt-1 text-lg font-black">{pin.title}</h3>
                     {pin.description && <p className="mt-1 text-xs text-white/70 line-clamp-2">{pin.description}</p>}
                     <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void handleLikeToggle(pin.id)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><Heart size={13}/>Like {Math.max(pin.likedBy?.length || 0, pin.likesCount || 0)}</button><button type="button" onClick={() => setSelectedPinId(pin.id)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><MessageCircle size={13}/>Comment</button><button type="button" onClick={() => openShareSheet(pin)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><Share2 size={13}/>Share reel</button></div>
