@@ -16,7 +16,7 @@ import {
   limit
 } from "./supabase";
 import { auth, db, getStoredLocalAuthUsers, handleSupabaseError, OperationType } from "./supabase";
-import { Pin, Board, Tab, UserProfile } from "./types";
+import { Pin, Board, Tab, UserProfile, SocialGroup, SocialGroupMessage } from "./types";
 import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
 import { generateInfinityPins } from "./utils/infinity";
@@ -72,11 +72,23 @@ import {
   AtSign,
   Camera,
   Wand2,
-  Palette
+  Palette,
+  Film,
+  Users,
+  Crown,
+  UserPlus,
+  FileUp,
+  Vote,
+  MapPinned,
+  Gamepad2,
+  Heart,
+  MessageCircle,
+  Send
 } from "lucide-react";
 
 const MOBILE_BOTTOM_TABS = [
   { id: Tab.EXPLORE, label: "Explore", icon: Compass },
+  { id: Tab.REELS, label: "Reels", icon: Film },
   { id: Tab.CREATE, label: "", icon: Plus },
   { id: Tab.CHATROOM, label: "DMs", icon: MessageSquare },
   { id: Tab.AI_INSPIRE, label: "AI", icon: Bot },
@@ -87,6 +99,7 @@ const MOBILE_BOTTOM_TABS = [
 const LOCAL_KEYS = {
   pins: "hi_photo_local_pins",
   boards: "hi_photo_local_boards",
+  groups: "hi_photo_local_groups",
   follows: "hi_photo_local_follows",
   users: "hi_photo_local_users",
   notifications: "hi_photo_notifications",
@@ -158,6 +171,18 @@ export default function App() {
   const [localPins, setLocalPins] = useState<Pin[]>(() => readLocalArray<Pin>(LOCAL_KEYS.pins));
   const [dbBoards, setDbBoards] = useState<Board[]>([]);
   const [localBoards, setLocalBoards] = useState<Board[]>(() => readLocalArray<Board>(LOCAL_KEYS.boards));
+  const [groups, setGroups] = useState<SocialGroup[]>(() => readLocalArray<SocialGroup>(LOCAL_KEYS.groups));
+  const [groupNameInput, setGroupNameInput] = useState("");
+  const [groupDescriptionInput, setGroupDescriptionInput] = useState("");
+  const [groupMemberIds, setGroupMemberIds] = useState<string[]>([]);
+  const [shareTargetGroupId, setShareTargetGroupId] = useState("");
+  const [activeGroupId, setActiveGroupId] = useState("");
+  const [groupMessageInput, setGroupMessageInput] = useState("");
+  const [groupReplyTo, setGroupReplyTo] = useState<SocialGroupMessage["replyTo"] | null>(null);
+  const [groupPollQuestion, setGroupPollQuestion] = useState("");
+  const [groupPollOptions, setGroupPollOptions] = useState("Yes, No");
+  const [groupEventTitle, setGroupEventTitle] = useState("");
+  const [groupEventDate, setGroupEventDate] = useState("");
 
   // Live API Search and Feed Engine
   const [apiPins, setApiPins] = useState<Pin[]>([]);
@@ -1241,11 +1266,38 @@ export default function App() {
     setSharePinId(null);
   };
 
+
+  const handleShareToGroup = async (pin: Pin, groupId: string) => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+    const targetGroup = groups.find(group => group.id === groupId);
+    if (!targetGroup) {
+      showToast("Choose a group to share this post into.");
+      return;
+    }
+    if (!targetGroup.memberIds.includes(user.id)) {
+      showToast("You must be a group member to share posts there.");
+      return;
+    }
+    const nextGroups = groups.map(group => group.id === groupId ? { ...group, sharedPinIds: [pin.id, ...group.sharedPinIds.filter(id => id !== pin.id)] } : group);
+    setGroups(nextGroups);
+    writeLocalArray(LOCAL_KEYS.groups, nextGroups);
+    try {
+      await setDoc(doc(db, "groups", groupId), nextGroups.find(group => group.id === groupId), { merge: true });
+    } catch (err) {
+      console.warn("Group share saved locally because Supabase is unavailable:", err);
+    }
+    showToast(`Shared ${pin.mediaType === "video" ? "video" : pin.mediaType === "text" ? "text post" : "pin"} to ${targetGroup.name}.`);
+    setSharePinId(null);
+  };
+
   const handleNativeSharePin = async (pin: Pin) => {
     const shareUrl = getPinShareUrl(pin.id);
     const shareData = {
-      title: pin.title,
-      text: pin.description ? `${pin.title}\n\n${pin.description}` : pin.title,
+      title: `Hi Photos • ${pin.title}`,
+      text: `Hi Photos shared by @${user?.username || user?.displayName || pin.authorName || "creator"}: ${pin.description ? `${pin.title}\n\n${pin.description}` : pin.title}`,
       url: shareUrl
     };
 
@@ -1341,6 +1393,179 @@ export default function App() {
     } catch (err) {
       handleSupabaseError(err, OperationType.CREATE, `pins/${pinId}`);
     }
+  };
+
+
+  const handleCreateGroup = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+    const cleanName = groupNameInput.trim();
+    if (!cleanName) {
+      showToast("Add a group name first.");
+      return;
+    }
+    const memberProfiles = appFirstDiscoverableUsers.filter((candidate) => groupMemberIds.includes(candidate.id));
+    const ownerMember = {
+      userId: user.id,
+      displayName: user.username || user.displayName || "Group Admin",
+      photoURL: user.photoURL,
+      role: "admin" as const,
+      joinedAt: new Date().toISOString()
+    };
+    const newGroup: SocialGroup = {
+      id: `grp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      name: cleanName,
+      description: groupDescriptionInput.trim(),
+      ownerId: user.id,
+      admins: [user.id],
+      memberIds: [user.id, ...memberProfiles.map((member) => member.id)],
+      members: [ownerMember, ...memberProfiles.map((member) => ({
+        userId: member.id,
+        displayName: member.username || member.displayName || "Creator",
+        photoURL: member.photoURL,
+        role: "member" as const,
+        joinedAt: new Date().toISOString()
+      }))],
+      sharedPinIds: [],
+      createdAt: new Date().toISOString()
+    };
+    const nextGroups = [newGroup, ...groups];
+    setGroups(nextGroups);
+    writeLocalArray(LOCAL_KEYS.groups, nextGroups);
+    setGroupNameInput("");
+    setGroupDescriptionInput("");
+    setGroupMemberIds([]);
+    setShareTargetGroupId(newGroup.id);
+    try {
+      await setDoc(doc(db, "groups", newGroup.id), newGroup);
+    } catch (err) {
+      console.warn("Group saved locally because Supabase is unavailable:", err);
+    }
+    showToast(`Created ${cleanName} with WhatsApp-style admin controls.`);
+  };
+
+  const handleToggleGroupAdmin = (groupId: string, memberId: string) => {
+    if (!user) return;
+    setGroups(prev => {
+      const next = prev.map(group => {
+        if (group.id !== groupId || !group.admins.includes(user.id) || group.ownerId === memberId) return group;
+        const isAdmin = group.admins.includes(memberId);
+        return {
+          ...group,
+          admins: isAdmin ? group.admins.filter(id => id !== memberId) : [...group.admins, memberId],
+          members: group.members.map(member => member.userId === memberId ? { ...member, role: (isAdmin ? "member" : "admin") as "admin" | "member" } : member)
+        };
+      });
+      writeLocalArray(LOCAL_KEYS.groups, next);
+      return next;
+    });
+  };
+
+  const handleRemoveGroupMember = (groupId: string, memberId: string) => {
+    if (!user) return;
+    setGroups(prev => {
+      const next = prev.map(group => {
+        if (group.id !== groupId || !group.admins.includes(user.id) || group.ownerId === memberId) return group;
+        return { ...group, memberIds: group.memberIds.filter(id => id !== memberId), admins: group.admins.filter(id => id !== memberId), members: group.members.filter(member => member.userId !== memberId) };
+      });
+      writeLocalArray(LOCAL_KEYS.groups, next);
+      return next;
+    });
+  };
+
+
+  const persistGroups = (nextGroups: SocialGroup[]) => {
+    setGroups(nextGroups);
+    writeLocalArray(LOCAL_KEYS.groups, nextGroups);
+  };
+
+  const updateGroupMessages = (groupId: string, updater: (messages: SocialGroupMessage[]) => SocialGroupMessage[]) => {
+    const nextGroups = groups.map(group => group.id === groupId ? { ...group, messages: updater(group.messages || []) } : group);
+    persistGroups(nextGroups);
+  };
+
+  const handleSendGroupMessage = (groupId: string, extra?: Partial<SocialGroupMessage>) => {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+    const activeGroup = groups.find(group => group.id === groupId);
+    if (!activeGroup || !activeGroup.memberIds.includes(user.id)) return;
+    const text = (extra?.text ?? groupMessageInput).trim();
+    if (!text && !extra?.document && !extra?.poll && !extra?.event && !extra?.location) return;
+    const message: SocialGroupMessage = {
+      id: `gmsg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      senderId: user.id,
+      senderName: user.username || user.displayName || "Group member",
+      text,
+      createdAt: new Date().toISOString(),
+      replyTo: groupReplyTo || undefined,
+      reactions: {},
+      ...extra
+    };
+    updateGroupMessages(groupId, messages => [...messages, message]);
+    setGroupMessageInput("");
+    setGroupReplyTo(null);
+  };
+
+  const handleReactToGroupMessage = (groupId: string, messageId: string, emoji: string) => {
+    if (!user) return;
+    updateGroupMessages(groupId, messages => messages.map(message => {
+      if (message.id !== messageId) return message;
+      const reactions = { ...(message.reactions || {}) };
+      const current = new Set(reactions[emoji] || []);
+      current.has(user.id) ? current.delete(user.id) : current.add(user.id);
+      reactions[emoji] = Array.from(current);
+      return { ...message, reactions };
+    }));
+  };
+
+  const handleGroupDocumentUpload = (groupId: string, file?: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => handleSendGroupMessage(groupId, {
+      text: `📎 ${file.name}`,
+      document: { name: file.name, type: file.type || "document", url: String(reader.result || "") }
+    });
+    reader.readAsDataURL(file);
+  };
+
+  const handleCreateGroupPoll = (groupId: string) => {
+    const question = groupPollQuestion.trim();
+    const options = groupPollOptions.split(",").map(option => option.trim()).filter(Boolean).slice(0, 6);
+    if (!question || options.length < 2) {
+      showToast("Add a poll question and at least two comma-separated options.");
+      return;
+    }
+    handleSendGroupMessage(groupId, { text: `📊 Poll: ${question}`, poll: { question, options, votes: {} } });
+    setGroupPollQuestion("");
+    setGroupPollOptions("Yes, No");
+  };
+
+  const handleVoteGroupPoll = (groupId: string, messageId: string, option: string) => {
+    if (!user) return;
+    updateGroupMessages(groupId, messages => messages.map(message => message.id === messageId && message.poll ? { ...message, poll: { ...message.poll, votes: { ...message.poll.votes, [user.id]: option } } } : message));
+  };
+
+  const handleCreateGroupEvent = (groupId: string) => {
+    if (!groupEventTitle.trim() || !groupEventDate) {
+      showToast("Add an event title and date.");
+      return;
+    }
+    handleSendGroupMessage(groupId, { text: `📅 Event: ${groupEventTitle}`, event: { title: groupEventTitle.trim(), date: groupEventDate } });
+    setGroupEventTitle("");
+    setGroupEventDate("");
+  };
+
+  const handleSendGroupLocation = (groupId: string) => {
+    handleSendGroupMessage(groupId, { text: "📍 Shared a location", location: { label: "Current / chosen location", url: "https://maps.google.com/?q=Current+location" } });
+  };
+
+  const handleStartGroupGame = (groupId: string) => {
+    handleSendGroupMessage(groupId, { text: "🎮 Game started: Quick Photo Challenge — first member to post a red object wins this round!" });
   };
 
   // Action: Create folder board
@@ -2154,6 +2379,8 @@ export default function App() {
               {[
                 { id: Tab.EXPLORE, label: "Feed Explorer", icon: Compass, show: true },
                 { id: Tab.BOARDS, label: "Boards Folder", icon: FolderHeart, show: !!user },
+                { id: Tab.REELS, label: "Reels", icon: Film, show: true },
+                { id: Tab.GROUPS, label: "Groups", icon: Users, show: !!user },
                 { id: Tab.CHATROOM, label: "DMs / Chats", icon: MessageSquare, show: true },
                 { id: Tab.AI_INSPIRE, label: "hi photo ai", icon: Bot, show: true },
                 { id: Tab.CREATE, label: "New", icon: Plus, show: true },
@@ -2488,6 +2715,112 @@ export default function App() {
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+
+        {activeTab === Tab.REELS && (
+          <div className="w-full max-w-5xl mx-auto px-4 py-5 grow animate-fade-in">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.22em] text-red-600">Hi Photos Reels</p>
+                <h2 className="text-2xl font-black text-gray-950">Watch creator videos</h2>
+                <p className="text-xs font-semibold text-gray-500">Videos posted from the Create tab auto-play here in a vertical reels feed.</p>
+              </div>
+              <button type="button" onClick={() => setActiveTab(Tab.CREATE)} className="rounded-full bg-red-600 px-4 py-2 text-xs font-black text-white inline-flex items-center gap-2"><Plus size={14}/>Post video</button>
+            </div>
+            <div className="snap-y snap-mandatory space-y-5">
+              {pinsCatalog.filter(pin => pin.mediaType === "video" && pin.videoUrl).length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center">
+                  <Film className="mx-auto mb-3 text-red-500" size={38}/>
+                  <h3 className="font-black text-gray-950">No reels yet</h3>
+                  <p className="mt-1 text-xs font-semibold text-gray-500">Create a video post and it will appear here.</p>
+                </div>
+              ) : pinsCatalog.filter(pin => pin.mediaType === "video" && pin.videoUrl).map(pin => (
+                <div key={pin.id} className="mx-auto max-w-md snap-start overflow-hidden rounded-[2rem] bg-black shadow-2xl border border-gray-900">
+                  <video src={pin.videoUrl} poster={pin.imageUrl} autoPlay muted loop playsInline controls className="aspect-[9/16] w-full object-cover" />
+                  <div className="bg-linear-to-t from-black to-gray-950 p-4 text-white">
+                    <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-red-300"><Film size={12}/>Reel</div>
+                    <h3 className="mt-1 text-lg font-black">{pin.title}</h3>
+                    {pin.description && <p className="mt-1 text-xs text-white/70 line-clamp-2">{pin.description}</p>}
+                    <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void handleLikeToggle(pin.id)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><Heart size={13}/>Like {Math.max(pin.likedBy?.length || 0, pin.likesCount || 0)}</button><button type="button" onClick={() => setSelectedPinId(pin.id)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><MessageCircle size={13}/>Comment</button><button type="button" onClick={() => openShareSheet(pin)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><Share2 size={13}/>Share reel</button></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === Tab.GROUPS && (
+          <div className="w-full max-w-6xl mx-auto px-4 py-5 grow animate-fade-in">
+            <div className="mb-5">
+              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-red-600">Groups</p>
+              <h2 className="text-2xl font-black text-gray-950">Create groups and share posts</h2>
+              <p className="text-xs font-semibold text-gray-500">Admins can promote members, remove members, and moderate shared pins, videos, and text posts.</p>
+            </div>
+            <form onSubmit={handleCreateGroup} className="mb-6 rounded-3xl border border-gray-100 bg-white p-4 shadow-xs grid gap-3 md:grid-cols-[1fr_1fr_auto]">
+              <input value={groupNameInput} onChange={(e) => setGroupNameInput(e.target.value)} placeholder="Group name" className="rounded-2xl border border-gray-200 px-4 py-3 text-sm font-bold" />
+              <input value={groupDescriptionInput} onChange={(e) => setGroupDescriptionInput(e.target.value)} placeholder="Group description" className="rounded-2xl border border-gray-200 px-4 py-3 text-sm font-bold" />
+              <button className="rounded-2xl bg-red-600 px-5 py-3 text-sm font-black text-white inline-flex items-center gap-2 justify-center"><UserPlus size={16}/>Create</button>
+              <div className="md:col-span-3 flex flex-wrap gap-2">
+                {appFirstDiscoverableUsers.filter(candidate => candidate.id !== user?.id).slice(0, 12).map(candidate => (
+                  <label key={candidate.id} className={`rounded-full border px-3 py-1.5 text-[11px] font-bold cursor-pointer ${groupMemberIds.includes(candidate.id) ? "border-red-500 bg-red-50 text-red-700" : "border-gray-200 text-gray-500"}`}>
+                    <input type="checkbox" className="sr-only" checked={groupMemberIds.includes(candidate.id)} onChange={() => setGroupMemberIds(prev => prev.includes(candidate.id) ? prev.filter(id => id !== candidate.id) : [...prev, candidate.id])}/>
+                    {candidate.displayName || candidate.id}
+                  </label>
+                ))}
+              </div>
+            </form>
+            <div className="grid gap-4 md:grid-cols-2">
+              {groups.map(group => {
+                const canAdmin = group.admins.includes(user?.id || "");
+                return <div key={group.id} className="rounded-3xl border border-gray-100 bg-white p-4 shadow-xs">
+                  <div className="flex items-start justify-between gap-3"><div><h3 className="font-black text-gray-950 flex items-center gap-2"><Users size={18}/>{group.name}</h3><p className="text-xs text-gray-500">{group.description || "No description"}</p></div>{canAdmin && <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-black text-amber-700 inline-flex gap-1"><Crown size={11}/>Admin</span>}</div>
+                  <div className="mt-3 space-y-2">{group.members.map(member => <div key={member.userId} className="flex items-center justify-between rounded-2xl bg-gray-50 px-3 py-2 text-xs"><span className="font-bold">{member.displayName} {member.role === "admin" ? "• admin" : ""}</span>{canAdmin && member.userId !== group.ownerId && <span className="flex gap-2"><button onClick={() => handleToggleGroupAdmin(group.id, member.userId)} className="text-blue-600 font-black">{member.role === "admin" ? "Demote" : "Promote"}</button><button onClick={() => handleRemoveGroupMember(group.id, member.userId)} className="text-red-600 font-black">Remove</button></span>}</div>)}</div>
+                  <div className="mt-3 border-t border-gray-100 pt-3"><p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">Shared posts</p>{group.sharedPinIds.length === 0 ? <p className="text-xs font-semibold text-gray-400">No posts shared yet.</p> : <div className="flex flex-wrap gap-2">{group.sharedPinIds.slice(0,6).map(id => { const pin = pinsCatalog.find(p => p.id === id); return pin ? <button key={id} onClick={() => setSelectedPinId(id)} className="rounded-full bg-red-50 px-3 py-1 text-[11px] font-bold text-red-700">{pin.mediaType === "video" ? "🎬" : pin.mediaType === "text" ? "📝" : "📌"} {pin.title.slice(0,24)}</button> : null;})}</div>}</div>
+                </div>;
+              })}
+            </div>
+            {groups.length > 0 && (
+              <div className="mt-6 rounded-[2rem] border border-gray-100 bg-white p-4 shadow-xs">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                  <div><p className="text-[10px] font-black uppercase tracking-widest text-red-600">Group chat</p><h3 className="text-lg font-black text-gray-950">Reply, tag, react, plan and play</h3></div>
+                  <select value={activeGroupId || groups[0]?.id || ""} onChange={(e) => setActiveGroupId(e.target.value)} className="rounded-2xl border border-gray-200 px-3 py-2 text-xs font-bold">
+                    {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+                  </select>
+                </div>
+                {(() => {
+                  const chatGroup = groups.find(group => group.id === (activeGroupId || groups[0]?.id));
+                  if (!chatGroup) return null;
+                  return <div>
+                    <div className="max-h-96 overflow-y-auto rounded-3xl bg-gray-50 p-3 space-y-3">
+                      {(chatGroup.messages || []).length === 0 ? <p className="p-6 text-center text-xs font-bold text-gray-400">No group messages yet. Start with a reply, @username tag, poll, event, location, document, or game.</p> : (chatGroup.messages || []).map(message => (
+                        <div key={message.id} className={`rounded-3xl border p-3 ${message.senderId === user?.id ? "ml-auto max-w-[86%] border-red-100 bg-red-50" : "mr-auto max-w-[86%] border-gray-100 bg-white"}`}>
+                          <div className="mb-1 flex items-center justify-between gap-3"><span className="text-[11px] font-black text-gray-900">@{message.senderName.replace(/\s+/g, "")}</span><span className="text-[9px] font-mono text-gray-400">{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>
+                          {message.replyTo && <div className="mb-2 rounded-2xl border-l-4 border-purple-500 bg-purple-50 px-3 py-2 text-[10px] font-bold text-purple-800">Replying to {message.replyTo.authorName}: {message.replyTo.text}</div>}
+                          <p className="whitespace-pre-wrap break-words text-xs font-semibold text-gray-700">{message.text.split(/(@[\w.-]+)/g).map((part, idx) => part.startsWith("@") ? <span key={idx} className="font-black text-red-600">{part}</span> : part)}</p>
+                          {message.document && <a href={message.document.url} download={message.document.name} className="mt-2 inline-flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-[11px] font-black text-blue-700 border"><FileUp size={13}/>{message.document.name}</a>}
+                          {message.poll && <div className="mt-2 rounded-2xl bg-white p-3 border"><p className="text-xs font-black"><Vote size={13} className="inline mr-1"/>{message.poll.question}</p><div className="mt-2 grid gap-1">{message.poll.options.map(option => { const votes = Object.values(message.poll?.votes || {}).filter(v => v === option).length; return <button key={option} onClick={() => handleVoteGroupPoll(chatGroup.id, message.id, option)} className="rounded-xl bg-gray-50 px-3 py-2 text-left text-[11px] font-bold hover:bg-red-50">{option} • {votes} vote{votes === 1 ? "" : "s"}</button>; })}</div></div>}
+                          {message.event && <div className="mt-2 rounded-2xl bg-amber-50 p-3 text-[11px] font-bold text-amber-800"><CalendarDays size={13} className="inline mr-1"/>{message.event.title} — {new Date(message.event.date).toLocaleString()}</div>}
+                          {message.location && <a href={message.location.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 rounded-2xl bg-emerald-50 px-3 py-2 text-[11px] font-black text-emerald-700"><MapPinned size={13}/>{message.location.label}</a>}
+                          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2 text-[10px] font-black text-gray-500"><button onClick={() => setGroupReplyTo({ id: message.id, authorName: message.senderName, text: message.text })}>Reply</button>{["❤️","😂","🔥","👍"].map(emoji => <button key={emoji} onClick={() => handleReactToGroupMessage(chatGroup.id, message.id, emoji)}>{emoji} {(message.reactions?.[emoji] || []).length || ""}</button>)}</div>
+                        </div>
+                      ))}
+                    </div>
+                    {groupReplyTo && <div className="mt-3 flex items-center justify-between rounded-2xl border border-purple-100 bg-purple-50 px-3 py-2 text-xs"><span><b>Replying to {groupReplyTo.authorName}:</b> {groupReplyTo.text}</span><button onClick={() => setGroupReplyTo(null)}><X size={14}/></button></div>}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <input value={groupMessageInput} onChange={(e) => setGroupMessageInput(e.target.value)} placeholder="Message group, tag @username..." className="min-w-[220px] grow rounded-2xl border border-gray-200 px-4 py-3 text-xs font-bold" />
+                      <button onClick={() => handleSendGroupMessage(chatGroup.id)} className="rounded-2xl bg-red-600 px-4 py-3 text-xs font-black text-white"><Send size={14}/></button>
+                      <label className="rounded-2xl border border-gray-200 px-4 py-3 text-xs font-black cursor-pointer inline-flex items-center gap-1"><FileUp size={14}/>Doc<input type="file" className="hidden" onChange={(e) => handleGroupDocumentUpload(chatGroup.id, e.target.files?.[0])}/></label>
+                      <button onClick={() => handleSendGroupLocation(chatGroup.id)} className="rounded-2xl border border-gray-200 px-4 py-3 text-xs font-black inline-flex items-center gap-1"><MapPinned size={14}/>Location</button>
+                      <button onClick={() => handleStartGroupGame(chatGroup.id)} className="rounded-2xl border border-gray-200 px-4 py-3 text-xs font-black inline-flex items-center gap-1"><Gamepad2 size={14}/>Game</button>
+                    </div>
+                    <div className="mt-3 grid gap-2 md:grid-cols-[1fr_1fr_auto]"><input value={groupPollQuestion} onChange={(e) => setGroupPollQuestion(e.target.value)} placeholder="Poll question" className="rounded-2xl border border-gray-200 px-4 py-2 text-xs font-bold"/><input value={groupPollOptions} onChange={(e) => setGroupPollOptions(e.target.value)} placeholder="Options: Yes, No" className="rounded-2xl border border-gray-200 px-4 py-2 text-xs font-bold"/><button onClick={() => handleCreateGroupPoll(chatGroup.id)} className="rounded-2xl bg-purple-600 px-4 py-2 text-xs font-black text-white">Make poll</button></div>
+                    <div className="mt-3 grid gap-2 md:grid-cols-[1fr_1fr_auto]"><input value={groupEventTitle} onChange={(e) => setGroupEventTitle(e.target.value)} placeholder="Event title" className="rounded-2xl border border-gray-200 px-4 py-2 text-xs font-bold"/><input type="datetime-local" value={groupEventDate} onChange={(e) => setGroupEventDate(e.target.value)} className="rounded-2xl border border-gray-200 px-4 py-2 text-xs font-bold"/><button onClick={() => handleCreateGroupEvent(chatGroup.id)} className="rounded-2xl bg-amber-500 px-4 py-2 text-xs font-black text-white">Add event</button></div>
+                  </div>;
+                })()}
+              </div>
+            )}
           </div>
         )}
 
@@ -3058,6 +3391,17 @@ export default function App() {
                 <MessageSquare size={18} />
                 <span>Share to Community Lounge / Groups</span>
               </button>
+
+              <div className="rounded-2xl border border-gray-150 p-3">
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">Share to group</label>
+                <div className="flex gap-2">
+                  <select value={shareTargetGroupId} onChange={(e) => setShareTargetGroupId(e.target.value)} className="min-w-0 grow rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-800 focus:outline-hidden focus:ring-2 focus:ring-red-500/20">
+                    <option value="">Choose a group...</option>
+                    {groups.filter(group => group.memberIds.includes(user?.id || "")).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                  </select>
+                  <button type="button" onClick={() => handleShareToGroup(selectedSharePin, shareTargetGroupId)} disabled={!shareTargetGroupId} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white px-4 py-2 text-xs font-black cursor-pointer">Share</button>
+                </div>
+              </div>
 
               <div className="rounded-2xl border border-gray-150 p-3">
                 <label className="block text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">Send to user DM</label>
