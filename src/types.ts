@@ -62,6 +62,9 @@ export interface Pin {
   palette?: string[];
   // AI generated
   aiGenerated?: boolean;
+  sourcePlatform?: "tiktok" | "facebook" | "snapchat" | "direct";
+  sourceUrl?: string;
+  embedUrl?: string;
 }
 
 export interface PinComment {

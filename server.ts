@@ -1100,6 +1100,92 @@ function mapStockReelToPin(reel: typeof STOCK_REELS[number], index: number) {
   };
 }
 
+
+type ReelPlatform = "tiktok" | "facebook" | "snapchat" | "direct";
+
+const detectReelPlatform = (url: URL): ReelPlatform | null => {
+  const hostname = url.hostname.replace(/^www\./, "").toLowerCase();
+  if (hostname.endsWith("tiktok.com") || hostname === "vm.tiktok.com" || hostname === "vt.tiktok.com") return "tiktok";
+  if (hostname.endsWith("facebook.com") || hostname === "fb.watch") return "facebook";
+  if (hostname.endsWith("snapchat.com")) return "snapchat";
+  if (/\.(mp4|webm|mov)(\?.*)?$/i.test(url.href)) return "direct";
+  return null;
+};
+
+const getTikTokEmbedUrl = (sourceUrl: string) => {
+  const match = sourceUrl.match(/\/video\/(\d+)/);
+  return match?.[1] ? `https://www.tiktok.com/embed/v2/${match[1]}` : "";
+};
+
+const getExternalReelEmbedUrl = (sourceUrl: string, platform: ReelPlatform) => {
+  if (platform === "facebook") {
+    return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(sourceUrl)}&show_text=false&width=360`;
+  }
+  if (platform === "tiktok") return getTikTokEmbedUrl(sourceUrl);
+  return "";
+};
+
+app.post("/api/reel-proxy/resolve", (req, res) => {
+  try {
+    const rawUrl = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+    if (!rawUrl) {
+      res.status(400).json({ error: "Paste a public TikTok, Facebook Reel, Snapchat Spotlight, or MP4 URL." });
+      return;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      res.status(400).json({ error: "That does not look like a valid URL." });
+      return;
+    }
+
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+      res.status(400).json({ error: "Only http and https reel links are supported." });
+      return;
+    }
+
+    const platform = detectReelPlatform(parsed);
+    if (!platform) {
+      res.status(400).json({ error: "Supported sources are TikTok, Facebook Reels, Snapchat Spotlight, and direct MP4/WebM links." });
+      return;
+    }
+
+    const embedUrl = getExternalReelEmbedUrl(parsed.href, platform);
+    const directVideoUrl = platform === "direct" ? parsed.href : "";
+    const titlePlatform = platform.charAt(0).toUpperCase() + platform.slice(1);
+
+    res.json({
+      reel: {
+        id: `external_reel_${platform}_${Buffer.from(parsed.href).toString("base64url").slice(0, 24)}`,
+        title: `${titlePlatform} reel`,
+        description: embedUrl
+          ? "Public short-video link displayed through the source platform's official embed."
+          : "Public short-video link saved as a source preview. Open it on the source platform to watch.",
+        imageUrl: "https://images.unsplash.com/photo-1611162616475-46b635cb6868?auto=format&fit=crop&w=900&q=80",
+        videoUrl: directVideoUrl,
+        embedUrl,
+        sourceUrl: parsed.href,
+        sourcePlatform: platform,
+        mediaType: "video",
+        category: "Reels",
+        tags: ["reels", platform, "proxy"],
+        authorId: `external_${platform}`,
+        authorName: `${titlePlatform} Proxy`,
+        authorAvatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${platform}`,
+        likesCount: 0,
+        likedBy: [],
+        createdAt: new Date().toISOString(),
+        isPublic: true
+      }
+    });
+  } catch (error) {
+    console.error("Reel proxy resolve error:", error);
+    res.status(500).json({ error: "Could not resolve that reel link." });
+  }
+});
+
 // Standalone reels endpoint for videos sourced outside user-created app posts.
 app.get("/api/reels", async (_req, res) => {
   try {
