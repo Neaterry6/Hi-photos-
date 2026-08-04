@@ -1052,6 +1052,66 @@ app.get("/api/pinterest/search", async (req, res) => {
   }
 });
 
+
+const STOCK_REELS = [
+  {
+    title: "Golden hour fashion reel",
+    description: "Fast vertical style inspiration from the Hi Photos reels API.",
+    videoUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+    imageUrl: "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=80",
+    category: "Style & Outfits",
+    tags: ["reels", "style", "fashion"]
+  },
+  {
+    title: "Nature motion mood",
+    description: "Relaxing short-form visual inspiration for the reels page.",
+    videoUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
+    imageUrl: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=80",
+    category: "Travel & Nature",
+    tags: ["reels", "nature", "cinematic"]
+  },
+  {
+    title: "Studio detail reel",
+    description: "A clean design reel supplied by the standalone reels endpoint.",
+    videoUrl: "https://media.w3.org/2010/05/bunny/trailer.mp4",
+    imageUrl: "https://images.unsplash.com/photo-1518005020951-eccb494ad742?auto=format&fit=crop&w=900&q=80",
+    category: "Design & Art",
+    tags: ["reels", "design", "studio"]
+  }
+];
+
+function mapStockReelToPin(reel: typeof STOCK_REELS[number], index: number) {
+  return {
+    id: `api_reel_${index}_${reel.title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+    title: reel.title,
+    description: reel.description,
+    imageUrl: reel.imageUrl,
+    videoUrl: reel.videoUrl,
+    mediaType: "video",
+    category: reel.category,
+    tags: reel.tags,
+    authorId: "hi_photos_reels_api",
+    authorName: "Hi Photos Reels",
+    authorAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=HiPhotosReels",
+    likesCount: 120 + index * 37,
+    likedBy: [],
+    createdAt: new Date(Date.now() - index * 3600000).toISOString(),
+    isPublic: true
+  };
+}
+
+// Standalone reels endpoint for videos sourced outside user-created app posts.
+app.get("/api/reels", async (_req, res) => {
+  try {
+    const reels = STOCK_REELS.map(mapStockReelToPin);
+    res.setHeader("Cache-Control", "public, max-age=120");
+    res.json({ reels });
+  } catch (err) {
+    console.error("Reels API error:", err);
+    res.status(500).json({ error: "Could not load reels." });
+  }
+});
+
 // REST Route to fetch multiple random queries from lists to populate a gorgeous, authentic home feed
 app.get("/api/pinterest/feed", async (req, res) => {
   const categoryParam = (req.query.category as string || "All").toLowerCase();
