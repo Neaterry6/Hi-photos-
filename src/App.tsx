@@ -68,8 +68,6 @@ import {
   BellOff,
   Share2,
   CalendarDays,
-  MapPin,
-  AtSign,
   Camera,
   Wand2,
   Palette,
@@ -186,6 +184,7 @@ export default function App() {
 
   // Live API Search and Feed Engine
   const [apiPins, setApiPins] = useState<Pin[]>([]);
+  const [apiReels, setApiReels] = useState<Pin[]>([]);
   const [apiLoading, setApiLoading] = useState(false);
 
   // Search and categories state
@@ -420,7 +419,7 @@ export default function App() {
 
   const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 28);
   const normalizeUserSearchQuery = (value: string) => value.toLowerCase().trim().replace(/^@+/, "");
-  const isProfileIdentityComplete = (profile: UserProfile | null) => Boolean(profile?.username && profile?.dateOfBirth && profile?.gender && profile?.location && profile?.profileDetailsLocked);
+  const isProfileIdentityComplete = (_profile: UserProfile | null) => true;
 
   const extractProfileUserIdFromSearch = (value: string) => {
     const rawValue = value.trim();
@@ -526,7 +525,7 @@ export default function App() {
               displayName: supabaseUser.displayName || "Creations Explorer",
               username: supabaseUser.displayName || undefined,
               usernameLower: supabaseUser.displayName?.toLowerCase(),
-              profileDetailsLocked: false,
+              profileDetailsLocked: true,
               photoURL: supabaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${supabaseUser.uid}`,
               bio: "Just exploring beautiful inspirations on hi photo.",
               email: supabaseUser.email || undefined,
@@ -926,6 +925,27 @@ export default function App() {
     };
   }, [searchQuery, activeCategory]);
 
+
+  // Fetch standalone reels for the Reels page, separate from in-app user posts.
+  useEffect(() => {
+    let active = true;
+    const fetchReels = async () => {
+      try {
+        const response = await fetch("/api/reels");
+        if (!response.ok) throw new Error("Reels API responded with an error");
+        const data = await response.json();
+        if (active && Array.isArray(data?.reels)) {
+          setApiReels(data.reels.map(normalizePin));
+        }
+      } catch (err) {
+        console.warn("Reels API unavailable; showing app-posted reels only:", err);
+        if (active) setApiReels([]);
+      }
+    };
+    void fetchReels();
+    return () => { active = false; };
+  }, []);
+
   // Trigger base dynamic unending pins load on category/filters change
   useEffect(() => {
     // Force reset infinity buffer
@@ -1000,6 +1020,10 @@ export default function App() {
   const appFirstDiscoverableUsers = [...discoverableUsers].sort((a, b) => Number(appUserIds.has(b.id)) - Number(appUserIds.has(a.id)));
   const matchedUsers = getSearchedUsers(appFirstDiscoverableUsers);
   const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
+  const reelsCatalog = mergeById(
+    pinsCatalog.filter(pin => pin.mediaType === "video" && pin.videoUrl),
+    apiReels.filter(pin => pin.mediaType === "video" && pin.videoUrl)
+  );
 
   const isSuperAdmin = !!(user && (
     user.isSuperAdmin ||
@@ -2725,18 +2749,18 @@ export default function App() {
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.22em] text-red-600">Hi Photos Reels</p>
                 <h2 className="text-2xl font-black text-gray-950">Watch creator videos</h2>
-                <p className="text-xs font-semibold text-gray-500">Videos posted from the Create tab auto-play here in a vertical reels feed.</p>
+                <p className="text-xs font-semibold text-gray-500">Fresh API reels appear here alongside videos posted from the Create tab.</p>
               </div>
               <button type="button" onClick={() => setActiveTab(Tab.CREATE)} className="rounded-full bg-red-600 px-4 py-2 text-xs font-black text-white inline-flex items-center gap-2"><Plus size={14}/>Post video</button>
             </div>
             <div className="snap-y snap-mandatory space-y-5">
-              {pinsCatalog.filter(pin => pin.mediaType === "video" && pin.videoUrl).length === 0 ? (
+              {reelsCatalog.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center">
                   <Film className="mx-auto mb-3 text-red-500" size={38}/>
                   <h3 className="font-black text-gray-950">No reels yet</h3>
                   <p className="mt-1 text-xs font-semibold text-gray-500">Create a video post and it will appear here.</p>
                 </div>
-              ) : pinsCatalog.filter(pin => pin.mediaType === "video" && pin.videoUrl).map(pin => (
+              ) : reelsCatalog.map(pin => (
                 <div key={pin.id} className="mx-auto max-w-md snap-start overflow-hidden rounded-[2rem] bg-black shadow-2xl border border-gray-900">
                   <video src={pin.videoUrl} poster={pin.imageUrl} autoPlay muted loop playsInline controls className="aspect-[9/16] w-full object-cover" />
                   <div className="bg-linear-to-t from-black to-gray-950 p-4 text-white">
@@ -3291,63 +3315,7 @@ export default function App() {
 
       {/* 4. MAIN MODAL OVERLAYS */}
 
-      {user && !isProfileIdentityComplete(user) && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
-          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-gray-100 p-6 md:p-7 animate-scale-in">
-            <div className="text-center mb-5">
-              <div className="mx-auto w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center font-black text-xl">H</div>
-              <h2 className="mt-3 text-2xl font-display font-black text-gray-950">Complete your profile</h2>
-              <p className="mt-1 text-xs text-gray-500 leading-relaxed">Choose the permanent username and basic details that other Hi Photos users will see in messages, search, and profiles. These identity details are saved once and locked so they stay consistent.</p>
-            </div>
-            <form onSubmit={handleCompleteRequiredProfile} className="space-y-4">
-              <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Username</label>
-                <div className="relative">
-                  <AtSign size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
-                  <input
-                    type="text"
-                    required
-                    value={completionUsername}
-                    onChange={(e) => setCompletionUsername(normalizeUsername(e.target.value))}
-                    placeholder="your_public_username"
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 placeholder:text-gray-400 caret-red-600 focus:outline-hidden focus:ring-2 focus:ring-red-600/40"
-                  />
-                </div>
-                <p className="mt-1 text-[10px] text-gray-400">This becomes your public name in DMs, profiles, and search.</p>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Date of birth</label>
-                  <div className="relative">
-                    <CalendarDays size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
-                    <input type="date" required value={completionDateOfBirth} onChange={(e) => setCompletionDateOfBirth(e.target.value)} className="w-full pl-10 pr-3 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 placeholder:text-gray-400 caret-red-600 [color-scheme:light] focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Gender</label>
-                  <select required value={completionGender} onChange={(e) => setCompletionGender(e.target.value)} className="w-full px-4 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 focus:outline-hidden focus:ring-2 focus:ring-red-600/40">
-                    <option value="">Select</option>
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Non-binary">Non-binary</option>
-                    <option value="Prefer not to say">Prefer not to say</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-black uppercase tracking-widest text-gray-500 mb-1.5">Location</label>
-                <div className="relative">
-                  <MapPin size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
-                  <input type="text" required value={completionLocation} onChange={(e) => setCompletionLocation(e.target.value)} placeholder="City, country" className="w-full pl-10 pr-4 py-3 rounded-2xl border border-gray-200 bg-white text-sm font-bold text-gray-950 placeholder:text-gray-400 caret-red-600 focus:outline-hidden focus:ring-2 focus:ring-red-600/40" />
-                </div>
-              </div>
-              <button type="submit" disabled={savingProfileCompletion} className="w-full rounded-2xl bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white py-3.5 text-sm font-black shadow-lg shadow-red-200 cursor-pointer">
-                {savingProfileCompletion ? "Saving profile..." : "Save locked profile details"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Profile completion screen removed: signup now saves the complete profile immediately. */}
 
       {/* Auth Panel modal */}
       <AuthModal
@@ -3496,7 +3464,7 @@ export default function App() {
 
       {/* MOBILE BOTTOM TAB NAVIGATION */}
       <nav className="fixed bottom-0 inset-x-0 z-50 lg:hidden border-t border-gray-200 bg-white/95 backdrop-blur-md">
-        <div className="grid grid-cols-5 px-2 py-1">
+        <div className="grid grid-cols-6 px-1 py-1">
           {MOBILE_BOTTOM_TABS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id && !(item.id === Tab.PROFILE && viewingUserProfile);
@@ -3511,7 +3479,7 @@ export default function App() {
                   setViewingUserProfile(null);
                   setActiveTab(item.id);
                 }}
-                className={`flex flex-col items-center justify-center py-2 rounded-xl text-[10px] font-semibold transition-colors ${
+                className={`flex flex-col items-center justify-center py-2 rounded-xl text-[9px] font-semibold transition-colors ${
                   isActive ? "text-red-600 bg-red-50" : "text-gray-500"
                 }`}
               >
