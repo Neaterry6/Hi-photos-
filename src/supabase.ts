@@ -149,6 +149,7 @@ export const auth = {
       if (error) throw error;
       if (data.user) {
         mirrorLocalAuthAccount(email, password, data.user.user_metadata?.displayName || data.user.email?.split("@")[0], data.user.id, data.user.user_metadata?.photoURL);
+        saveLastSession(email, password, data.user.user_metadata?.displayName || data.user.email?.split("@")[0], data.user.id);
       }
       return { user: data.user, session: data.session };
     } catch (err) {
@@ -220,13 +221,40 @@ export const auth = {
   },
 };
 
+// Local session persistence fallback — restores session from localStorage when Supabase session expires
+const LAST_SESSION_KEY = "hi_photos_last_session";
+const saveLastSession = (email: string, password: string, displayName?: string, userId?: string) => {
+  try { safeStorage.setItem(LAST_SESSION_KEY, JSON.stringify({ email, password, displayName, userId, ts: Date.now() })); } catch {}
+};
+const restoreLastSession = async () => {
+  try {
+    // Try LAST_SESSION_KEY first, then fall back to existing SESSION_KEY
+    let raw = safeStorage.getItem(LAST_SESSION_KEY);
+    let data: any = raw ? JSON.parse(raw) : null;
+    if (!data?.email || !data?.password) {
+      raw = safeStorage.getItem(SESSION_KEY);
+      data = raw ? JSON.parse(raw) : null;
+    }
+    if (!data?.email || !data?.password) return;
+    if (data.ts && Date.now() - data.ts > 30 * 24 * 60 * 60 * 1000) { safeStorage.removeItem(LAST_SESSION_KEY); return; }
+    const result = await auth.signIn(data.email, data.password);
+    if (result?.user) console.info("Session restored from local fallback for:", data.email);
+  } catch (err) {
+    console.warn("Local session restore failed:", err);
+  }
+};
+
 if (supabase) {
   void supabase.auth.getSession().then(({ data }) => {
     auth.currentUser = mapSupabaseUser(data.session?.user || null);
     notifyAuth();
+    if (!data.session) restoreLastSession();
   }).catch((err) => {
     console.warn("Supabase session restore failed:", err);
+    restoreLastSession();
   });
+} else {
+  restoreLastSession();
 }
 
 // LOCAL STORAGE MOCK DB (backward-compatible fallback)
