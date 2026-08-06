@@ -1227,6 +1227,10 @@ export default function CommunityChatroom({
           <Users size={14} />
           <span>Community</span>
         </button>
+        <button onClick={() => setActiveMode("games")} className={`flex-1 py-2 text-xs font-bold rounded-full transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeMode === "games" ? isDark ? "bg-purple-600 text-white shadow-xs" : "bg-white text-gray-950 shadow-xs" : mutedText}`}>
+          <Zap size={14} />
+          <span>Games</span>
+        </button>
       </div>
 
       {activeMode === "games" ? (

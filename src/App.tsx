@@ -772,32 +772,40 @@ export default function App() {
   const boards = mergeById(localBoards, dbBoards);
 
   // Sync selectedPinId with URL query parameter for sharing and deep linking
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const pinParam = url.searchParams.get("pinId");
-    if (selectedPinId) {
-      if (pinParam !== selectedPinId) {
-        url.searchParams.set("pinId", selectedPinId);
-        window.history.pushState(null, "", url.toString());
-      }
-    } else {
-      if (pinParam) {
-        url.searchParams.delete("pinId");
-        window.history.pushState(null, "", url.toString());
-      }
-    }
-  }, [selectedPinId]);
+  // Navigation history stack — fixes phone back button / Android swipe-to-go-back
+  type NavState = { activeTab?: Tab; selectedPinId?: string | null; viewingUserProfile?: UserProfile | null };
+  const navStackRef = useRef<NavState[]>([{ activeTab: Tab.EXPLORE }]);
 
-  // Extract from query param on initial mount
+  const pushNavState = (state: NavState) => {
+    const prev = navStackRef.current[navStackRef.current.length - 1];
+    const isSame = prev?.activeTab === state.activeTab && prev?.selectedPinId === state.selectedPinId && prev?.viewingUserProfile === state.viewingUserProfile;
+    if (!isSame) {
+      navStackRef.current.push(state);
+      window.history.pushState({ nav: navStackRef.current.length - 1 }, "");
+    }
+  };
+
+  useEffect(() => { pushNavState({ activeTab, selectedPinId, viewingUserProfile }); }, [activeTab, selectedPinId, viewingUserProfile]);
+
+  // Extract pinId from URL on initial mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const pinIdParam = params.get("pinId");
-    if (pinIdParam) {
-      setSelectedPinId(pinIdParam);
-    }
-    const handlePopState = () => {
-      const p = new URLSearchParams(window.location.search);
-      setSelectedPinId(p.get("pinId") || null);
+    if (pinIdParam) setSelectedPinId(pinIdParam);
+  }, []);
+
+  // Handle popstate (back button / Android swipe-to-go-back)
+  useEffect(() => {
+    const handlePopState = (e: PopStateEvent) => {
+      const idx = e.state?.nav ?? 0;
+      const target = navStackRef.current[idx];
+      if (target) {
+        if (target.activeTab !== undefined) setActiveTab(target.activeTab);
+        if (target.selectedPinId !== undefined) setSelectedPinId(target.selectedPinId);
+        if (target.viewingUserProfile !== undefined) setViewingUserProfile(target.viewingUserProfile);
+      }
+      // Keep stack trimmed to avoid memory bloat
+      navStackRef.current = navStackRef.current.slice(0, idx + 2);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
