@@ -1885,29 +1885,29 @@ export default function App() {
   };
 
   const getProfileShareUrl = (profile?: UserProfile | null) => {
-    const profileId = profile?.id || "";
-    const base = `${getPublicAppBaseUrl()}/user/${encodeURIComponent(getProfileSlug(profile))}`;
-    return profileId ? `${base}?profileUserId=${encodeURIComponent(profileId)}` : base;
+    return `${getPublicAppBaseUrl()}/user/${encodeURIComponent(getProfileSlug(profile))}`;
   };
 
   const getProfileIdentifierFromUrl = () => {
     const url = new URL(window.location.href);
     const pathMatch = url.pathname.match(/\/(?:user|profile)\/([^/?#]+)/i) || url.pathname.match(/\/@([^/?#]+)/i);
     const pathIdentifier = pathMatch ? decodeURIComponent(pathMatch[1]) : "";
-    return url.searchParams.get("profileUserId") ||
+    // Prefer path identifier (clean URL), fall back to query params for backward compat
+    return pathIdentifier ||
+      url.searchParams.get("profileUserId") ||
       url.searchParams.get("userId") ||
       url.searchParams.get("userid") ||
       url.searchParams.get("username") ||
       url.searchParams.get("profile") ||
       url.searchParams.get("user") ||
-      pathIdentifier ||
       "";
   };
 
   const setProfileUrlParam = (profile: UserProfile | { id: string; username?: string; displayName?: string }) => {
     const url = new URL(window.location.href);
     url.pathname = `/user/${encodeURIComponent(getProfileSlug(profile as UserProfile))}`;
-    if (profile.id) url.searchParams.set("profileUserId", profile.id);
+    // Clean URL — remove all profile query params
+    url.searchParams.delete("profileUserId");
     url.searchParams.delete("userId");
     url.searchParams.delete("userid");
     url.searchParams.delete("username");

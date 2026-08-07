@@ -137,8 +137,8 @@ export const auth = {
       }
       return { user: data.user, session: data.session };
     } catch (err) {
-      console.warn("Supabase unavailable, falling back to local auth:", err);
-      return mockSignUp(email, password, displayName);
+      console.error("Sign up failed:", err);
+      throw err instanceof Error ? err : new Error("Sign up failed. Please check your connection and try again.");
     }
   },
 
@@ -153,8 +153,8 @@ export const auth = {
       }
       return { user: data.user, session: data.session };
     } catch (err) {
-      console.warn("Supabase unavailable, falling back to local auth:", err);
-      return mockSignIn(email, password);
+      console.error("Sign in failed:", err);
+      throw err instanceof Error ? err : new Error("Sign in failed. Please check your credentials and try again.");
     }
   },
 
