@@ -181,6 +181,26 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
+// Explicit CSP + Permissions-Policy (loose but present — second line of defense)
+app.use((_req, res, next) => {
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self' https: data: blob:; " +
+    "img-src 'self' https: data: blob:; " +
+    "media-src 'self' https: data: blob:; " +
+    "style-src 'self' 'unsafe-inline' https:; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; " +
+    "connect-src 'self' https: wss: ws:; " +
+    "font-src 'self' data: https:; " +
+    "frame-src 'self' https:;"
+  );
+  res.setHeader(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), battery=(), vibrate=(self)"
+  );
+  next();
+});
+
 // Rate limiting
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -1272,6 +1292,116 @@ app.get("/api/pinterest/feed", async (req, res) => {
     const fallbackCategoryPins = generateFallbackPins(categoryParam === "all" ? "decor" : categoryParam, 16);
     res.json({ pins: fallbackCategoryPins });
   }
+});
+
+// Unified public search endpoint — Option A
+// GET /api/search?q=cat&limit=16
+// Sources: Pinterest (primary) + Supabase posts table (if configured) + Unsplash fallback.
+// Returns merged + deduped JSON for any web app or APK to consume.
+app.get("/api/search", async (req, res) => {
+  const q = (req.query.q as string || "").trim();
+  const rawLimit = parseInt(req.query.limit as string || "16", 10);
+  const limit = Math.min(Math.max(rawLimit || 16, 1), 50);
+
+  if (!q) {
+    return res.status(400).json({ error: "Query parameter 'q' is required" });
+  }
+
+  // Optional API key gate (set API_ACCESS_KEY in env to enable)
+  const accessKey = process.env.API_ACCESS_KEY;
+  if (accessKey) {
+    const provided = req.headers["x-api-key"] || req.query.key;
+    if (provided !== accessKey) {
+      return res.status(401).json({ error: "Invalid or missing API key" });
+    }
+  }
+
+  const start = Date.now();
+  const sources: string[] = [];
+  const seen = new Set<string>();
+  const merged: any[] = [];
+
+  const addPin = (pin: any) => {
+    if (!pin?.imageUrl) return;
+    const key = pin.imageUrl;
+    if (seen.has(key)) return;
+    seen.add(key);
+    merged.push(pin);
+  };
+
+  try {
+    // 1. Pinterest search
+    try {
+      const pinsResult = await pinterestSearchHelper(q, limit);
+      let added = 0;
+      if (Array.isArray(pinsResult)) {
+        for (const pinObj of pinsResult) {
+          const url = extractImageUrl(pinObj);
+          if (url) { addPin(mapImageToPin(url, q, added++, q)); sources.push("pinterest"); }
+        }
+      }
+    } catch { /* pinterest failure is non-fatal */ }
+
+    // 2. Supabase posts table (if configured)
+    const supabaseTable = process.env.SUPABASE_TABLE;
+    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const supabaseAnon = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+    if (supabaseTable && supabaseUrl && supabaseAnon) {
+      try {
+        const r = await fetch(`${supabaseUrl}/rest/v1/${supabaseTable}?select=*&limit=${limit}`, {
+          headers: { apikey: supabaseAnon, Authorization: `Bearer ${supabaseAnon}` }
+        });
+        if (r.ok) {
+          const rows = await r.json();
+          if (Array.isArray(rows)) {
+            for (const row of rows) {
+              const img = row?.imageUrl || row?.image_url || row?.url || row?.image;
+              if (typeof img === "string" && img.startsWith("http")) {
+                addPin({
+                  id: `supabase_${row?.id || Math.random().toString(36).slice(2)}`,
+                  title: row?.title || q,
+                  description: row?.description || "",
+                  imageUrl: img,
+                  category: row?.category || "All",
+                  tags: row?.tags || [],
+                  authorName: row?.authorName || "Hi Photos",
+                  authorAvatar: row?.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${row?.authorName || "hi"}`,
+                  likesCount: row?.likesCount || 0,
+                  likedBy: [],
+                  createdAt: row?.createdAt || new Date().toISOString()
+                });
+                sources.push("supabase");
+              }
+            }
+          }
+        }
+      } catch { /* supabase failure is non-fatal */ }
+    }
+
+    // 3. Fallback if nothing from real sources
+    if (merged.length === 0) {
+      const fallback = generateFallbackPins(q, limit);
+      fallback.forEach(addPin);
+      sources.push("unsplash-fallback");
+    }
+  } catch (err: any) {
+    console.warn("Search endpoint error, using fallbacks:", err.message);
+    generateFallbackPins(q, limit).forEach(addPin);
+  }
+
+  const deduped = merged.slice(0, limit);
+  return res.json({
+    query: q,
+    count: deduped.length,
+    sources: [...new Set(sources)],
+    tookMs: Date.now() - start,
+    results: deduped
+  });
+});
+
+// Health check for uptime / monitoring
+app.get("/api/health", (_req, res) => {
+  res.status(200).json({ ok: true, service: "hi-photos", ts: Date.now() });
 });
 
 // Serve assets and setup Vite development or production assets

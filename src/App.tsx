@@ -31,6 +31,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
 import FloatingAppAssistant from "./components/FloatingAppAssistant";
+import TikTokReels from "./components/TikTokReels";
 import { motion } from "motion/react";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 import { realtimeSocket } from "./utils/realtimeSocket";

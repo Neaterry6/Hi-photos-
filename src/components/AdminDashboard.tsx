@@ -237,7 +237,7 @@ export default function AdminDashboard({
 
           {activeSection === "settings" && (
             <div className="space-y-4">
-              <SupportChatBox isSuperAdmin={isSuperAdmin} currentUser={currentUser as any} currentTheme={currentTheme} />
+              <SupportChatBox user={currentUser as any} currentTheme={currentTheme} />
               <div className={`rounded-2xl border p-5 ${panel}`}>
                 <h3 className="text-xs font-black mb-3 flex items-center gap-2"><SettingsIcon size={14} /> Platform Info</h3>
                 <div className="space-y-2 text-xs">

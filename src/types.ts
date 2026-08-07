@@ -58,6 +58,7 @@ export interface Pin {
   // Analytics
   viewsCount?: number;
   savesCount?: number;
+  comments?: PinComment[];
   // Color palette
   palette?: string[];
   // AI generated
@@ -116,6 +117,7 @@ export interface Board {
   name: string;
   description?: string;
   ownerId: string;
+  ownerName?: string;
   pinCount: number;
   pinIds: string[]; // array of saved pin IDs
   createdAt: string; // ISO String
