@@ -220,15 +220,7 @@ export default function TikTokReels({ reels, currentUserId, onLike, onComment, o
   }, [reels.length, activeIndex]);
 
   if (reels.length === 0) {
-    return (
-      <div className="w-full h-full flex items-center justify-center bg-black">
-        <div className="text-center text-white">
-          <Film size={48} className="mx-auto mb-4 text-red-500" />
-          <h3 className="text-lg font-black mb-2">No Reels Yet</h3>
-          <p className="text-sm text-gray-400">Add TikTok, Instagram, or Facebook reel links to start watching!</p>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   return (
