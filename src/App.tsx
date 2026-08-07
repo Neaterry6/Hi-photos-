@@ -2793,53 +2793,14 @@ export default function App() {
 
 
         {activeTab === Tab.REELS && (
-          <div className="w-full max-w-5xl mx-auto px-4 py-5 grow animate-fade-in">
-            <div className="mb-5 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.22em] text-red-600">Hi Photos Reels</p>
-                <h2 className="text-2xl font-black text-gray-950">Watch creator videos</h2>
-                <p className="text-xs font-semibold text-gray-500">Fresh API reels appear here alongside videos posted from the Create tab.</p>
-              </div>
-              <button type="button" onClick={() => setActiveTab(Tab.CREATE)} className="rounded-full bg-red-600 px-4 py-2 text-xs font-black text-white inline-flex items-center gap-2"><Plus size={14}/>Post video</button>
-            </div>
-            <form onSubmit={handleAddProxyReel} className="mb-5 rounded-3xl border border-red-100 bg-white p-3 shadow-xs">
-              <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-gray-400">Proxy a public short-video link</p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input value={reelProxyUrl} onChange={(event) => setReelProxyUrl(event.target.value)} placeholder="Paste TikTok, Facebook Reel, Snapchat Spotlight, or direct MP4 URL" className="min-w-0 flex-1 rounded-2xl border border-gray-200 px-4 py-3 text-xs font-bold outline-hidden focus:ring-2 focus:ring-red-500/25" />
-                <button disabled={reelProxyLoading || !reelProxyUrl.trim()} className="rounded-2xl bg-gray-950 px-4 py-3 text-xs font-black text-white disabled:opacity-50 inline-flex items-center justify-center gap-2">
-                  {reelProxyLoading ? <RefreshCw size={14} className="animate-spin" /> : <Film size={14} />} Add to feed
-                </button>
-              </div>
-              <p className="mt-2 text-[11px] font-semibold text-gray-500">Uses official embeds or link previews instead of downloading protected platform videos.</p>
-            </form>
-            <div className="snap-y snap-mandatory space-y-5">
-              {reelsCatalog.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center">
-                  <Film className="mx-auto mb-3 text-red-500" size={38}/>
-                  <h3 className="font-black text-gray-950">No reels yet</h3>
-                  <p className="mt-1 text-xs font-semibold text-gray-500">Create a video post and it will appear here.</p>
-                </div>
-              ) : reelsCatalog.map(pin => (
-                <div key={pin.id} className="mx-auto max-w-md snap-start overflow-hidden rounded-[2rem] bg-black shadow-2xl border border-gray-900">
-                  {pin.embedUrl ? (
-                    <iframe src={pin.embedUrl} title={pin.title} className="aspect-[9/16] w-full border-0 bg-black" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen loading="lazy" />
-                  ) : pin.videoUrl ? (
-                    <video src={pin.videoUrl} poster={pin.imageUrl} autoPlay muted loop playsInline controls className="aspect-[9/16] w-full object-cover" />
-                  ) : (
-                    <a href={pin.sourceUrl} target="_blank" rel="noreferrer" className="flex aspect-[9/16] w-full flex-col items-center justify-center bg-gray-950 p-8 text-center text-white">
-                      <Film size={42} className="mb-3 text-red-400" />
-                      <span className="text-sm font-black">Open this reel on {pin.sourcePlatform || "the source platform"}</span>
-                    </a>
-                  )}
-                  <div className="bg-linear-to-t from-black to-gray-950 p-4 text-white">
-                    <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-red-300"><Film size={12}/>{pin.sourcePlatform ? `${pin.sourcePlatform} proxy` : "Reel"}</div>
-                    <h3 className="mt-1 text-lg font-black">{pin.title}</h3>
-                    {pin.description && <p className="mt-1 text-xs text-white/70 line-clamp-2">{pin.description}</p>}
-                    <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void handleLikeToggle(pin.id)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><Heart size={13}/>Like {Math.max(pin.likedBy?.length || 0, pin.likesCount || 0)}</button><button type="button" onClick={() => setSelectedPinId(pin.id)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><MessageCircle size={13}/>Comment</button><button type="button" onClick={() => openShareSheet(pin)} className="rounded-full bg-white/10 px-3 py-2 text-xs font-bold inline-flex items-center gap-2"><Share2 size={13}/>Share reel</button></div>
-                  </div>
-                </div>
-              ))}
-            </div>
+          <div className="w-full h-full bg-black relative" style={{ height: "100vh", maxHeight: "100vh" }}>
+            <TikTokReels
+              reels={reelsCatalog}
+              currentUserId={user?.id}
+              onLike={(id) => void handleLikeToggle(id)}
+              onComment={(id) => setSelectedPinId(id)}
+              onShare={(id) => { const pin = reelsCatalog.find(p => p.id === id); if (pin) openShareSheet(pin); }}
+            />
           </div>
         )}
 
