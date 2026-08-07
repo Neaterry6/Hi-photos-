@@ -571,8 +571,9 @@ app.post("/api/reverse-image-search", express.json({ limit: "10mb" }), async (re
     if (!image) { res.status(400).json({ error: "Missing image data" }); return; }
     let imgUrl = image;
     if (image.startsWith("data:")) {
-      const apiKey = process.env.VITE_IMGBB_API_KEY || "6cca118a5415ec9606c4dd4418a66051";
+      const apiKey = process.env.VITE_IMGBB_API_KEY || "";
       const b64 = image.split(",")[1];
+      if (!apiKey) { res.status(500).json({ error: "IMGBB API key not configured" }); return; }
       const body = new URLSearchParams(); body.set("key", apiKey); body.set("image", b64);
       const upRes = await fetch("https://api.imgbb.com/1/upload", { method: "POST", body });
       const upData = await upRes.json();
