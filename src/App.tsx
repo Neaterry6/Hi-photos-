@@ -72,6 +72,7 @@ import {
   Wand2,
   Palette,
   Film,
+  Newspaper,
   Users,
   Crown,
   UserPlus,

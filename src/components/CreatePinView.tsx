@@ -3,6 +3,7 @@ import { Board, Pin } from "../types";
 import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X, FileText, Music } from "lucide-react";
 import { auth } from "../supabase";
 import { compressImage } from "../utils/imageCompressor";
+import AttachmentSheet from "./AttachmentSheet";
 import { formatMediaSize, saveMediaFile, uploadMediaFile, useResolvedMediaUrl } from "../utils/mediaStorage";
 
 interface CreatePinViewProps {
@@ -131,6 +132,8 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
 
   // New Media & Upload States
   const [uploadMethod, setUploadMethod] = useState<"file" | "url">("file");
+  const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [mediaType, setMediaType] = useState<"image" | "video" | "audio" | "text">("image");
   const [videoUrl, setVideoUrl] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
@@ -308,6 +311,59 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
       type: "success",
       text: "Preset applied! You can customize the description before saving."
     });
+  };
+
+  const handleAttachmentSelect = (type: string) => {
+    switch (type) {
+      case "gallery":
+        setUploadMethod("file");
+        setMediaType("image");
+        // Trigger the hidden file input for gallery
+        if (fileInputRef.current) fileInputRef.current.click();
+        break;
+      case "camera":
+        setUploadMethod("file");
+        setMediaType("image");
+        // Trigger the hidden file input for camera
+        if (fileInputRef.current) {
+          fileInputRef.current.setAttribute("capture", "environment");
+          fileInputRef.current.click();
+        }
+        break;
+      case "document":
+        setUploadMethod("file");
+        setMediaType("image"); // Will handle doc separately
+        if (fileInputRef.current) {
+          fileInputRef.current.setAttribute("accept", ".pdf,.doc,.docx,.txt,.zip");
+          fileInputRef.current.click();
+        }
+        break;
+      case "audio":
+        setUploadMethod("file");
+        setMediaType("audio");
+        if (fileInputRef.current) {
+          fileInputRef.current.setAttribute("accept", "audio/*");
+          fileInputRef.current.click();
+        }
+        break;
+      case "ai":
+        setUploadMethod("url");
+        setMediaType("image");
+        setStatusMsg({ type: "success", text: "Paste an AI-generated image URL below." });
+        break;
+      case "poll":
+        setMediaType("text");
+        setUploadMethod("url");
+        setStatusMsg({ type: "success", text: "Create a poll-style post using the text editor below." });
+        break;
+      case "location":
+      case "contact":
+      case "event":
+        setMediaType("text");
+        setUploadMethod("url");
+        setStatusMsg({ type: "success", text: `Type your ${type} info in the description below.` });
+        break;
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -514,20 +570,14 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
           <div className="flex gap-2 mb-6 border-b border-gray-100 pb-4">
             <button
               type="button"
-              onClick={() => {
-                setUploadMethod("file");
-                setImageUrl("");
-                setVideoUrl("");
-                setAudioUrl("");
-                setMediaType("image");
-              }}
+              onClick={() => setAttachmentSheetOpen(true)}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 uploadMethod === "file" && mediaType !== "text"
                   ? "bg-red-600 text-white shadow-xs"
                   : "bg-gray-100 hover:bg-gray-150 text-gray-650"
               }`}
             >
-              Upload media
+              📎 Upload
             </button>
             <button
               type="button"
