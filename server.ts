@@ -1936,32 +1936,17 @@ app.get("/api/pinterest/search", async (req, res) => {
 });
 
 
-const STOCK_REELS = [
-  {
-    title: "Golden hour fashion reel",
-    description: "Fast vertical style inspiration from the Hi Photos reels API.",
-    videoUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-    imageUrl: "https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=900&q=80",
-    category: "Style & Outfits",
-    tags: ["reels", "style", "fashion"]
-  },
-  {
-    title: "Nature motion mood",
-    description: "Relaxing short-form visual inspiration for the reels page.",
-    videoUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
-    imageUrl: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=80",
-    category: "Travel & Nature",
-    tags: ["reels", "nature", "cinematic"]
-  },
-  {
-    title: "Studio detail reel",
-    description: "A clean design reel supplied by the standalone reels endpoint.",
-    videoUrl: "https://media.w3.org/2010/05/bunny/trailer.mp4",
-    imageUrl: "https://images.unsplash.com/photo-1518005020951-eccb494ad742?auto=format&fit=crop&w=900&q=80",
-    category: "Design & Art",
-    tags: ["reels", "design", "studio"]
+// Load 2000-reel catalog from generated JSON
+const STOCK_REELS: any[] = (() => {
+  try {
+    const raw = fs.readFileSync(path.join(process.cwd(), "src", "reels_catalog.json"), "utf8");
+    return JSON.parse(raw);
+  } catch {
+    console.warn("Could not load reels_catalog.json, using empty fallback");
+    return [];
   }
-];
+})();
+
 
 function mapStockReelToPin(reel: typeof STOCK_REELS[number], index: number) {
   return {
@@ -1974,7 +1959,7 @@ function mapStockReelToPin(reel: typeof STOCK_REELS[number], index: number) {
     category: reel.category,
     tags: reel.tags,
     authorId: "hi_photos_reels_api",
-    authorName: "Hi Photos Reels",
+    authorName: reel.authorName || "Hi Photos Reels",
     authorAvatar: "https://api.dicebear.com/7.x/bottts/svg?seed=HiPhotosReels",
     likesCount: 120 + index * 37,
     likedBy: [],
@@ -2265,6 +2250,65 @@ app.get("/api/search", async (req, res) => {
 // Health check for uptime / monitoring
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ ok: true, service: "hi-photos", ts: Date.now() });
+});
+
+// ========== SERVER-SIDE USER REGISTRY ==========
+// In-memory user store so admin can see all signups across browsers
+interface ServerUser {
+  id: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  isAdmin: boolean;
+  isBanned: boolean;
+  createdAt: string;
+}
+const serverUsers = new Map<string, ServerUser>();
+
+// Seed admin
+serverUsers.set("admin", {
+  id: "admin",
+  email: "akewusholaabdulbakri101@gmail.com",
+  displayName: "Abdulbakri Admin (Hi Photos)",
+  photoURL: "https://api.dicebear.com/7.x/adventurer/svg?seed=admin",
+  isAdmin: true,
+  isBanned: false,
+  createdAt: new Date().toISOString(),
+});
+
+app.post("/api/auth/register", express.json(), (req, res) => {
+  const { id, email, displayName, photoURL } = req.body;
+  if (!id || !email) return res.status(400).json({ error: "id and email required" });
+  if (!serverUsers.has(id)) {
+    serverUsers.set(id, {
+      id,
+      email,
+      displayName: displayName || email.split("@")[0],
+      photoURL: photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${email.split("@")[0]}`,
+      isAdmin: false,
+      isBanned: false,
+      createdAt: new Date().toISOString(),
+    });
+  }
+  res.json({ ok: true });
+});
+
+app.get("/api/admin/users", (_req, res) => {
+  res.json({ users: Array.from(serverUsers.values()) });
+});
+
+app.post("/api/admin/users/:id/toggle-admin", express.json(), (req, res) => {
+  const user = serverUsers.get(req.params.id);
+  if (!user) return res.status(404).json({ error: "User not found" });
+  user.isAdmin = !user.isAdmin;
+  res.json({ ok: true, isAdmin: user.isAdmin });
+});
+
+app.post("/api/admin/users/:id/ban", express.json(), (req, res) => {
+  const user = serverUsers.get(req.params.id);
+  if (!user) return res.status(404).json({ error: "User not found" });
+  user.isBanned = !user.isBanned;
+  res.json({ ok: true, isBanned: user.isBanned });
 });
 
 // Serve assets and setup Vite development or production assets

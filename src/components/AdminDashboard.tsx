@@ -46,17 +46,21 @@ export default function AdminDashboard({
 
   useEffect(() => {
     setLoading(true);
-    const unsubscribe = onSnapshot(query(collection(db, "users"), limit(500)), (snap) => {
-      const users: UserProfile[] = [];
-      snap.forEach(d => users.push({ id: d.id, ...d.data() } as UserProfile));
-      const localUsers = getStoredLocalAuthUsers().filter(lu => !users.some(u => u.id === lu.id));
-      setUsersList([...users, ...localUsers as UserProfile[]]);
-      setLoading(false);
-    }, () => {
-      setUsersList(getStoredLocalAuthUsers() as UserProfile[]);
-      setLoading(false);
-    });
-    return unsubscribe;
+    // Fetch server-side registered users
+    fetch("/api/admin/users")
+      .then(r => r.json())
+      .then(data => {
+        if (data?.users?.length) {
+          setUsersList(data.users as UserProfile[]);
+        } else {
+          setUsersList(getStoredLocalAuthUsers() as UserProfile[]);
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        setUsersList(getStoredLocalAuthUsers() as UserProfile[]);
+        setLoading(false);
+      });
   }, []);
 
   const filteredUsers = usersList.filter(u => {

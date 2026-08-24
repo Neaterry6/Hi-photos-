@@ -245,8 +245,9 @@ export default function PinDetailModal({
       return;
     }
 
+    const pinNumber = pinsCatalog ? pinsCatalog.findIndex((p: any) => p.id === pin.id) + 1 : 1;
     const shareUrl = `${window.location.origin}${window.location.pathname}?pinId=${pin.id}`;
-    navigator.clipboard.writeText(shareUrl).then(() => {
+    navigator.clipboard.writeText(`Hi Photos Pin ${pinNumber} — ${shareUrl}`).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }).catch(err => {

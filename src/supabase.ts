@@ -470,6 +470,13 @@ const mockSignUp = async (email: string, password: string, displayName?: string)
   accounts[normalizedEmail] = account;
   writeLocalAccounts(accounts);
 
+  // Register with server so admin can see this user
+  fetch("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: account.id, email: account.email, displayName: account.displayName, photoURL: account.photoURL }),
+  }).catch(() => {});
+
   const user: User = {
     id: account.id,
     email: account.email,
