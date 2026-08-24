@@ -1,9 +1,9 @@
 import { createClient, SupabaseClient, User, AuthResponse } from "@supabase/supabase-js";
 import { safeParseJson, safeStorage } from "./utils/browserStorage";
 
-// Fallback values in case Railway hasn't injected env vars at build time
-const _SUPABASE_URL = "https://blrybsuzmmmmockvqumq.supabase.co";
-const _SUPABASE_ANON_KEY = "sb_publishable_MEcFjiS17Iho0Qy5LDlOhg_h7Nb37S4";
+// Fallback values — empty forces local mock auth when Supabase project is unavailable
+const _SUPABASE_URL = "";
+const _SUPABASE_ANON_KEY = "";
 
 const supabaseUrl = (import.meta.env.EXPO_PUBLIC_SUPABASE_URL || import.meta.env.VITE_SUPABASE_URL || _SUPABASE_URL).replace(/\/$/, "");
 const supabaseAnonKey = import.meta.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY || _SUPABASE_ANON_KEY;

@@ -2288,7 +2288,7 @@ async function setupVite() {
   }
 
   const vite = await createViteServer({
-    server: { middlewareMode: true },
+    server: { middlewareMode: true, allowedHosts: true as any },
     appType: "spa",
   });
   app.use(vite.middlewares);
