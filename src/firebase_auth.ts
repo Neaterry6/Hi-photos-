@@ -3,11 +3,13 @@
 import { initializeApp, FirebaseApp } from "firebase/app";
 import {
   getAuth,
-  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   updateProfile as fbUpdateProfile,
+  sendEmailVerification,
   signOut as fbSignOut,
   onAuthStateChanged,
   User as FirebaseUser,
@@ -55,21 +57,33 @@ export const isFirebaseReady = () => !!auth;
 
 export const signInWithGoogle = async () => {
   if (!auth || !googleProvider) throw new Error("Firebase not configured");
-  const result = await signInWithPopup(auth, googleProvider);
-  const user = result.user;
-  const admin = isAdminEmail(user.email);
-  // Save to Firestore
-  await setDoc(doc(db, "users", user.uid), {
-    id: user.uid,
-    email: user.email,
-    displayName: user.displayName,
-    photoURL: user.photoURL,
-    isAdmin: admin,
-    isBanned: false,
-    createdAt: new Date().toISOString(),
-    lastLogin: new Date().toISOString(),
-  }, { merge: true });
-  return mapFirebaseUser(user, admin);
+  // Use redirect instead of popup — works on mobile browsers and in-app webviews
+  await signInWithRedirect(auth, googleProvider);
+};
+
+// Handle redirect result on page load (call this once at app init)
+export const handleGoogleRedirectResult = async (): Promise<any | null> => {
+  if (!auth) return null;
+  try {
+    const result = await getRedirectResult(auth);
+    if (!result) return null;
+    const user = result.user;
+    const admin = isAdminEmail(user.email);
+    await setDoc(doc(db, "users", user.uid), {
+      id: user.uid,
+      email: user.email,
+      displayName: user.displayName,
+      photoURL: user.photoURL,
+      isAdmin: admin,
+      isBanned: false,
+      createdAt: new Date().toISOString(),
+      lastLogin: new Date().toISOString(),
+    }, { merge: true });
+    return mapFirebaseUser(user, admin);
+  } catch (err) {
+    console.warn("Google redirect result error:", err);
+    return null;
+  }
 };
 
 export const signUpWithEmail = async (email: string, password: string, displayName?: string) => {
@@ -90,6 +104,14 @@ export const signUpWithEmail = async (email: string, password: string, displayNa
     createdAt: new Date().toISOString(),
     lastLogin: new Date().toISOString(),
   }, { merge: true });
+  // Send verification email
+  try {
+    await sendEmailVerification(user, {
+      url: window.location.origin,
+    });
+  } catch (vErr) {
+    console.warn("Could not send verification email:", vErr);
+  }
   return mapFirebaseUser(user, admin);
 };
 
@@ -102,6 +124,16 @@ export const signInWithEmail = async (email: string, password: string) => {
     isAdmin: admin,
     lastLogin: new Date().toISOString(),
   }, { merge: true });
+  // If email not verified, send a reminder
+  if (!result.user.emailVerified) {
+    try {
+      await sendEmailVerification(result.user, {
+        url: window.location.origin,
+      });
+    } catch (vErr) {
+      console.warn("Could not send verification email:", vErr);
+    }
+  }
   return mapFirebaseUser(result.user, admin);
 };
 

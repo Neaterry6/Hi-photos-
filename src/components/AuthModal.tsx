@@ -34,7 +34,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setBusy(true);
     try {
       await signInWithGoogle();
-      close();
+      // redirect-based auth will navigate away automatically
     } catch (err: any) {
       setError(err?.message || "Google sign-in failed");
     } finally {
