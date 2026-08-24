@@ -26,6 +26,10 @@ import {
 } from "firebase/firestore";
 import firebaseConfig from "./firebase_config";
 
+// Admin emails — these users get admin access automatically
+const ADMIN_EMAILS = ["akewusholaabdulbakri101@gmail.com"];
+const isAdminEmail = (email: string | null) => !!email && ADMIN_EMAILS.includes(email.toLowerCase());
+
 let app: FirebaseApp | null = null;
 let auth: any = null;
 let db: any = null;
@@ -53,18 +57,19 @@ export const signInWithGoogle = async () => {
   if (!auth || !googleProvider) throw new Error("Firebase not configured");
   const result = await signInWithPopup(auth, googleProvider);
   const user = result.user;
+  const admin = isAdminEmail(user.email);
   // Save to Firestore
   await setDoc(doc(db, "users", user.uid), {
     id: user.uid,
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL,
-    isAdmin: false,
+    isAdmin: admin,
     isBanned: false,
     createdAt: new Date().toISOString(),
     lastLogin: new Date().toISOString(),
   }, { merge: true });
-  return mapFirebaseUser(user);
+  return mapFirebaseUser(user, admin);
 };
 
 export const signUpWithEmail = async (email: string, password: string, displayName?: string) => {
@@ -74,28 +79,30 @@ export const signUpWithEmail = async (email: string, password: string, displayNa
   if (displayName) {
     await fbUpdateProfile(user, { displayName });
   }
-  // Save to Firestore
+  const admin = isAdminEmail(user.email);
   await setDoc(doc(db, "users", user.uid), {
     id: user.uid,
     email: user.email,
     displayName: displayName || user.email?.split("@")[0],
     photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${(user.email || "user").split("@")[0]}`,
-    isAdmin: false,
+    isAdmin: admin,
     isBanned: false,
     createdAt: new Date().toISOString(),
     lastLogin: new Date().toISOString(),
   }, { merge: true });
-  return mapFirebaseUser(user);
+  return mapFirebaseUser(user, admin);
 };
 
 export const signInWithEmail = async (email: string, password: string) => {
   if (!auth) throw new Error("Firebase not configured");
   const result = await signInWithEmailAndPassword(auth, email, password);
+  const admin = isAdminEmail(result.user.email);
   // Update last login
   await setDoc(doc(db, "users", result.user.uid), {
+    isAdmin: admin,
     lastLogin: new Date().toISOString(),
   }, { merge: true });
-  return mapFirebaseUser(result.user);
+  return mapFirebaseUser(result.user, admin);
 };
 
 export const signOutFirebase = async () => {
@@ -104,8 +111,17 @@ export const signOutFirebase = async () => {
 
 export const onAuthChange = (callback: (user: any | null) => void) => {
   if (!auth) return () => {};
-  return onAuthStateChanged(auth, (firebaseUser) => {
-    callback(firebaseUser ? mapFirebaseUser(firebaseUser) : null);
+  return onAuthStateChanged(auth, async (firebaseUser) => {
+    if (!firebaseUser) { callback(null); return; }
+    // Check Firestore for admin status
+    let admin = isAdminEmail(firebaseUser.email);
+    if (db) {
+      try {
+        const snap = await getDoc(doc(db, "users", firebaseUser.uid));
+        if (snap.exists() && snap.data().isAdmin === true) admin = true;
+      } catch {}
+    }
+    callback(mapFirebaseUser(firebaseUser, admin));
   });
 };
 
@@ -150,13 +166,14 @@ export const listenToCollection = (colName: string, callback: (items: any[]) => 
 
 // ========== HELPERS ==========
 
-function mapFirebaseUser(user: FirebaseUser) {
+function mapFirebaseUser(user: FirebaseUser, adminOverride?: boolean) {
   return {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL,
     emailVerified: user.emailVerified,
+    isAdmin: !!adminOverride,
     providerData: user.providerData.map(p => ({
       providerId: p.providerId,
       email: p.email,
