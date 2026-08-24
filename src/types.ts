@@ -158,6 +158,21 @@ export interface AIChatMessage {
   };
 }
 
+export interface PinReport {
+  id: string;
+  pinId: string;
+  pinTitle?: string;
+  pinImage?: string;
+  reporterId: string;
+  reporterName?: string;
+  reason: string;
+  description?: string;
+  status: "pending" | "reviewed" | "resolved" | "dismissed";
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
 export enum Tab {
   EXPLORE = "explore",
   BOARDS = "boards",
