@@ -8,7 +8,8 @@
     "build": "npm run lint && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "npm run build && node dist/server.cjs",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "postinstall-hint": "echo Install yt-dlp: pip install yt-dlp"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
@@ -17,6 +18,8 @@
     "@tailwindcss/vite": "^4.1.14",
     "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^5.0.4",
+    "axios": "^1.19.0",
+    "cheerio": "^1.2.0",
     "dotenv": "^17.2.3",
     "esbuild": "^0.25.0",
     "express": "^4.21.2",

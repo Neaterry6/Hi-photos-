@@ -53,3 +53,17 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* Hi Photos polish 2026 */
+.pin-card-hover {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+}
+.pin-card-hover:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px -12px rgba(0,0,0,0.25);
+}
+
+/* Smooth dark mode transitions */
+html, body, #root {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}

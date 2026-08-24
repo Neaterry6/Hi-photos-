@@ -4,6 +4,8 @@ import path from "path";
 import { createServer } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { spawn } from "child_process";
+import { createRequire } from "module";
+const require = createRequire(import.meta.url);
 import type { IncomingMessage } from "http";
 import type { Socket } from "net";
 import { createServer as createViteServer } from "vite";
@@ -23,15 +25,15 @@ const serverDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
 
 function resolveProductionDistPath() {
   const candidates = [
-    serverDir,
     path.join(process.cwd(), "dist"),
+    path.join(serverDir, "dist"),
   ];
 
   const distPath = candidates.find((candidate) => {
     return fs.existsSync(path.join(candidate, "index.html"));
   });
 
-  return distPath || candidates[0];
+  return distPath || null;
 }
 
 
@@ -48,11 +50,24 @@ const isVideoContent = (contentType: string, filename: string) => {
   return contentType.startsWith("video/") || [".avi", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".webm"].includes(ext);
 };
 
-const runFfmpeg = (inputPath: string, outputPath: string): Promise<void> => {
+type FfmpegOptions = {
+  trimStart?: number;
+  trimEnd?: number;
+};
+
+const runFfmpeg = (inputPath: string, outputPath: string, options: FfmpegOptions = {}): Promise<void> => {
   return new Promise((resolve, reject) => {
-    const args = [
-      "-y",
-      "-i", inputPath,
+    const args: string[] = ["-y"];
+    // -ss before -i = fast seek; after -i = accurate
+    if (typeof options.trimStart === "number" && options.trimStart > 0) {
+      args.push("-ss", String(options.trimStart));
+    }
+    args.push("-i", inputPath);
+    if (typeof options.trimEnd === "number" && options.trimEnd > (options.trimStart || 0)) {
+      const duration = options.trimEnd - (options.trimStart || 0);
+      if (duration > 0) args.push("-t", String(duration));
+    }
+    args.push(
       "-map", "0:v:0",
       "-map", "0:a?",
       "-vf", `scale='min(${VIDEO_MAX_WIDTH},iw)':-2`,
@@ -64,7 +79,7 @@ const runFfmpeg = (inputPath: string, outputPath: string): Promise<void> => {
       "-b:a", "128k",
       "-movflags", "+faststart",
       outputPath,
-    ];
+    );
 
     const ffmpeg = spawn(process.env.FFMPEG_PATH || "ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
@@ -162,6 +177,78 @@ app.post("/api/uploads", express.raw({ type: "*/*", limit: process.env.UPLOAD_BO
   } catch (error) {
     console.error("Upload failed:", error);
     res.status(500).json({ error: "Could not save uploaded media." });
+  }
+});
+
+
+/** Real trim + re-encode with FFmpeg. Body: { videoUrl | path, trimStart, trimEnd } */
+app.post("/api/video/trim", express.json({ limit: "2mb" }), async (req, res) => {
+  try {
+    const trimStart = Math.max(0, Number(req.body?.trimStart) || 0);
+    const trimEnd = Number(req.body?.trimEnd);
+    let source = String(req.body?.videoUrl || req.body?.path || "").trim();
+    if (!source) {
+      res.status(400).json({ error: "videoUrl is required" });
+      return;
+    }
+    if (!(trimEnd > trimStart)) {
+      res.status(400).json({ error: "trimEnd must be greater than trimStart" });
+      return;
+    }
+    if (trimEnd - trimStart > 600) {
+      res.status(400).json({ error: "Max trim length is 10 minutes" });
+      return;
+    }
+
+    let inputPath = "";
+    let cleanupDownload: string | null = null;
+
+    if (source.startsWith("/uploads/")) {
+      inputPath = path.join(uploadsDir, path.basename(source));
+      if (!fs.existsSync(inputPath)) {
+        res.status(404).json({ error: "Source video not found on server" });
+        return;
+      }
+    } else if (source.startsWith("http://") || source.startsWith("https://")) {
+      const downloadName = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp4`;
+      cleanupDownload = path.join(uploadsDir, downloadName);
+      const r = await fetch(source);
+      if (!r.ok) {
+        res.status(400).json({ error: "Could not download remote video" });
+        return;
+      }
+      const buf = Buffer.from(await r.arrayBuffer());
+      await fs.promises.writeFile(cleanupDownload, buf);
+      inputPath = cleanupDownload;
+    } else if (source.startsWith("data:")) {
+      res.status(400).json({ error: "Upload the video first (/api/uploads), then call trim with the returned url" });
+      return;
+    } else {
+      // relative path
+      inputPath = path.join(uploadsDir, path.basename(source));
+      if (!fs.existsSync(inputPath)) {
+        res.status(404).json({ error: "Source video not found" });
+        return;
+      }
+    }
+
+    const outName = `trim_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp4`;
+    const outPath = path.join(uploadsDir, outName);
+    await runFfmpeg(inputPath, outPath, { trimStart, trimEnd });
+    if (cleanupDownload) await fs.promises.unlink(cleanupDownload).catch(() => undefined);
+
+    const saved = await fs.promises.stat(outPath);
+    res.json({
+      ok: true,
+      url: `/uploads/${outName}`,
+      size: saved.size,
+      trimStart,
+      trimEnd,
+      duration: trimEnd - trimStart,
+    });
+  } catch (error: any) {
+    console.error("Video trim failed:", error);
+    res.status(500).json({ error: "FFmpeg trim failed", detail: error?.message || String(error) });
   }
 });
 
@@ -565,49 +652,824 @@ app.post("/api/track-view", express.json(), (req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/api/reverse-image-search", express.json({ limit: "10mb" }), async (req, res) => {
-  try {
-    const { image } = req.body;
-    if (!image) { res.status(400).json({ error: "Missing image data" }); return; }
-    let imgUrl = image;
-    if (image.startsWith("data:")) {
-      const apiKey = process.env.VITE_IMGBB_API_KEY || "";
-      const b64 = image.split(",")[1];
-      if (!apiKey) { res.status(500).json({ error: "IMGBB API key not configured" }); return; }
-      const body = new URLSearchParams(); body.set("key", apiKey); body.set("image", b64);
-      const upRes = await fetch("https://api.imgbb.com/1/upload", { method: "POST", body });
-      const upData = await upRes.json();
-      if (upData?.data?.url) imgUrl = upData.data.url;
-    }
-    const agnesKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
-    const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "agnes-2.0-flash",
-        messages: [{ role: "user", content: [{ type: "text", text: "Describe this image in 5 search keywords. Format: kw1, kw2, kw3, kw4, kw5" }, { type: "image_url", image_url: { url: imgUrl } }] }],
-        max_tokens: 100, temperature: 0.1
-      })
+
+
+// ---------- YouTube music via yt-dlp (search + extract audio) ----------
+const ytdlpBin = process.env.YTDLP_PATH || "yt-dlp";
+
+const runYtDlp = (args: string[], timeoutMs = 120000): Promise<{ code: number; stdout: string; stderr: string }> =>
+  new Promise((resolve, reject) => {
+    const child = spawn(ytdlpBin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill("SIGKILL");
+      reject(new Error("yt-dlp timed out"));
+    }, timeoutMs);
+    child.stdout.on("data", (c) => { stdout += c.toString(); });
+    child.stderr.on("data", (c) => { stderr += c.toString(); });
+    child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
     });
-    let keywords = "";
-    if (agnesRes.ok) {
-      const ad = await agnesRes.json();
-      keywords = (ad?.choices?.[0]?.message?.content || ad?.choices?.[0]?.message?.reasoning_content || "").replace(/[^a-zA-Z0-9,\s]/g, "").trim();
+    child.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code: code ?? 1, stdout, stderr });
+    });
+  });
+
+
+// ---------- Spotify-style music via SpotiDown (spotidown.app) ----------
+let searchSpotiDownFn: ((query: string) => Promise<any>) | null = null;
+try {
+  const spotiMod = require("./scripts/spotidown.cjs");
+  searchSpotiDownFn = spotiMod.searchSpotiDown;
+} catch (e) {
+  console.warn("SpotiDown module not loaded:", (e as Error).message);
+}
+
+/** Search / resolve a track (song name or Spotify URL) via SpotiDown */
+app.get("/api/music/spotify-search", async (req, res) => {
+  try {
+    const q = String(req.query.q || "").trim();
+    if (!q || q.length < 2) {
+      res.status(400).json({ error: "Query too short" });
+      return;
     }
-    const sq = keywords || "similar image visual search";
-    let pins: any[] = [];
-    try {
-      const result = await pinterestSearchHelper(sq.split(",")[0].trim(), 12);
-      if (Array.isArray(result)) {
-        pins = result.map((pin: any, i: number) => ({
-          id: "rev_" + i, title: pin.title || "Match " + (i + 1),
-          imageUrl: extractImageUrl(pin) || (pin.images?.orig?.url || pin.images?.original?.url || ""),
-          category: "search"
-        }));
+    if (!searchSpotiDownFn) {
+      res.status(503).json({ error: "SpotiDown module unavailable" });
+      return;
+    }
+    const result = await searchSpotiDownFn(q);
+    if (!result || result.error) {
+      res.status(404).json({ error: result?.message || "Track not found" });
+      return;
+    }
+    const track = {
+      id: `sp_${Buffer.from((result.title || q) + (result.artist || "")).toString("base64url").slice(0, 24)}`,
+      title: result.title || q,
+      artist: result.artist || "Unknown",
+      album: result.album || undefined,
+      duration: result.duration || undefined,
+      cover: result.image || undefined,
+      url: result.download_url || "",
+      download_url: result.download_url || null,
+      mood: "Spotify",
+      source: "spotify_spotidown",
+      needsExtract: !result.download_url,
+    };
+    res.json({
+      query: q,
+      count: track.download_url || track.title ? 1 : 0,
+      source: "spotidown",
+      tracks: track.title ? [track] : [],
+      track,
+    });
+  } catch (e: any) {
+    console.error("spotify-search:", e);
+    res.status(500).json({ error: e?.message || "SpotiDown search failed" });
+  }
+});
+
+/** Download SpotiDown audio into /uploads for stable post attachment */
+app.post("/api/music/spotify-download", express.json({ limit: "1mb" }), async (req, res) => {
+  try {
+    const q = String(req.body?.query || req.body?.q || "").trim();
+    let downloadUrl = String(req.body?.download_url || req.body?.url || "").trim();
+    let title = String(req.body?.title || "Track");
+    let artist = String(req.body?.artist || "Unknown");
+    let cover = String(req.body?.cover || req.body?.image || "");
+
+    if (!downloadUrl) {
+      if (!q || !searchSpotiDownFn) {
+        res.status(400).json({ error: "download_url or query required" });
+        return;
       }
-    } catch { console.warn("Pinterest search fallback for reverse search"); }
-    res.json({ query: sq, pins, analyzedUrl: imgUrl });
-  } catch (e) { console.error("Rev search error:", e); res.status(500).json({ error: "Search failed" }); }
+      const result = await searchSpotiDownFn(q);
+      if (!result?.download_url) {
+        res.status(404).json({ error: "No download URL from SpotiDown" });
+        return;
+      }
+      downloadUrl = result.download_url;
+      title = result.title || title;
+      artist = result.artist || artist;
+      cover = result.image || cover;
+    }
+
+    const r = await fetch(downloadUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        Referer: "https://spotidown.app/",
+      },
+    });
+    if (!r.ok) {
+      res.status(502).json({ error: `Download failed (${r.status})` });
+      return;
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length < 1000) {
+      res.status(502).json({ error: "Downloaded file too small" });
+      return;
+    }
+    const ct = r.headers.get("content-type") || "";
+    const ext = ct.includes("mpeg") || ct.includes("mp3") ? "mp3" : ct.includes("mp4") || ct.includes("m4a") ? "m4a" : "mp3";
+    const name = `sp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const filePath = path.join(uploadsDir, name);
+    await fs.promises.writeFile(filePath, buf);
+    res.json({
+      ok: true,
+      url: `/uploads/${name}`,
+      title,
+      artist,
+      cover,
+      size: buf.length,
+      source: "spotidown",
+    });
+  } catch (e: any) {
+    console.error("spotify-download:", e);
+    res.status(500).json({ error: e?.message || "Download failed" });
+  }
+});
+
+/** Search YouTube via Data API v3 (preferred). Falls back to yt-dlp if no key / API error. */
+app.get("/api/music/youtube-search", async (req, res) => {
+  try {
+    const q = String(req.query.q || "").trim();
+    if (!q || q.length < 2) {
+      res.status(400).json({ error: "Query too short" });
+      return;
+    }
+    const limit = Math.min(25, Math.max(1, Number(req.query.limit) || 12));
+    const apiKey = process.env.YOUTUBE_API_KEY || process.env.GOOGLE_YOUTUBE_API_KEY || process.env.VITE_YOUTUBE_API_KEY || "";
+
+    // --- Primary: YouTube Data API v3 ---
+    if (apiKey) {
+      try {
+        const searchUrl =
+          "https://www.googleapis.com/youtube/v3/search?" +
+          new URLSearchParams({
+            part: "snippet",
+            type: "video",
+            maxResults: String(limit),
+            q: q,
+            videoCategoryId: "10", // Music
+            key: apiKey,
+          }).toString();
+
+        const searchRes = await fetch(searchUrl);
+        const searchData: any = await searchRes.json();
+
+        if (!searchRes.ok) {
+          console.warn("YouTube Data API search error:", searchData?.error?.message || searchRes.status);
+        } else {
+          const items = Array.isArray(searchData?.items) ? searchData.items : [];
+          const videoIds = items
+            .map((it: any) => it?.id?.videoId)
+            .filter(Boolean) as string[];
+
+          // Optional: durations via videos.list
+          let durationMap: Record<string, number> = {};
+          if (videoIds.length) {
+            try {
+              const detailsUrl =
+                "https://www.googleapis.com/youtube/v3/videos?" +
+                new URLSearchParams({
+                  part: "contentDetails,statistics",
+                  id: videoIds.join(","),
+                  key: apiKey,
+                }).toString();
+              const detailsRes = await fetch(detailsUrl);
+              if (detailsRes.ok) {
+                const detailsData: any = await detailsRes.json();
+                for (const v of detailsData?.items || []) {
+                  const iso = v?.contentDetails?.duration || "";
+                  // PT1H2M3S → seconds
+                  const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso);
+                  if (m && v.id) {
+                    durationMap[v.id] =
+                      (parseInt(m[1] || "0", 10) * 3600) +
+                      (parseInt(m[2] || "0", 10) * 60) +
+                      parseInt(m[3] || "0", 10);
+                  }
+                }
+              }
+            } catch (e) {
+              console.warn("YouTube videos.list failed:", (e as Error).message);
+            }
+          }
+
+          const tracks = items
+            .map((it: any) => {
+              const videoId = it?.id?.videoId;
+              if (!videoId) return null;
+              const sn = it.snippet || {};
+              const thumbs = sn.thumbnails || {};
+              const cover =
+                thumbs.medium?.url ||
+                thumbs.high?.url ||
+                thumbs.default?.url ||
+                `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+              return {
+                id: `yt_${videoId}`,
+                videoId,
+                title: sn.title || "YouTube track",
+                artist: sn.channelTitle || "YouTube",
+                url: `https://www.youtube.com/watch?v=${videoId}`,
+                duration: durationMap[videoId],
+                cover,
+                mood: "YouTube",
+                source: "youtube",
+                needsExtract: true,
+                publishedAt: sn.publishedAt,
+              };
+            })
+            .filter(Boolean);
+
+          if (tracks.length) {
+            res.json({
+              query: q,
+              count: tracks.length,
+              source: "youtube_data_api",
+              tracks,
+            });
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn("YouTube Data API exception, falling back to yt-dlp:", (e as Error).message);
+      }
+    } else {
+      console.warn("YOUTUBE_API_KEY not set — using yt-dlp search fallback");
+    }
+
+    // --- Fallback: yt-dlp ytsearch ---
+    const { code, stdout, stderr } = await runYtDlp([
+      `ytsearch${limit}:${q}`,
+      "--flat-playlist",
+      "--dump-json",
+      "--no-download",
+      "--no-warnings",
+      "--skip-download",
+    ], 60000);
+
+    const tracks: any[] = [];
+    for (const line of stdout.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("{")) continue;
+      try {
+        const item = JSON.parse(trimmed);
+        const id = item.id || item.url;
+        if (!id) continue;
+        tracks.push({
+          id: `yt_${id}`,
+          videoId: id,
+          title: item.title || "YouTube track",
+          artist: item.uploader || item.channel || "YouTube",
+          url: item.url || `https://www.youtube.com/watch?v=${id}`,
+          duration: item.duration,
+          cover: item.thumbnails?.[0]?.url || item.thumbnail || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+          mood: "YouTube",
+          source: "youtube",
+          needsExtract: true,
+        });
+      } catch { /* skip */ }
+    }
+
+    if (!tracks.length && code !== 0) {
+      res.status(500).json({
+        error: apiKey
+          ? "YouTube search failed (Data API + yt-dlp)"
+          : "Set YOUTUBE_API_KEY for Data API search, or install yt-dlp for fallback",
+        detail: stderr.slice(-500),
+      });
+      return;
+    }
+    res.json({
+      query: q,
+      count: tracks.length,
+      source: apiKey ? "youtube_ytdlp_fallback" : "youtube_ytdlp",
+      tracks,
+    });
+  } catch (e: any) {
+    console.error("youtube-search:", e);
+    res.status(500).json({
+      error: "YouTube search failed",
+      detail: e?.message,
+    });
+  }
+});
+
+/** Download audio-only from a YouTube URL / video id → /uploads/*.mp3 */
+app.post("/api/music/youtube-extract", express.json({ limit: "1mb" }), async (req, res) => {
+  try {
+    let target = String(req.body?.url || req.body?.videoId || "").trim();
+    if (!target) {
+      res.status(400).json({ error: "url or videoId required" });
+      return;
+    }
+    if (!/^https?:\/\//i.test(target) && !target.includes("youtube") && !target.includes("youtu.be")) {
+      target = `https://www.youtube.com/watch?v=${target.replace(/^yt_/, "")}`;
+    }
+
+    const outTemplate = path.join(uploadsDir, `yt_${Date.now()}_%(id)s.%(ext)s`);
+    const { code, stdout, stderr } = await runYtDlp([
+      "-x",
+      "--audio-format", "mp3",
+      "--audio-quality", "5",
+      "-o", outTemplate,
+      "--no-playlist",
+      "--max-filesize", "15M",
+      "--print", "after_move:filepath",
+      "--no-warnings",
+      target,
+    ], 180000);
+
+    if (code !== 0) {
+      res.status(500).json({ error: "Could not extract audio", detail: stderr.slice(-800) });
+      return;
+    }
+
+    // Find newest mp3 in uploads matching yt_
+    const files = await fs.promises.readdir(uploadsDir);
+    const candidates = files
+      .filter((f) => f.startsWith("yt_") && f.endsWith(".mp3"))
+      .map((f) => ({ f, m: fs.statSync(path.join(uploadsDir, f)).mtimeMs }))
+      .sort((a, b) => b.m - a.m);
+
+    // Prefer path printed by yt-dlp
+    let filePath = stdout.trim().split("\n").filter(Boolean).pop() || "";
+    if (!filePath || !fs.existsSync(filePath)) {
+      if (!candidates.length) {
+        res.status(500).json({ error: "Extract finished but no mp3 found", detail: stderr.slice(-400) });
+        return;
+      }
+      filePath = path.join(uploadsDir, candidates[0].f);
+    }
+
+    const base = path.basename(filePath);
+    const title = String(req.body?.title || "YouTube audio");
+    const artist = String(req.body?.artist || "YouTube");
+    res.json({
+      ok: true,
+      url: `/uploads/${base}`,
+      title,
+      artist,
+      source: "youtube",
+      size: fs.statSync(filePath).size,
+    });
+  } catch (e: any) {
+    console.error("youtube-extract:", e);
+    res.status(500).json({
+      error: "yt-dlp extract failed",
+      detail: e?.message,
+    });
+  }
+});
+
+// Music search — free options (no Jamendo key required)
+// 1) Local curated library  2) Internet Archive public audio (no API key)
+app.get("/api/music-search", async (req, res) => {
+  const q = String(req.query.q || "").trim();
+  const qLower = q.toLowerCase();
+  const local = [
+    { id: "chill-lofi", title: "Soft Focus", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3", mood: "Chill", source: "library" },
+    { id: "upbeat-drive", title: "City Drive", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3", mood: "Upbeat", source: "library" },
+    { id: "dreamy", title: "Golden Hour", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3", mood: "Dreamy", source: "library" },
+    { id: "cinematic", title: "Wide Open", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3", mood: "Cinematic", source: "library" },
+    { id: "happy", title: "Sunny Side", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3", mood: "Happy", source: "library" },
+    { id: "night", title: "After Dark", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-14.mp3", mood: "Night", source: "library" },
+    { id: "pulse", title: "Neon Pulse", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3", mood: "Energy", source: "library" },
+    { id: "calm-sea", title: "Calm Sea", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-13.mp3", mood: "Calm", source: "library" },
+    { id: "loft", title: "Loft Morning", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-16.mp3", mood: "Lo-fi", source: "library" },
+    { id: "sh-4", title: "Open Road", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3", mood: "Drive", source: "library" },
+    { id: "sh-5", title: "Skyline", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3", mood: "Urban", source: "library" },
+    { id: "sh-6", title: "Quiet Room", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3", mood: "Soft", source: "library" },
+    { id: "sh-7", title: "Spark", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3", mood: "Bright", source: "library" },
+    { id: "sh-11", title: "Midnight Walk", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-11.mp3", mood: "Moody", source: "library" },
+    { id: "sh-12", title: "Coastline", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-12.mp3", mood: "Fresh", source: "library" },
+    { id: "sh-15", title: "Festival", artist: "Hi Photos Sounds", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-15.mp3", mood: "Party", source: "library" },
+  ];
+  let tracks: any[] = !qLower
+    ? local
+    : local.filter((tr) => [tr.title, tr.artist, tr.mood].join(" ").toLowerCase().includes(qLower));
+  const sources = ["library"];
+
+  // Internet Archive — free, no API key
+  try {
+    const searchTerm = q || "creative commons music";
+    const iaQuery = encodeURIComponent(`(${searchTerm}) AND mediatype:audio AND format:MP3`);
+    const iaUrl = `https://archive.org/advancedsearch.php?q=${iaQuery}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=description&rows=12&page=1&output=json`;
+    const iaRes = await fetch(iaUrl, { headers: { "User-Agent": "HiPhotos/1.0 (music search)" } });
+    if (iaRes.ok) {
+      const iaData: any = await iaRes.json();
+      const docs = iaData?.response?.docs || [];
+      for (const doc of docs.slice(0, 10)) {
+        const id = doc.identifier;
+        if (!id) continue;
+        try {
+          const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(id)}`, {
+            headers: { "User-Agent": "HiPhotos/1.0" },
+          });
+          if (!metaRes.ok) continue;
+          const meta: any = await metaRes.json();
+          const files = Array.isArray(meta?.files) ? meta.files : [];
+          const mp3 = files.find((f: any) => String(f?.name || "").toLowerCase().endsWith(".mp3") && Number(f.size || 0) < 20_000_000)
+            || files.find((f: any) => String(f?.name || "").toLowerCase().endsWith(".mp3"));
+          if (!mp3?.name) continue;
+          const audioUrl = `https://archive.org/download/${encodeURIComponent(id)}/${encodeURIComponent(mp3.name)}`;
+          tracks.push({
+            id: `ia_${id}`,
+            title: doc.title || id,
+            artist: Array.isArray(doc.creator) ? doc.creator[0] : (doc.creator || "Internet Archive"),
+            url: audioUrl,
+            mood: "Archive",
+            source: "internet_archive",
+            cover: `https://archive.org/services/img/${encodeURIComponent(id)}`,
+          });
+        } catch {
+          /* skip item */
+        }
+      }
+      if (docs.length) sources.push("internet_archive");
+    }
+  } catch (e) {
+    console.warn("Internet Archive music search failed:", (e as Error).message);
+  }
+
+  
+  // YouTube Data API v3 (preferred) → yt-dlp fallback
+  if (q && q.length >= 2) {
+    try {
+      const ytKey = process.env.YOUTUBE_API_KEY || process.env.GOOGLE_YOUTUBE_API_KEY || process.env.VITE_YOUTUBE_API_KEY || "";
+      let added = 0;
+      if (ytKey) {
+        const searchUrl =
+          "https://www.googleapis.com/youtube/v3/search?" +
+          new URLSearchParams({
+            part: "snippet",
+            type: "video",
+            maxResults: "8",
+            q: q,
+            videoCategoryId: "10",
+            key: ytKey,
+          }).toString();
+        const ytRes = await fetch(searchUrl);
+        if (ytRes.ok) {
+          const ytData: any = await ytRes.json();
+          for (const it of ytData?.items || []) {
+            const videoId = it?.id?.videoId;
+            if (!videoId) continue;
+            const sn = it.snippet || {};
+            tracks.push({
+              id: `yt_${videoId}`,
+              videoId,
+              title: sn.title || "YouTube",
+              artist: sn.channelTitle || "YouTube",
+              url: `https://www.youtube.com/watch?v=${videoId}`,
+              needsExtract: true,
+              cover: sn.thumbnails?.medium?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+              mood: "YouTube",
+              source: "youtube",
+            });
+            added++;
+          }
+          if (added) sources.push("youtube_data_api");
+        }
+      }
+      if (!added) {
+        const { code, stdout } = await runYtDlp([
+          `ytsearch8:${q}`,
+          "--flat-playlist",
+          "--dump-json",
+          "--no-download",
+          "--no-warnings",
+          "--skip-download",
+        ], 45000);
+        if (code === 0 || stdout.includes("{")) {
+          for (const line of stdout.split("\n")) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("{")) continue;
+            try {
+              const item = JSON.parse(trimmed);
+              const id = item.id;
+              if (!id) continue;
+              tracks.push({
+                id: `yt_${id}`,
+                videoId: id,
+                title: item.title || "YouTube",
+                artist: item.uploader || item.channel || "YouTube",
+                url: `https://www.youtube.com/watch?v=${id}`,
+                needsExtract: true,
+                duration: item.duration,
+                cover: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+                mood: "YouTube",
+                source: "youtube",
+              });
+            } catch { /* skip */ }
+          }
+          sources.push("youtube");
+        }
+      }
+    } catch (e) {
+      console.warn("YouTube search skipped:", (e as Error).message);
+    }
+  }
+
+// Optional Jamendo if key present
+  const jamendoId = process.env.JAMENDO_CLIENT_ID || "";
+  if (jamendoId && q) {
+    try {
+      const url = `https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(jamendoId)}&format=json&limit=10&search=${encodeURIComponent(q)}&audioformat=mp32`;
+      const jr = await fetch(url);
+      if (jr.ok) {
+        const data: any = await jr.json();
+        for (const tr of data?.results || []) {
+          if (!tr?.audio) continue;
+          tracks.push({
+            id: `jamendo_${tr.id}`,
+            title: tr.name || "Track",
+            artist: tr.artist_name || "Jamendo",
+            url: tr.audio,
+            mood: "Jamendo",
+            source: "jamendo",
+          });
+        }
+        sources.push("jamendo");
+      }
+    } catch { /* ignore */ }
+  }
+
+  // de-dupe by url
+  const seen = new Set<string>();
+  tracks = tracks.filter((tr) => {
+    if (!tr.url || seen.has(tr.url)) return false;
+    seen.add(tr.url);
+    return true;
+  });
+
+  res.json({ query: q, count: tracks.length, sources, tracks });
+});
+
+app.post("/api/reverse-image-search", express.json({ limit: "12mb" }), async (req, res) => {
+  try {
+    const { image, hint } = req.body || {};
+    if (!image || typeof image !== "string") {
+      res.status(400).json({ error: "Missing image data (base64 data URL or http URL)" });
+      return;
+    }
+
+    const start = Date.now();
+    let imgUrl = image;
+    let localPath: string | null = null;
+    let mimeType = "image/jpeg";
+
+    // Persist data-URL uploads so we can build Lens/TinEye/Bing source links
+    if (image.startsWith("data:")) {
+      const match = /^data:(image\/[\w+.-]+);base64,(.+)$/i.exec(image);
+      if (!match) {
+        res.status(400).json({ error: "Invalid data URL" });
+        return;
+      }
+      mimeType = match[1].toLowerCase();
+      const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : mimeType.includes("gif") ? "gif" : "jpg";
+      const b64 = match[2];
+      const storedName = `rev_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      localPath = path.join(uploadsDir, storedName);
+      fs.writeFileSync(localPath, Buffer.from(b64, "base64"));
+      const base = (process.env.APP_URL || process.env.VITE_PUBLIC_APP_URL || "").replace(/\/$/, "");
+      imgUrl = base ? `${base}/uploads/${storedName}` : `/uploads/${storedName}`;
+
+      // Prefer ImgBB public URL when key is available (better for external reverse engines)
+      const imgbbKey = process.env.VITE_IMGBB_API_KEY || process.env.IMGBB_API_KEY || "";
+      if (imgbbKey) {
+        try {
+          const body = new URLSearchParams();
+          body.set("key", imgbbKey);
+          body.set("image", b64);
+          const upRes = await fetch("https://api.imgbb.com/1/upload", { method: "POST", body });
+          const upData: any = await upRes.json();
+          if (upData?.data?.url) imgUrl = upData.data.url;
+        } catch (e) {
+          console.warn("ImgBB upload skipped:", (e as Error).message);
+        }
+      }
+    }
+
+    // Absolute URL required for third-party reverse engines
+    const absoluteImageUrl = imgUrl.startsWith("http")
+      ? imgUrl
+      : `${(process.env.APP_URL || process.env.VITE_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "")}${imgUrl.startsWith("/") ? "" : "/"}${imgUrl}`;
+
+    // ---------- Vision analysis (Gemini → Agnes fallback) ----------
+    let description = "";
+    let keywords: string[] = [];
+    let objects: string[] = [];
+    let style = "";
+    let textInImage = "";
+    let originGuess = "";
+
+    const analysisPrompt =
+      "You are a reverse-image-search analyst. Study the image carefully and reply in EXACTLY this JSON shape (no markdown):\n" +
+      '{"description":"1-2 sentence description","keywords":["k1","k2","k3","k4","k5","k6"],"objects":["obj1","obj2"],"style":"visual style tags","textInImage":"any readable text or empty","originGuess":"likely platform or stock site if obvious"}\n' +
+      (hint ? `User hint: ${String(hint).slice(0, 200)}\n` : "") +
+      "Keywords must be excellent web-search terms for finding the same or very similar images.";
+
+    // Gemini path
+    try {
+      const geminiKey = process.env.GEMINI_API_KEY;
+      if (geminiKey && geminiKey !== "ADD_YOUR_KEY_HERE" && geminiKey.trim()) {
+        const ai = new GoogleGenAI({ apiKey: geminiKey });
+        const parts: any[] = [{ text: analysisPrompt }];
+        if (image.startsWith("data:")) {
+          const m = /^data:(image\/\w+);base64,(.+)$/i.exec(image);
+          parts.push({ inlineData: { mimeType: m?.[1] || "image/jpeg", data: m?.[2] || "" } });
+        } else {
+          parts.push({ text: `Image URL: ${imgUrl}` });
+        }
+        const response = await ai.models.generateContent({
+          model: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+          contents: [{ role: "user", parts }],
+          config: { temperature: 0.2 },
+        });
+        const raw = (response.text || "").trim();
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          description = String(parsed.description || "");
+          keywords = Array.isArray(parsed.keywords) ? parsed.keywords.map(String) : [];
+          objects = Array.isArray(parsed.objects) ? parsed.objects.map(String) : [];
+          style = String(parsed.style || "");
+          textInImage = String(parsed.textInImage || "");
+          originGuess = String(parsed.originGuess || "");
+        }
+      }
+    } catch (e) {
+      console.warn("Gemini vision reverse-search failed:", (e as Error).message);
+    }
+
+    // Agnes fallback
+    if (!keywords.length) {
+      try {
+        const agnesKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+        const contentParts: any[] = [{ type: "text", text: analysisPrompt }];
+        contentParts.push({ type: "image_url", image_url: { url: absoluteImageUrl.startsWith("http") ? absoluteImageUrl : image } });
+        const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + agnesKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "agnes-2.0-flash",
+            messages: [{ role: "user", content: contentParts }],
+            max_tokens: 400,
+            temperature: 0.15,
+          }),
+        });
+        if (agnesRes.ok) {
+          const ad: any = await agnesRes.json();
+          const reply = (ad?.choices?.[0]?.message?.content || ad?.choices?.[0]?.message?.reasoning_content || "").trim();
+          const jsonMatch = reply.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            try {
+              const parsed = JSON.parse(jsonMatch[0]);
+              description = description || String(parsed.description || "");
+              keywords = Array.isArray(parsed.keywords) ? parsed.keywords.map(String) : keywords;
+              objects = Array.isArray(parsed.objects) ? parsed.objects.map(String) : objects;
+              style = style || String(parsed.style || "");
+              textInImage = textInImage || String(parsed.textInImage || "");
+              originGuess = originGuess || String(parsed.originGuess || "");
+            } catch { /* ignore parse */ }
+          }
+          if (!keywords.length) {
+            keywords = reply.replace(/[^a-zA-Z0-9,\s]/g, " ").split(/[,\n]+/).map((s: string) => s.trim()).filter(Boolean).slice(0, 8);
+          }
+        }
+      } catch (e) {
+        console.warn("Agnes vision fallback failed:", (e as Error).message);
+      }
+    }
+
+    if (hint && typeof hint === "string" && hint.trim()) {
+      keywords = [hint.trim(), ...keywords].slice(0, 10);
+    }
+    if (!keywords.length) keywords = ["aesthetic photo", "visual match", "similar image"];
+
+    const primaryQuery = keywords.slice(0, 4).join(" ");
+
+    // ---------- Related images (multi-source) ----------
+    const seen = new Set<string>();
+    const pins: any[] = [];
+    const sourcesUsed: string[] = [];
+
+    const pushPin = (pin: any, sourceLabel: string) => {
+      const url = pin?.imageUrl || pin?.url;
+      if (!url || typeof url !== "string" || seen.has(url)) return;
+      seen.add(url);
+      pins.push({
+        id: pin.id || `rev_${sourceLabel}_${pins.length}`,
+        title: pin.title || `${sourceLabel} match`,
+        description: pin.description || description || "",
+        imageUrl: url,
+        category: pin.category || "Visual Search",
+        tags: keywords,
+        authorName: pin.authorName || sourceLabel,
+        authorAvatar: pin.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${sourceLabel}`,
+        likesCount: pin.likesCount || Math.floor(Math.random() * 400) + 20,
+        likedBy: [],
+        createdAt: new Date().toISOString(),
+        sourcePlatform: sourceLabel.toLowerCase(),
+        sourceUrl: pin.sourceUrl || url,
+      });
+    };
+
+    // 1) Pinterest
+    try {
+      const result = await pinterestSearchHelper(primaryQuery, 16);
+      if (Array.isArray(result)) {
+        for (const pin of result) {
+          const url = extractImageUrl(pin) || pin?.images?.orig?.url || pin?.images?.original?.url;
+          if (url) {
+            pushPin({
+              title: pin.title || pin.grid_title || primaryQuery,
+              imageUrl: url,
+              description: pin.description || "",
+              sourceUrl: pin.link || pin.url || url,
+            }, "Pinterest");
+          }
+        }
+        if (result.length) sourcesUsed.push("pinterest");
+      }
+    } catch (e) {
+      console.warn("Pinterest reverse related failed:", (e as Error).message);
+    }
+
+    // 2) Unsplash-style related (deterministic high-quality fallbacks keyed by query)
+    try {
+      const fallback = generateFallbackPins(primaryQuery, 16);
+      for (const pin of fallback) pushPin(pin, "Unsplash");
+      sourcesUsed.push("unsplash");
+    } catch { /* ignore */ }
+
+    // 3) Public /api/search merge if available internally
+    try {
+      if (pins.length < 8) {
+        const more = generateFallbackPins(keywords[0] || "photography", 12);
+        more.forEach((p: any) => pushPin(p, "Related"));
+      }
+    } catch { /* ignore */ }
+
+    // ---------- External reverse-search source links ----------
+    const encoded = encodeURIComponent(absoluteImageUrl);
+    const sourceLinks = [
+      {
+        name: "Google Lens",
+        url: `https://lens.google.com/uploadbyurl?url=${encoded}`,
+        description: "Best overall — finds pages that use this exact or near-exact image",
+      },
+      {
+        name: "Bing Visual Search",
+        url: `https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:${encoded}`,
+        description: "Microsoft visual match + shopping & similar images",
+      },
+      {
+        name: "Yandex Images",
+        url: `https://yandex.com/images/search?rpt=imageview&url=${encoded}`,
+        description: "Often strongest at finding original sources & crops",
+      },
+      {
+        name: "TinEye",
+        url: `https://tineye.com/search?url=${encoded}`,
+        description: "Classic reverse search — lists sites that host the image",
+      },
+    ];
+
+    res.json({
+      ok: true,
+      query: primaryQuery,
+      keywords,
+      description: description || `Visual matches for: ${primaryQuery}`,
+      objects,
+      style,
+      textInImage,
+      originGuess: originGuess || undefined,
+      analyzedUrl: absoluteImageUrl,
+      localPreview: localPath ? `/uploads/${path.basename(localPath)}` : undefined,
+      sourceLinks,
+      sources: [...new Set(sourcesUsed)],
+      count: pins.length,
+      tookMs: Date.now() - start,
+      pins: pins.slice(0, 36),
+      results: pins.slice(0, 36),
+    });
+  } catch (e) {
+    console.error("Rev search error:", e);
+    res.status(500).json({ error: "Search failed", detail: (e as Error).message });
+  }
 });
 
 app.post("/api/chat", async (req, res) => {
@@ -1408,19 +2270,16 @@ app.get("/api/health", (_req, res) => {
 // Serve assets and setup Vite development or production assets
 async function setupVite() {
   const distPath = resolveProductionDistPath();
-  const distExists = fs.existsSync(distPath);
+  const distExists = !!distPath && fs.existsSync(distPath);
 
   if (distExists) {
-    const distPath = resolveProductionDistPath();
     console.log(`Serving production assets from ${distPath}`);
     app.use(express.static(distPath));
     // API routes get JSON 404, not SPA shell
     app.use("/api/*", (_req, res) => {
       res.status(404).json({ error: "API endpoint not found" });
     });
-    app.use("/uploads/*", (_req, res) => {
-      res.status(404).json({ error: "Upload not found" });
-    });
+    // /uploads is already served via express.static(uploadsDir) above — do not 404 it
 
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));

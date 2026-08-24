@@ -60,77 +60,130 @@ export default function GamesLobby({ user, currentTheme, dmContacts, onBack }: G
   if (gameView === "whack") { return <WhackMole isDark={isDark} onBack={() => setGameView("lobby")} />; }
   if (gameView === "simon") { return <SimonSays isDark={isDark} onBack={() => setGameView("lobby")} />; }
   if (gameView === "scramble") { return <WordScramble isDark={isDark} onBack={() => setGameView("lobby")} />; }
+  if (gameView === "rps") { return <RockPaperScissors isDark={isDark} onBack={() => setGameView("lobby")} />; }
   if (gameView === "tictactoe" && activeGame) {
     return <TicTacToe game={activeGame} userId={user?.id || ""} isDark={isDark} onBack={() => { setGameView("lobby"); setActiveGame(null); }} />;
   }
 
+  const soloGames = [
+    { id: "fruitslash", name: "Fruit Slash", desc: "Slice the fruit, avoid bombs", icon: Apple, color: "text-red-500", bg: "bg-red-500/10" },
+    { id: "arrowshoot", name: "Arrow Shoot", desc: "Hit the moving targets", icon: Crosshair, color: "text-green-500", bg: "bg-green-500/10" },
+    { id: "memory", name: "Memory Match", desc: "Find matching pairs", icon: Brain, color: "text-purple-500", bg: "bg-purple-500/10" },
+    { id: "whack", name: "Whack-a-Mole", desc: "Tap the moles fast", icon: Swords, color: "text-amber-500", bg: "bg-amber-500/10" },
+    { id: "simon", name: "Simon Says", desc: "Repeat the pattern", icon: Shuffle, color: "text-pink-500", bg: "bg-pink-500/10" },
+    { id: "scramble", name: "Word Scramble", desc: "Unscramble the letters", icon: Dice1, color: "text-yellow-500", bg: "bg-yellow-500/10" },
+    { id: "rps", name: "Rock Paper Scissors", desc: "Classic best of 5", icon: Target, color: "text-cyan-500", bg: "bg-cyan-500/10" },
+  ];
+
   return (
-    <div className={"rounded-2xl border overflow-hidden " + panel}>
-      <div className="px-4 py-3 border-b flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button onClick={onBack} className="p-1 cursor-pointer"><ArrowLeft size={16} /></button>
-          <span className="w-8 h-8 rounded-full bg-purple-500/10 text-purple-500 flex items-center justify-center"><Zap size={16} /></span>
-          <div><h3 className="text-xs font-black">Games</h3><p className="text-[10px] text-gray-400">Play with friends</p></div>
+    <div className={"rounded-3xl border overflow-hidden shadow-xl " + panel}>
+      <div className={"px-5 py-4 border-b flex items-center justify-between " + (isDark ? "bg-slate-900/80" : "bg-white/80")}>
+        <div className="flex items-center gap-3">
+          <button onClick={onBack} className={"p-2 rounded-full cursor-pointer transition " + (isDark ? "hover:bg-slate-800" : "hover:bg-gray-100")}>
+            <ArrowLeft size={18} />
+          </button>
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-500 text-white flex items-center justify-center shadow-lg">
+            <Zap size={20} />
+          </div>
+          <div>
+            <h3 className="text-sm font-black tracking-tight">Live Games</h3>
+            <p className="text-[11px] text-gray-400">Play solo or challenge friends · like iMessage</p>
+          </div>
         </div>
       </div>
-      <div className="p-4 max-h-[420px] overflow-y-auto">
-        <h4 className="text-[11px] font-bold mb-2">Choose a Game</h4>
-        <div className="grid grid-cols-4 gap-2 mb-4">
-          <div onClick={() => setGameView("fruitslash")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Apple size={18} className="text-red-500" /></div>
-            <p className="text-[9px] font-bold">Fruit Slash</p>
-          </div>
-          <div onClick={() => setGameView("arrowshoot")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Crosshair size={18} className="text-green-500" /></div>
-            <p className="text-[9px] font-bold">Arrow Shoot</p>
-          </div>
-          <div onClick={() => setGameView("memory")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Brain size={18} className="text-purple-500" /></div>
-            <p className="text-[9px] font-bold">Memory</p>
-          </div>
-          <div onClick={() => setGameView("whack")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Swords size={18} className="text-amber-500" /></div>
-            <p className="text-[9px] font-bold">Whack-a-Mole</p>
-          </div>
-          <div onClick={() => setGameView("simon")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Shuffle size={18} className="text-pink-500" /></div>
-            <p className="text-[9px] font-bold">Simon Says</p>
-          </div>
-          <div onClick={() => setGameView("scramble")} className={"p-2 rounded-2xl border text-center cursor-pointer hover:opacity-80 " + softPanel}>
-            <div className="flex justify-center mb-1"><Dice1 size={18} className="text-yellow-500" /></div>
-            <p className="text-[9px] font-bold">Word Scramble</p>
-          </div>
-          <div className={"p-2 rounded-2xl border text-center " + softPanel}>
-            <div className="flex justify-center mb-1"><Grid3x3 size={18} className="text-blue-500" /></div>
-            <p className="text-[9px] font-bold">Tic Tac Toe</p>
-          </div>
-          <div className={"p-2 rounded-2xl border text-center " + softPanel}>
-            <div className="flex justify-center mb-1"><Dice2 size={18} className="text-cyan-500" /></div>
-            <p className="text-[9px] font-bold">Dice Duel</p>
-          </div>
-        </div>
 
-        {invites.length > 0 && (
-          <div className="mb-4">
-            <h4 className="text-[11px] font-bold mb-2">Game Invites</h4>
-            {invites.map((inv: any) => (
-              <div key={inv.gameId} className={"p-3 rounded-xl border mb-2 flex items-center justify-between " + softPanel}>
-                <span className="text-xs font-bold">{inv.fromUserName} invited you!</span>
-                <button onClick={() => joinGame(inv)} className="px-3 py-1.5 bg-green-600 text-white text-[10px] font-bold rounded-lg cursor-pointer">Join</button>
+      <div className="p-5 max-h-[520px] overflow-y-auto space-y-6">
+        <section>
+          <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-3">Solo Games</h4>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {soloGames.map((g) => {
+              const Icon = g.icon;
+              return (
+                <button
+                  key={g.id}
+                  onClick={() => setGameView(g.id)}
+                  className={"group p-4 rounded-2xl border text-left cursor-pointer transition hover:scale-[1.02] hover:shadow-md active:scale-[0.98] " + softPanel}
+                >
+                  <div className={"w-10 h-10 rounded-xl flex items-center justify-center mb-2 " + g.bg}>
+                    <Icon size={20} className={g.color} />
+                  </div>
+                  <p className="text-xs font-bold leading-tight">{g.name}</p>
+                  <p className="text-[10px] text-gray-400 mt-0.5 line-clamp-2">{g.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section>
+          <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-3">Multiplayer · Challenge friends</h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+            {[
+              { id: "tictactoe", name: "Tic Tac Toe", emoji: "⭕", color: "from-blue-500 to-indigo-600" },
+              { id: "rps", name: "Rock Paper Scissors", emoji: "✊", color: "from-cyan-500 to-teal-600" },
+              { id: "memory", name: "Memory Duel", emoji: "🧠", color: "from-purple-500 to-fuchsia-600" },
+              { id: "scramble", name: "Word Race", emoji: "🔤", color: "from-amber-500 to-orange-600" },
+            ].map((g) => (
+              <div key={g.id} className={"rounded-2xl border overflow-hidden " + softPanel}>
+                <div className={"px-3 py-2.5 bg-gradient-to-r " + g.color + " text-white flex items-center gap-2"}>
+                  <span className="text-lg">{g.emoji}</span>
+                  <span className="text-xs font-black">{g.name}</span>
+                </div>
+                <div className="p-2 max-h-36 overflow-y-auto space-y-1.5">
+                  {dmContacts.length === 0 ? (
+                    <p className="text-[10px] text-gray-400 p-2">No DM contacts yet.</p>
+                  ) : (
+                    dmContacts.slice(0, 5).map((contact: any) => (
+                      <div key={contact.id + g.id} className={"flex items-center gap-2 p-1.5 rounded-xl " + (isDark ? "bg-slate-800/50" : "bg-white")}>
+                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-violet-400 to-pink-400 text-white text-[9px] font-bold flex items-center justify-center">
+                          {(contact.displayName || "U")[0]}
+                        </div>
+                        <span className="text-[11px] font-semibold grow truncate">{contact.displayName || contact.id}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (g.id === "tictactoe") createGame("tictactoe", contact.id, contact.displayName || "Player");
+                            else {
+                              // For non-board games: emit invite + open solo-style with friend label
+                              realtimeSocket.emit("game:invite", {
+                                gameId: "game_" + Date.now(),
+                                gameType: g.id,
+                                fromUserId: user?.id,
+                                fromUserName: user?.displayName || "Player",
+                                toUserId: contact.id,
+                              });
+                              setGameView(g.id === "rps" ? "rps" : g.id === "memory" ? "memory" : g.id === "scramble" ? "scramble" : "tictactoe");
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-[9px] font-black text-white bg-black/80 hover:bg-black cursor-pointer"
+                        >
+                          Invite
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             ))}
           </div>
-        )}
+        </section>
 
-        <h4 className="text-[11px] font-bold mb-2">Challenge a Friend</h4>
-        {dmContacts.map((contact: any) => (
-          <div key={contact.id} className={"p-3 rounded-xl border mb-1 flex items-center gap-3 " + softPanel}>
-            <span className="text-xs font-bold grow truncate">{contact.displayName || contact.id}</span>
-            <button onClick={() => createGame("tictactoe", contact.id, contact.displayName || "Player")}
-              className="px-3 py-1.5 bg-blue-600 text-white text-[10px] font-bold rounded-lg cursor-pointer">Play</button>
-          </div>
-        ))}
-        {dmContacts.length === 0 && <p className="text-[10px] text-gray-400">No DM contacts yet. Start a chat first.</p>}
+        {invites.length > 0 && (
+          <section>
+            <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-3">Incoming Invites</h4>
+            {invites.map((inv: any) => (
+              <div key={inv.gameId} className={"p-3.5 rounded-2xl border mb-2 flex items-center justify-between " + softPanel}>
+                <div>
+                  <p className="text-xs font-bold">{inv.fromUserName || "Someone"}</p>
+                  <p className="text-[10px] text-gray-400">wants to play {inv.gameType || "a game"}</p>
+                </div>
+                <button onClick={() => joinGame(inv)} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold rounded-xl cursor-pointer transition">
+                  Accept
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
       </div>
     </div>
   );
@@ -487,6 +540,77 @@ function WordScramble({ isDark, onBack }: { isDark: boolean; onBack: () => void 
             <button type="submit" className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl cursor-pointer">Guess</button>
           </form>
         </>}
+      </div>
+    </div>
+  );
+}
+
+
+// ═══════════ ROCK PAPER SCISSORS ═══════════
+function RockPaperScissors({ isDark, onBack }: { isDark: boolean; onBack: () => void }) {
+  const [playerScore, setPlayerScore] = useState(0);
+  const [cpuScore, setCpuScore] = useState(0);
+  const [playerChoice, setPlayerChoice] = useState<string | null>(null);
+  const [cpuChoice, setCpuChoice] = useState<string | null>(null);
+  const [result, setResult] = useState("");
+  const [round, setRound] = useState(0);
+  const choices = ["rock", "paper", "scissors"] as const;
+  const emoji: Record<string, string> = { rock: "🪨", paper: "📄", scissors: "✂️" };
+
+  const play = (choice: string) => {
+    const cpu = choices[Math.floor(Math.random() * 3)];
+    setPlayerChoice(choice);
+    setCpuChoice(cpu);
+    setRound(r => r + 1);
+    if (choice === cpu) setResult("Draw!");
+    else if (
+      (choice === "rock" && cpu === "scissors") ||
+      (choice === "paper" && cpu === "rock") ||
+      (choice === "scissors" && cpu === "paper")
+    ) {
+      setResult("You win this round!");
+      setPlayerScore(s => s + 1);
+    } else {
+      setResult("CPU wins this round!");
+      setCpuScore(s => s + 1);
+    }
+  };
+
+  const panel = isDark ? "bg-slate-950 border-slate-800" : "bg-white border-gray-200";
+  const soft = isDark ? "bg-slate-900" : "bg-gray-50";
+
+  return (
+    <div className={"rounded-3xl border overflow-hidden shadow-xl " + panel}>
+      <div className="px-4 py-3 border-b flex items-center gap-2">
+        <button onClick={onBack} className="p-1.5 rounded-full hover:opacity-70 cursor-pointer"><ArrowLeft size={16} /></button>
+        <h3 className="text-sm font-black">Rock Paper Scissors</h3>
+        <span className="ml-auto text-[11px] text-gray-400">Best of many · Round {round}</span>
+      </div>
+      <div className="p-6 text-center space-y-5">
+        <div className="flex justify-center gap-8 text-sm font-bold">
+          <div className="px-4 py-2 rounded-2xl bg-blue-500/10 text-blue-500">You {playerScore}</div>
+          <div className="px-4 py-2 rounded-2xl bg-rose-500/10 text-rose-500">CPU {cpuScore}</div>
+        </div>
+        {(playerChoice || cpuChoice) && (
+          <div className="flex justify-center items-center gap-6 text-4xl">
+            <span title="You">{emoji[playerChoice || ""] || "❓"}</span>
+            <span className="text-sm text-gray-400">vs</span>
+            <span title="CPU">{emoji[cpuChoice || ""] || "❓"}</span>
+          </div>
+        )}
+        {result && <p className="text-sm font-bold">{result}</p>}
+        <div className="flex justify-center gap-3">
+          {choices.map(c => (
+            <button
+              key={c}
+              onClick={() => play(c)}
+              className={"w-20 h-20 rounded-2xl border text-3xl flex items-center justify-center cursor-pointer transition hover:scale-105 active:scale-95 " + soft}
+            >
+              {emoji[c]}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-gray-400">Tap a choice to play a round</p>
       </div>
     </div>
   );

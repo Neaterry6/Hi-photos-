@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { db, getStoredLocalAuthUsers } from "../supabase";
 import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, deleteDoc } from "../supabase";
-import { UserProfile, Pin, Board } from "../types";
+import { UserProfile, Pin, Board, PinReport } from "../types";
 import SupportChatBox from "./SupportChatBox";
 
 const SUPER_ADMIN_EMAIL = "akewusholaabdulbakri101@gmail.com";
@@ -28,12 +28,14 @@ interface AdminDashboardProps {
   currentUser: UserProfile | null;
   isSuperAdmin: boolean;
   onViewUserProfile?: (userId: string, userName: string, userAvatar?: string) => void;
+  reports?: PinReport[];
+  onResolveReport?: (id: string, status: PinReport["status"]) => void;
 }
 
-type AdminSection = "overview" | "users" | "content" | "boards" | "analytics" | "settings";
+type AdminSection = "overview" | "users" | "content" | "boards" | "analytics" | "settings" | "moderation";
 
 export default function AdminDashboard({
-  currentTheme, onBackToFeed, pinsCatalog, boards, currentUser, isSuperAdmin, onViewUserProfile
+  currentTheme, onBackToFeed, pinsCatalog, boards, currentUser, isSuperAdmin, onViewUserProfile, reports = [], onResolveReport
 }: AdminDashboardProps) {
   const isDark = currentTheme === "dark" || currentTheme === "midnight" || currentTheme === "royal";
   const [activeSection, setActiveSection] = useState<AdminSection>("overview");
@@ -189,7 +191,28 @@ export default function AdminDashboard({
             </div>
           )}
 
-          {activeSection === "content" && (
+    
+      {activeSection === "moderation" && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-black">Moderation queue</h3>
+          {reports.length === 0 ? (
+            <p className="text-xs text-gray-500">No open reports.</p>
+          ) : (
+            reports.map((r) => (
+              <div key={r.id} className={"rounded-2xl border p-3 " + (isDark ? "border-slate-700" : "border-gray-200")}>
+                <p className="text-xs font-bold">{r.pinTitle || r.pinId}</p>
+                <p className="text-[11px] text-gray-500">{r.reason} · {r.status} · by {r.reporterName || r.reporterId}</p>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" className="text-[10px] font-bold px-2 py-1 rounded-lg bg-green-600 text-white cursor-pointer" onClick={() => onResolveReport?.(r.id, "reviewed")}>Mark reviewed</button>
+                  <button type="button" className="text-[10px] font-bold px-2 py-1 rounded-lg bg-gray-600 text-white cursor-pointer" onClick={() => onResolveReport?.(r.id, "dismissed")}>Dismiss</button>
+                  <button type="button" className="text-[10px] font-bold px-2 py-1 rounded-lg bg-red-600 text-white cursor-pointer" onClick={() => onResolveReport?.(r.id, "removed")}>Remove</button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+      {activeSection === "content" && (
             <div className="space-y-4">
               <h3 className="text-sm font-black flex items-center gap-2"><ImageIcon size={16} /> Recent Posts ({pinsCatalog.length})</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{pinsCatalog.slice(0, 20).map(pin => (
