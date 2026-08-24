@@ -380,6 +380,7 @@ export default function App() {
   const [completionGender, setCompletionGender] = useState("");
   const [completionLocation, setCompletionLocation] = useState("");
   const [savingProfileCompletion, setSavingProfileCompletion] = useState(false);
+  const [showProfileCompletion, setShowProfileCompletion] = useState(false);
 
   // View OTHER User Profiles
   const [viewingUserProfile, setViewingUserProfile] = useState<UserProfile | null>(null);
@@ -425,7 +426,10 @@ export default function App() {
 
   const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 28);
   const normalizeUserSearchQuery = (value: string) => value.toLowerCase().trim().replace(/^@+/, "");
-  const isProfileIdentityComplete = (_profile: UserProfile | null) => true;
+  const isProfileIdentityComplete = (profile: UserProfile | null) => {
+    if (!profile) return false;
+    return !!profile.profileCompletedAt || !!profile.profileDetailsLocked;
+  };
 
   const extractProfileUserIdFromSearch = (value: string) => {
     const rawValue = value.trim();
@@ -575,6 +579,7 @@ export default function App() {
           setUser(currentUserProfile);
           setAllUsersList(prev => mergeById([currentUserProfile], prev));
           if (accountWasJustCreated) {
+            setShowProfileCompletion(true);
             void notifyUsersAboutNewJoin(currentUserProfile);
           }
           const storedUsers = readLocalArray<UserProfile>(LOCAL_KEYS.users);
@@ -3345,7 +3350,128 @@ export default function App() {
 
       {/* 4. MAIN MODAL OVERLAYS */}
 
-      {/* Profile completion screen removed: signup now saves the complete profile immediately. */}
+      {/* Profile Completion Screen — shown after first signup */}
+      {showProfileCompletion && user && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-xl" />
+          <div
+            className="relative w-full max-w-[420px] bg-white rounded-[2rem] shadow-[0_25px_80px_-12px_rgba(0,0,0,0.35)] overflow-hidden animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="relative bg-gradient-to-br from-[#E11D48] via-[#BE123C] to-[#9F1239] px-8 pt-10 pb-14 text-center overflow-hidden">
+              <div className="absolute -top-20 -right-20 w-48 h-48 bg-white/5 rounded-full" />
+              <div className="absolute -bottom-16 -left-16 w-40 h-40 bg-white/5 rounded-full" />
+              <div className="relative">
+                <div className="w-16 h-16 mx-auto mb-4 bg-white rounded-2xl shadow-xl flex items-center justify-center overflow-hidden">
+                  <img
+                    src={user.photoURL || hiPhotoLogo}
+                    alt="Profile"
+                    className="w-full h-full object-cover"
+                    onError={(e) => { (e.target as HTMLImageElement).src = hiPhotoLogo; }}
+                  />
+                </div>
+                <h2 className="text-[1.5rem] font-black text-white tracking-tight">Complete your profile</h2>
+                <p className="text-white/60 text-[13px] mt-1 font-medium">Just a few details to get you started</p>
+              </div>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleCompleteRequiredProfile} className="px-7 py-6 -mt-6 relative bg-white rounded-t-[2rem] space-y-4">
+              {/* Display Name / Username */}
+              <div>
+                <label className="block text-[11px] font-bold text-gray-400 mb-1.5 uppercase tracking-[0.1em]">Username</label>
+                <div className="relative">
+                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={completionUsername}
+                    onChange={(e) => setCompletionUsername(e.target.value)}
+                    placeholder="Choose a unique username"
+                    className="w-full pl-10 pr-4 py-3 bg-gray-50/80 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E11D48]/20 focus:border-[#E11D48] transition-all placeholder:text-gray-300"
+                  />
+                </div>
+              </div>
+
+              {/* Date of Birth */}
+              <div>
+                <label className="block text-[11px] font-bold text-gray-400 mb-1.5 uppercase tracking-[0.1em]">Date of birth</label>
+                <div className="relative">
+                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                  </div>
+                  <input
+                    type="date"
+                    required
+                    value={completionDateOfBirth}
+                    onChange={(e) => setCompletionDateOfBirth(e.target.value)}
+                    className="w-full pl-10 pr-4 py-3 bg-gray-50/80 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E11D48]/20 focus:border-[#E11D48] transition-all placeholder:text-gray-300"
+                  />
+                </div>
+              </div>
+
+              {/* Gender */}
+              <div>
+                <label className="block text-[11px] font-bold text-gray-400 mb-1.5 uppercase tracking-[0.1em]">Gender</label>
+                <div className="relative">
+                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20"/></svg>
+                  </div>
+                  <select
+                    required
+                    value={completionGender}
+                    onChange={(e) => setCompletionGender(e.target.value)}
+                    className="w-full pl-10 pr-4 py-3 bg-gray-50/80 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E11D48]/20 focus:border-[#E11D48] transition-all appearance-none"
+                  >
+                    <option value="">Select gender</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="non-binary">Non-binary</option>
+                    <option value="prefer-not-to-say">Prefer not to say</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Location */}
+              <div>
+                <label className="block text-[11px] font-bold text-gray-400 mb-1.5 uppercase tracking-[0.1em]">Location</label>
+                <div className="relative">
+                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={completionLocation}
+                    onChange={(e) => setCompletionLocation(e.target.value)}
+                    placeholder="City, Country"
+                    className="w-full pl-10 pr-4 py-3 bg-gray-50/80 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E11D48]/20 focus:border-[#E11D48] transition-all placeholder:text-gray-300"
+                  />
+                </div>
+              </div>
+
+              {/* Submit */}
+              <button
+                type="submit"
+                disabled={savingProfileCompletion}
+                className="w-full py-3.5 bg-gradient-to-r from-[#E11D48] to-[#BE123C] hover:from-[#BE123C] hover:to-[#9F1239] disabled:opacity-50 text-white rounded-xl font-bold text-[14px] shadow-lg shadow-rose-500/20 hover:shadow-xl hover:shadow-rose-500/30 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                {savingProfileCompletion ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <svg className="animate-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                    Saving...
+                  </span>
+                ) : "Save & Continue"}
+              </button>
+
+              <p className="text-center text-[10px] text-gray-300 pb-1">These details help personalize your experience</p>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Auth Panel modal */}
       <AuthModal
