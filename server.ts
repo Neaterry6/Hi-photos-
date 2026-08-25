@@ -1575,32 +1575,72 @@ app.post("/api/chat", async (req, res) => {
 
     res.json({ text });
   } catch (error: any) {
-    console.warn("Gemini chat path failed. Trying Agnes AI:", error.message);
-    // Try Agnes AI for image generation if the message asks for an image
-    if (message.toLowerCase().includes("generate") || message.toLowerCase().includes("create") || message.toLowerCase().includes("draw") || message.toLowerCase().includes("imagine") || message.toLowerCase().includes("make an image") || message.toLowerCase().includes("picture")) {
+    console.warn("Gemini chat path failed. Trying Agnes AI fallback:", error.message);
+    const agnesApiKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+
+    // --- Agnes AI: Image Generation ---
+    if (wantsGeneratedImage) {
       try {
-        const agnesApiKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
-        const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
+        const imagePrompt = message.replace(/^(generate|create|make|draw|send)\s+(me\s+)?(an?\s+)?(image|photo|picture|art|wallpaper)\s+(of\s+)?/i, "").trim() || message;
+        const agnesImgRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
           method: "POST",
           headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: "agnes-image-2.0-flash",
-            prompt: message.replace(/generate|create|draw|imagine|make an image|picture/gi, "").trim() || message,
-            n: 1,
-            size: "1024x1024",
-            extra_body: { response_format: "url" }
-          })
+          body: JSON.stringify({ model: "agnes-image-2.0-flash", prompt: imagePrompt, n: 1, size: "1024x1024", extra_body: { response_format: "url" } })
         });
-        if (agnesRes.ok) {
-          const agnesData = await agnesRes.json();
-          const agnesUrl = agnesData?.data?.[0]?.url;
-          if (agnesUrl) {
-            res.json({ text: "Here's an image generated with Agnes AI!", generatedImageUrl: agnesUrl });
-            return;
+        if (agnesImgRes.ok) {
+          const agnesImgData = await agnesImgRes.json();
+          const agnesImgUrl = agnesImgData?.data?.[0]?.url;
+          if (agnesImgUrl) {
+            // Also get text response from Agnes chat
+            try {
+              const agnesChatRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+                method: "POST",
+                headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  model: "agnes-2.0-flash",
+                  messages: [
+                    { role: "system", content: "You are a creative photography AI assistant for Hi Photos. Keep replies short, friendly, and helpful." },
+                    { role: "user", content: message }
+                  ],
+                  max_tokens: 300
+                })
+              });
+              const chatData = await agnesChatRes.json();
+              const chatText = chatData?.choices?.[0]?.message?.content || "Here's your generated image!";
+              return res.json({ text: chatText, generatedImageUrl: agnesImgUrl });
+            } catch {
+              return res.json({ text: "Here's your generated image!", generatedImageUrl: agnesImgUrl });
+            }
           }
         }
-      } catch {}
+      } catch (e) { console.warn("Agnes image gen fallback failed:", (e as Error).message); }
     }
+
+    // --- Agnes AI: Text Chat ---
+    try {
+      const agnesChatMessages: any[] = [
+        { role: "system", content: activeSystemInstruction || "You are a creative AI assistant for Hi Photos. Keep replies helpful, friendly, and concise. You know about photography, design, aesthetics, travel, and creative inspiration." }
+      ];
+      if (attachedImage) {
+        agnesChatMessages.push({ role: "user", content: [
+          { type: "image_url", image_url: { url: attachedImage } },
+          { type: "text", text: message || "Describe this image" }
+        ] });
+      } else {
+        agnesChatMessages.push({ role: "user", content: message });
+      }
+      const agnesChatRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "agnes-2.0-flash", messages: agnesChatMessages, max_tokens: 800 })
+      });
+      if (agnesChatRes.ok) {
+        const agnesChatData = await agnesChatRes.json();
+        const reply = agnesChatData?.choices?.[0]?.message?.content;
+        if (reply && reply.trim()) return res.json({ text: reply.trim() });
+      }
+    } catch (e) { console.warn("Agnes chat fallback failed:", (e as Error).message); }
+
     console.warn("Cascading to external/local fallback:", error.message);
     try {
       const promptParts = [];
@@ -1693,6 +1733,94 @@ app.post("/api/chat/reset", async (req, res) => {
   } catch (err: any) {
     console.error("Error invoking external AI API reset:", err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ========== IMAGE GENERATION (Agnes AI) ==========
+app.post("/api/image-gen", express.json({ limit: "2mb" }), async (req, res) => {
+  const { prompt, style, size } = req.body;
+  if (!prompt || typeof prompt !== "string" || prompt.trim().length < 2) {
+    return res.status(400).json({ error: "A prompt is required (min 2 chars)." });
+  }
+
+  const stylePrompts: Record<string, string> = {
+    "realistic": "photorealistic, high detail, 8k, professional photography",
+    "digital art": "digital illustration, vibrant colors, detailed, artstation",
+    "oil painting": "oil painting, textured brushstrokes, classical art style",
+    "watercolor": "watercolor painting, soft washes, delicate colors, artistic",
+    "anime": "anime style, cel shading, vibrant, detailed anime illustration",
+    "3d render": "3D rendered, octane render, detailed materials, cinematic lighting",
+    "pop art": "pop art style, bold colors, Andy Warhol inspired, graphic",
+    "pixel art": "pixel art, retro gaming style, 16-bit, detailed sprites",
+    "cyberpunk": "cyberpunk style, neon lights, futuristic, dark atmospheric",
+    "fantasy": "fantasy art, magical, ethereal, detailed fantasy illustration",
+    "cinematic": "cinematic shot, film grain, dramatic lighting, movie still",
+    "minimal": "minimalist, clean lines, simple shapes, modern design",
+  };
+
+  const sizeMap: Record<string, string> = {
+    "1024x1024": "1024x1024",
+    "1536x1024": "1536x1024",
+    "1024x1536": "1024x1536",
+  };
+
+  const styleSuffix = stylePrompts[style?.toLowerCase()] || "";
+  const fullPrompt = styleSuffix ? `${prompt.trim()}, ${styleSuffix}` : prompt.trim();
+  const imageSize = sizeMap[size] || "1024x1024";
+
+  const agnesKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+
+  try {
+    const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "agnes-image-2.0-flash",
+        prompt: fullPrompt,
+        n: 1,
+        size: imageSize,
+        extra_body: { response_format: "url" }
+      })
+    });
+
+    if (!agnesRes.ok) {
+      const errText = await agnesRes.text().catch(() => "");
+      console.error("Agnes image gen failed:", agnesRes.status, errText);
+      return res.status(502).json({ error: "Image generation service returned an error." });
+    }
+
+    const agnesData: any = await agnesRes.json();
+    const imageUrl = agnesData?.data?.[0]?.url;
+    if (!imageUrl) {
+      return res.status(502).json({ error: "No image was generated." });
+    }
+
+    res.json({ url: imageUrl, revisedPrompt: fullPrompt });
+  } catch (err: any) {
+    console.error("Image generation error:", err.message);
+    res.status(500).json({ error: "Image generation failed." });
+  }
+});
+
+// Fallback image gen via external Flux API (backup)
+app.get("/api/fluxpro", async (req, res) => {
+  const prompt = String(req.query.prompt || "").trim();
+  if (!prompt) return res.status(400).json({ error: "prompt required" });
+  try {
+    const r = await fetch(`https://arychauhann.onrender.com/api/fluxpro?prompt=${encodeURIComponent(prompt)}`);
+    const ct = r.headers.get("content-type") || "";
+    if (ct.includes("json")) {
+      const j: any = await r.json();
+      return res.json(j);
+    }
+    if (r.ok) {
+      const buf = Buffer.from(await r.arrayBuffer());
+      res.setHeader("Content-Type", ct || "image/jpeg");
+      return res.send(buf);
+    }
+    res.status(502).json({ error: "Flux API failed" });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
   }
 });
 

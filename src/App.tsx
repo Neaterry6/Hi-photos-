@@ -33,6 +33,7 @@ import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
 import FloatingAppAssistant from "./components/FloatingAppAssistant";
 import TikTokReels from "./components/TikTokReels";
+import ImageGenerator from "./components/ImageGenerator";
 import { motion } from "motion/react";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 import { realtimeSocket } from "./utils/realtimeSocket";
@@ -2466,6 +2467,7 @@ export default function App() {
                 { id: Tab.GROUPS, label: "Groups", icon: Users, show: !!user },
                 { id: Tab.CHATROOM, label: "DMs / Chats", icon: MessageSquare, show: true },
                 { id: Tab.AI_INSPIRE, label: "hi photo ai", icon: Bot, show: true },
+                { id: Tab.IMAGE_GEN, label: "Image Gen", icon: ImageIcon, show: true },
                 { id: Tab.CREATE, label: "New", icon: Plus, show: true },
                 { id: Tab.SETTINGS, label: "Design Settings", icon: Settings, show: true },
                 { id: Tab.ABOUT, label: "About App", icon: Info, show: true },
@@ -3012,6 +3014,24 @@ export default function App() {
               </button>
             </div>
             <AIChatroom />
+          </div>
+        )}
+
+        {/* Image Generation Tab */}
+        {activeTab === Tab.IMAGE_GEN && (
+          <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col overflow-hidden">
+            <div className="w-full px-3 sm:px-4 pt-3 shrink-0 font-sans bg-transparent">
+              <button
+                onClick={() => setActiveTab(Tab.EXPLORE)}
+                className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-black text-xs font-bold rounded-full flex items-center gap-1.5 transition-all cursor-pointer border border-gray-150 hover:scale-[1.02] active:scale-95 duration-200 shadow-3xs"
+              >
+                <ArrowLeft size={13} strokeWidth={2.5} />
+                <span>Back to Feed</span>
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <ImageGenerator />
+            </div>
           </div>
         )}
 

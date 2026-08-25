@@ -183,6 +183,7 @@ export enum Tab {
   AI_INSPIRE = "ai_inspire",
   PROFILE = "profile",
   IMAGE_SEARCH = "image_search",
+  IMAGE_GEN = "image_gen",
   SETTINGS = "settings",
   ABOUT = "about",
   ADMIN_DASHBOARD = "admin_dashboard"
