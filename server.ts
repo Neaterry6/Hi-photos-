@@ -1802,6 +1802,83 @@ app.post("/api/image-gen", express.json({ limit: "2mb" }), async (req, res) => {
   }
 });
 
+// ========== IMAGE EDITING (Agnes AI) ==========
+app.post("/api/image-edit", express.json({ limit: "10mb" }), async (req, res) => {
+  const { imageUrl, prompt, editType } = req.body;
+  if (!imageUrl || !prompt) {
+    return res.status(400).json({ error: "imageUrl and prompt are required." });
+  }
+
+  const editPrompts: Record<string, string> = {
+    enhance: `Enhance this image: increase sharpness, contrast, and color vibrance. ${prompt}`,
+    style: `Restyle this image: ${prompt}`,
+    remove: `Remove the following from this image: ${prompt}. Fill the area naturally.`,
+    background: `Change the background of this image to: ${prompt}. Keep the subject intact.`,
+    color: `Adjust the colors of this image: ${prompt}`,
+    custom: prompt,
+  };
+
+  const fullPrompt = editPrompts[editType] || editPrompts.custom;
+  const agnesKey = process.env.AGNES_API_KEY || "sk-xXnSB786FgMbtOCXG79ykGyc8rAoLn5UKq32v6xZTF4ebjQi";
+
+  try {
+    // Use Agnes chat with image analysis + generation
+    const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "agnes-2.0-flash",
+        messages: [
+          { role: "system", content: "You are an image editing assistant. When given an image and editing instructions, generate a new image that applies the requested changes. Return the edited image URL." },
+          { role: "user", content: [
+            { type: "image_url", image_url: { url: imageUrl } },
+            { type: "text", text: fullPrompt }
+          ] }
+        ],
+        max_tokens: 500
+      })
+    });
+
+    if (!agnesRes.ok) {
+      // Fallback: generate a new image with the edit prompt
+      const genRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "agnes-image-2.0-flash", prompt: fullPrompt, n: 1, size: "1024x1024", extra_body: { response_format: "url" } })
+      });
+      if (genRes.ok) {
+        const genData = await genRes.json();
+        const url = genData?.data?.[0]?.url;
+        if (url) return res.json({ url, revisedPrompt: fullPrompt });
+      }
+      return res.status(502).json({ error: "Image editing failed." });
+    }
+
+    const agnesData = await agnesRes.json();
+    const reply = agnesData?.choices?.[0]?.message?.content || "";
+    // Try to extract image URL from the response
+    const urlMatch = reply.match(/https?:\/\/[^\s"']+/);
+    if (urlMatch) {
+      return res.json({ url: urlMatch[0], revisedPrompt: fullPrompt });
+    }
+    // Fallback to image generation
+    const genRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "agnes-image-2.0-flash", prompt: fullPrompt, n: 1, size: "1024x1024", extra_body: { response_format: "url" } })
+    });
+    if (genRes.ok) {
+      const genData = await genRes.json();
+      const url = genData?.data?.[0]?.url;
+      if (url) return res.json({ url, revisedPrompt: fullPrompt });
+    }
+    return res.status(502).json({ error: "Image editing failed." });
+  } catch (err: any) {
+    console.error("Image editing error:", err.message);
+    res.status(500).json({ error: "Image editing failed." });
+  }
+});
+
 // Fallback image gen via external Flux API (backup)
 app.get("/api/fluxpro", async (req, res) => {
   const prompt = String(req.query.prompt || "").trim();

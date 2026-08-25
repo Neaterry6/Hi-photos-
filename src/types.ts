@@ -184,6 +184,7 @@ export enum Tab {
   PROFILE = "profile",
   IMAGE_SEARCH = "image_search",
   IMAGE_GEN = "image_gen",
+  IMAGE_EDITOR = "image_editor",
   SETTINGS = "settings",
   ABOUT = "about",
   ADMIN_DASHBOARD = "admin_dashboard"

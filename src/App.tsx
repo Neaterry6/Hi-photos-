@@ -34,6 +34,7 @@ import AdminDashboard from "./components/AdminDashboard";
 import FloatingAppAssistant from "./components/FloatingAppAssistant";
 import TikTokReels from "./components/TikTokReels";
 import ImageGenerator from "./components/ImageGenerator";
+import ImageEditor from "./components/ImageEditor";
 import { motion } from "motion/react";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 import { realtimeSocket } from "./utils/realtimeSocket";
@@ -2468,6 +2469,7 @@ export default function App() {
                 { id: Tab.CHATROOM, label: "DMs / Chats", icon: MessageSquare, show: true },
                 { id: Tab.AI_INSPIRE, label: "hi photo ai", icon: Bot, show: true },
                 { id: Tab.IMAGE_GEN, label: "Image Gen", icon: ImageIcon, show: true },
+                { id: Tab.IMAGE_EDITOR, label: "Image Edit", icon: Wand2, show: true },
                 { id: Tab.CREATE, label: "New", icon: Plus, show: true },
                 { id: Tab.SETTINGS, label: "Design Settings", icon: Settings, show: true },
                 { id: Tab.ABOUT, label: "About App", icon: Info, show: true },
@@ -3018,7 +3020,11 @@ export default function App() {
         )}
 
         {/* Image Generation Tab */}
-        {activeTab === Tab.IMAGE_GEN && (
+        {activeTab === Tab.IMAGE_EDITOR && (
+        <ImageEditor />
+      )}
+
+      {activeTab === Tab.IMAGE_GEN && (
           <div className="fixed inset-0 z-60 bg-white text-gray-900 flex flex-col overflow-hidden">
             <div className="w-full px-3 sm:px-4 pt-3 shrink-0 font-sans bg-transparent">
               <button
