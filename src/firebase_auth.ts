@@ -10,10 +10,25 @@ import {
   signInWithEmailAndPassword,
   updateProfile as fbUpdateProfile,
   sendEmailVerification,
+  sendPasswordResetEmail,
   signOut as fbSignOut,
   onAuthStateChanged,
   User as FirebaseUser,
 } from "firebase/auth";
+// ========== PASSWORD RESET ==========
+export const resetPassword = async (email: string) => {
+  if (!auth) throw new Error("Firebase not configured");
+  await sendPasswordResetEmail(auth, email, {
+    url: window.location.origin,
+  });
+};
+
+export const updatePassword = async (newPassword: string) => {
+  if (!auth || !auth.currentUser) throw new Error("Not signed in");
+  await auth.currentUser.updatePassword(newPassword);
+};
+
+// ========== FIRESTORE METHODS ==========
 import {
   getFirestore,
   doc,
