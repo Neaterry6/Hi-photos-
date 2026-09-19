@@ -3,13 +3,14 @@ FROM node:20-bookworm-slim AS build
 WORKDIR /app
 ENV NODE_ENV=development
 ENV NPM_CONFIG_PRODUCTION=false
+ENV NPM_CONFIG_INCLUDE=dev
 ENV NPM_CONFIG_OMIT=
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 ENV NPM_CONFIG_FUND=false
 
 COPY package.json package-lock.json ./
-RUN npm ci --include=dev
-RUN node -e "const fs=require('fs'); for (const p of ['vite','esbuild']) { const f='node_modules/.bin/'+p; if (!fs.existsSync(f)) throw new Error(p+' binary is missing after npm ci'); console.log(p+' binary OK'); }"
+RUN npm install --include=dev --production=false
+RUN node -e "const fs=require('fs'); for (const p of ['vite','esbuild']) { const f='node_modules/.bin/'+p; if (!fs.existsSync(f)) throw new Error(p+' binary is missing after npm install'); console.log(p+' binary OK'); }"
 
 COPY . ./
 RUN ./node_modules/.bin/vite build
