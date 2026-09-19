@@ -5,19 +5,25 @@ ENV NODE_ENV=development
 ENV NPM_CONFIG_PRODUCTION=false
 ENV NPM_CONFIG_INCLUDE=dev
 ENV NPM_CONFIG_OMIT=
+ENV NPM_CONFIG_BIN_LINKS=false
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 ENV NPM_CONFIG_FUND=false
 
 COPY package.json package-lock.json ./
-RUN npm install --include=dev --production=false
-# The repository's lockfile has a stale/incomplete Vite install entry. Install the
-# two build-time CLIs explicitly so the container never depends on a missing .bin link.
-RUN npm install --no-save --include=dev --production=false vite@6.2.3 esbuild@0.25.0
-RUN node -e "const fs=require('fs'); for (const p of ['vite','esbuild']) { const f='node_modules/.bin/'+p; if (!fs.existsSync(f)) throw new Error(p+' binary is missing after explicit install'); console.log(p+' binary OK'); }"
+
+# Install dependencies without relying on npm's .bin symlinks. Railway's
+# builder can install packages successfully while .bin links are unavailable.
+RUN npm install --include=dev --production=false --force
+RUN npm install --no-save --include=dev --production=false --force --no-package-lock vite@6.2.3 esbuild@0.25.0
+
+# Verify the actual package entrypoints, not node_modules/.bin.
+RUN node -e "const fs=require('fs'); const files=['node_modules/vite/bin/vite.js','node_modules/esbuild/bin/esbuild']; for (const f of files) { if (!fs.existsSync(f)) throw new Error(f+' is missing after npm install'); console.log(f+' OK'); }"
 
 COPY . ./
-RUN ./node_modules/.bin/vite build
-RUN ./node_modules/.bin/esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
+
+# Execute the installed CLIs directly so the build does not depend on .bin links.
+RUN node node_modules/vite/bin/vite.js build
+RUN node node_modules/esbuild/bin/esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
 RUN npm prune --omit=dev
 
 FROM node:20-bookworm-slim AS runtime
