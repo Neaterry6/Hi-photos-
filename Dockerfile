@@ -2,14 +2,18 @@ FROM node:20-bookworm-slim AS build
 
 WORKDIR /app
 ENV NODE_ENV=development
+ENV NPM_CONFIG_PRODUCTION=false
+ENV NPM_CONFIG_OMIT=
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 ENV NPM_CONFIG_FUND=false
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --include=dev
+RUN node -e "const fs=require('fs'); for (const p of ['vite','esbuild']) { const f='node_modules/.bin/'+p; if (!fs.existsSync(f)) throw new Error(p+' binary is missing after npm ci'); console.log(p+' binary OK'); }"
 
 COPY . ./
-RUN npm run build
+RUN ./node_modules/.bin/vite build
+RUN ./node_modules/.bin/esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
 RUN npm prune --omit=dev
 
 FROM node:20-bookworm-slim AS runtime
