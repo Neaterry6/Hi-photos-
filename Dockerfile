@@ -10,7 +10,10 @@ ENV NPM_CONFIG_FUND=false
 
 COPY package.json package-lock.json ./
 RUN npm install --include=dev --production=false
-RUN node -e "const fs=require('fs'); for (const p of ['vite','esbuild']) { const f='node_modules/.bin/'+p; if (!fs.existsSync(f)) throw new Error(p+' binary is missing after npm install'); console.log(p+' binary OK'); }"
+# The repository's lockfile has a stale/incomplete Vite install entry. Install the
+# two build-time CLIs explicitly so the container never depends on a missing .bin link.
+RUN npm install --no-save --include=dev --production=false vite@6.2.3 esbuild@0.25.0
+RUN node -e "const fs=require('fs'); for (const p of ['vite','esbuild']) { const f='node_modules/.bin/'+p; if (!fs.existsSync(f)) throw new Error(p+' binary is missing after explicit install'); console.log(p+' binary OK'); }"
 
 COPY . ./
 RUN ./node_modules/.bin/vite build
