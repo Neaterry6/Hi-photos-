@@ -14,16 +14,15 @@ COPY package.json package-lock.json ./
 # Install dependencies without relying on npm's .bin symlinks. Railway's
 # builder can install packages successfully while .bin links are unavailable.
 RUN npm install --include=dev --production=false --force
-RUN npm install --no-save --include=dev --production=false --force --no-package-lock vite@6.2.3 esbuild@0.25.0
 
 # Verify the actual package entrypoints, not node_modules/.bin.
 RUN node -e "const fs=require('fs'); const files=['node_modules/vite/bin/vite.js','node_modules/esbuild/bin/esbuild']; for (const f of files) { if (!fs.existsSync(f)) throw new Error(f+' is missing after npm install'); console.log(f+' OK'); }"
 
 COPY . ./
 
-# Execute the installed CLIs directly so the build does not depend on .bin links.
-RUN node node_modules/vite/bin/vite.js build
-RUN node node_modules/esbuild/bin/esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
+# The build script executes the installed CLIs by package path, so it also works
+# when npm cannot create node_modules/.bin symlinks.
+RUN npm run build
 RUN npm prune --omit=dev
 
 FROM node:20-bookworm-slim AS runtime

@@ -24,6 +24,10 @@ npm install
 npm run build
 NODE_ENV=production node dist/server.cjs
 
+`npm run build` invokes Vite and esbuild through their package entrypoints rather
+than `node_modules/.bin`, so builds also work in deploy environments that disable
+npm binary symlinks.
+
 ## Env Variables
 
 GEMINI_API_KEY, EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY, VITE_IMGBB_API_KEY, VITE_PUBLIC_APP_URL
