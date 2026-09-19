@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "node ./node_modules/vite/bin/vite.js build && node ./node_modules/esbuild/bin/esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "build:check": "tsc --noEmit",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
@@ -25,6 +25,7 @@
     "esbuild": "^0.25.0",
     "express": "^4.21.2",
     "express-rate-limit": "^8.6.1",
+    "firebase": "^11.10.0",
     "helmet": "^8.3.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
