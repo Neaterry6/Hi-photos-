@@ -1,0 +1,10 @@
+node_modules
+dist
+.git
+.github
+.env
+.env.*
+*.log
+uploads
+README.md
+CHANGELOG_UI.md
