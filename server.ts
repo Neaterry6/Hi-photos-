@@ -20,7 +20,7 @@ import { searchPins } from "./pinterest_module";
 
 const app = express();
 const httpServer = createServer(app);
-const PORT = process.env.PORT || 3000;
+const PORT = Number.parseInt(process.env.PORT || "3000", 10) || 3000;
 const serverDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
 
 function resolveProductionDistPath() {
@@ -2536,15 +2536,25 @@ async function setupVite() {
     return;
   }
 
-  const vite = await createViteServer({
+  // Vite is development-only. Import it lazily so the production server never\n  // requires the Vite package when the compiled dist/ directory is present.\n  const { createServer: createViteServer } = await import("vite");\n  const vite = await createViteServer({
     server: { middlewareMode: true, allowedHosts: true as any },
     appType: "spa",
   });
   app.use(vite.middlewares);
 }
 
-setupVite().then(() => {
-  httpServer.listen((process.env.PORT || 3000) as number, "0.0.0.0", () => {
-    console.log(`Server running on port ${PORT}`);
+setupVite()
+  .then(() => {
+    httpServer.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  })
+  .catch((error) => {
+    console.error("Fatal startup error:", error);
+    process.exitCode = 1;
   });
+
+httpServer.on("error", (error) => {
+  console.error("HTTP server error:", error);
+  process.exitCode = 1;
 });
