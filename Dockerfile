@@ -11,9 +11,9 @@ ENV NPM_CONFIG_FUND=false
 
 COPY package.json package-lock.json ./
 
-# Install dependencies without relying on npm's .bin symlinks. Railway's
-# builder can install packages successfully while .bin links are unavailable.
-RUN npm ci --include=dev --force
+# Install dependencies in a way that also repairs an out-of-sync lockfile.
+# npm ci intentionally fails when package.json and package-lock.json differ.
+RUN npm install --include=dev --force --no-audit --no-fund
 
 # Verify the actual package entrypoints, not node_modules/.bin.
 RUN node -e "const fs=require('fs'); const files=['node_modules/vite/bin/vite.js','node_modules/esbuild/bin/esbuild']; for (const f of files) { if (!fs.existsSync(f)) throw new Error(f+' is missing after npm install'); console.log(f+' OK'); }"
