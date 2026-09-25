@@ -5,7 +5,7 @@ import { createServer } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { spawn } from "child_process";
 import { createRequire } from "module";
-const require = createRequire(import.meta.url);
+const require = createRequire(typeof __filename !== "undefined" ? __filename : import.meta.url);
 import type { IncomingMessage } from "http";
 import type { Socket } from "net";
 import { createServer as createViteServer } from "vite";
