@@ -5,7 +5,7 @@ ENV NODE_ENV=development
 ENV NPM_CONFIG_PRODUCTION=false
 ENV NPM_CONFIG_INCLUDE=dev
 ENV NPM_CONFIG_OMIT=
-ENV NPM_CONFIG_BIN_LINKS=false
+ENV NPM_CONFIG_BIN_LINKS=true
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 ENV NPM_CONFIG_FUND=false
 
@@ -13,7 +13,7 @@ COPY package.json package-lock.json ./
 
 # Install dependencies without relying on npm's .bin symlinks. Railway's
 # builder can install packages successfully while .bin links are unavailable.
-RUN npm install --include=dev --production=false --force
+RUN npm ci --include=dev --force
 
 # Verify the actual package entrypoints, not node_modules/.bin.
 RUN node -e "const fs=require('fs'); const files=['node_modules/vite/bin/vite.js','node_modules/esbuild/bin/esbuild']; for (const f of files) { if (!fs.existsSync(f)) throw new Error(f+' is missing after npm install'); console.log(f+' OK'); }"
