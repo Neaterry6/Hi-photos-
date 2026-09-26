@@ -48,6 +48,7 @@ import {
   where,
 } from "firebase/firestore";
 import firebaseConfig from "./firebase_config";
+import { getStorage, getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 
 // Admin emails — these users get admin access automatically
 const ADMIN_EMAILS = ["akewusholaabdulbakri101@gmail.com"];
@@ -56,6 +57,7 @@ const isAdminEmail = (email: string | null) => !!email && ADMIN_EMAILS.includes(
 let app: FirebaseApp | null = null;
 let auth: any = null;
 let db: any = null;
+let storage: any = null;
 let googleProvider: GoogleAuthProvider | null = null;
 
 try {
@@ -63,6 +65,7 @@ try {
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     db = getFirestore(app);
+    storage = getStorage(app);
     googleProvider = new GoogleAuthProvider();
     console.info("Firebase initialized successfully");
   } else {
@@ -234,7 +237,7 @@ function mapFirebaseUser(user: FirebaseUser, adminOverride?: boolean) {
   };
 }
 
-export { db, auth, app };
+export { db, auth, app, storage };
 
 
 export const onAuthStateChanged = onFirebaseAuthStateChanged;
@@ -244,3 +247,5 @@ export function handleFirebaseError(error: unknown, operationType: OperationType
   console.error("Firebase data operation failed:", { error, operationType, path });
   throw error instanceof Error ? error : new Error(String(error));
 }
+
+export { getDownloadURL, storageRef, uploadBytes };
