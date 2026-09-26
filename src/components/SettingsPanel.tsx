@@ -27,7 +27,6 @@ import {
   Send
 } from "lucide-react";
 import { UserProfile } from "../types";
-import { auth, signOut } from "../supabase";
 import SupportChatBox from "./SupportChatBox";
 // Icons used for future settings features
 
@@ -59,9 +58,7 @@ const readStoredAccounts = () => {
 
 const switchAccount = (email: string) => {
   // Clear current session and reload to trigger auth modal
-  safeStorage.removeItem("hi_photos_supabase_session");
-  safeStorage.removeItem("hi_photos_local_session");
-  window.location.reload();
+      window.location.reload();
 };
 
 interface SettingsPanelProps {
