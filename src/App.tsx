@@ -2157,7 +2157,7 @@ export default function App() {
         </div>
 
         {/* Middle: Global Search Box (Desktop view only) */}
-        <div className="grow max-w-sm relative hidden lg:block">
+        <div className="grow min-w-0 max-w-sm relative hidden lg:block">
           <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400 pointer-events-none">
             <Search size={13} />
           </span>
@@ -2187,7 +2187,7 @@ export default function App() {
         </div>
 
         {/* Right Side: Tab shortcuts on mobile + Avatar / Auth trigger */}
-        <div className="flex items-center gap-1.5 md:gap-3 shrink-0 ml-auto">
+        <div className="flex items-center gap-1.5 md:gap-3 shrink-0 ml-auto overflow-visible">
 
           {/* Mobile Specific Micro Tab Shortcuts (Taps trigger direct route shifts) */}
           <div className="hidden">
@@ -2376,7 +2376,7 @@ export default function App() {
               <button
                 id="signup-launcher-btn"
                 onClick={() => setAuthModalOpen(true)}
-                className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-full transition-transform active:scale-95 cursor-pointer shadow-md shadow-red-100 shrink-0"
+                className="inline-flex items-center justify-center min-w-[72px] px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-full border border-red-600 shadow-md shadow-red-100 transition-all duration-150 active:scale-95 cursor-pointer shrink-0 opacity-100 visible relative z-10"
               >
                 Sign In
               </button>
