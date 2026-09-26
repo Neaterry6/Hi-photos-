@@ -1,7 +1,7 @@
 import { safeStorage } from "./utils/browserStorage";
 import React, { useState, useEffect, useRef, useContext } from "react";
 import { onAuthStateChanged, signOut } from "./supabase";
-import { handleGoogleRedirectResult } from "./firebase_auth";
+import { handleGoogleRedirectResult, signOutFirebase } from "./firebase_auth";
 import {
   collection,
   query,
@@ -1878,7 +1878,9 @@ export default function App() {
 
   const handleSignOut = async () => {
     if (confirm("Disconnect session?")) {
-      await signOut(auth);
+      // Sign out both the app facade and Firebase so a persisted Google
+      // session cannot immediately restore the user after logout.
+      await Promise.allSettled([signOut(auth), signOutFirebase()]);
       setUser(null);
       setViewingUserProfile(null);
       setActiveTab(Tab.EXPLORE);
