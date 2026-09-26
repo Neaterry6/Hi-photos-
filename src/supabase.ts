@@ -522,6 +522,47 @@ const mockSignOut = () => {
   safeStorage.removeItem(SESSION_KEY);
 };
 
+
+// Bridge Firebase Authentication users into the app's existing auth facade.
+// Google/Firebase auth and the legacy Supabase-compatible facade must expose
+// the same current user to App.tsx, otherwise Firebase login succeeds while
+// the profile layer still thinks the visitor is signed out.
+export const setExternalAuthUser = (externalUser: {
+  uid: string;
+  id?: string;
+  email?: string | null;
+  emailVerified?: boolean;
+  displayName?: string | null;
+  photoURL?: string | null;
+  providerData?: { providerId?: string | null; email?: string | null }[];
+  isAdmin?: boolean;
+}) => {
+  const providerData = externalUser.providerData || [{ providerId: "firebase", email: externalUser.email || null }];
+  auth.currentUser = {
+    uid: externalUser.uid,
+    id: externalUser.id || externalUser.uid,
+    email: externalUser.email || null,
+    emailVerified: !!externalUser.emailVerified,
+    displayName: externalUser.displayName || externalUser.email?.split("@")[0] || null,
+    photoURL: externalUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${externalUser.uid}`,
+    isAnonymous: false,
+    tenantId: null,
+    providerData,
+  };
+  notifyAuth();
+};
+
+export const clearExternalAuthUser = () => {
+  const current = auth.currentUser;
+  const isFirebaseUser = !!current?.providerData?.some(
+    (provider) => provider.providerId === "google.com" || provider.providerId === "firebase"
+  );
+  if (isFirebaseUser) {
+    auth.currentUser = null;
+    notifyAuth();
+  }
+};
+
 export const db = "local_db";
 
 export const sendEmailVerification = auth.sendEmailVerification.bind(auth);
