@@ -40,9 +40,12 @@ import {
   query,
   limit,
   serverTimestamp,
+  addDoc,
+  deleteDoc,
+  arrayUnion,
+  arrayRemove,
 } from "firebase/firestore";
 import firebaseConfig from "./firebase_config";
-import { setExternalAuthUser, clearExternalAuthUser } from "./supabase";
 
 // Admin emails — these users get admin access automatically
 const ADMIN_EMAILS = ["akewusholaabdulbakri101@gmail.com"];
@@ -85,7 +88,6 @@ export const handleGoogleRedirectResult = async (): Promise<any | null> => {
     if (!result) return null;
     const user = result.user;
     const admin = isAdminEmail(user.email);
-    setExternalAuthUser(mapFirebaseUser(user, admin));
     await setDoc(doc(db, "users", user.uid), {
       id: user.uid,
       email: user.email,
@@ -230,26 +232,13 @@ function mapFirebaseUser(user: FirebaseUser, adminOverride?: boolean) {
   };
 }
 
-// Keep the app's legacy auth facade synchronized with Firebase's persisted
-// auth state. This covers both Google redirect completion and later page
-// reloads where Firebase restores the signed-in user automatically.
-if (auth) {
-  onFirebaseAuthStateChanged(auth, async (firebaseUser) => {
-    if (!firebaseUser) {
-      clearExternalAuthUser();
-      return;
-    }
-
-    let admin = isAdminEmail(firebaseUser.email);
-    if (db) {
-      try {
-        const snap = await getDoc(doc(db, "users", firebaseUser.uid));
-        if (snap.exists() && snap.data().isAdmin === true) admin = true;
-      } catch {}
-    }
-
-    setExternalAuthUser(mapFirebaseUser(firebaseUser, admin));
-  });
-}
-
 export { db, auth, app };
+
+
+export const onAuthStateChanged = onFirebaseAuthStateChanged;
+export { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where };
+export enum OperationType { CREATE = "create", UPDATE = "update", DELETE = "delete", LIST = "list", GET = "get", WRITE = "write" }
+export function handleFirebaseError(error: unknown, operationType: OperationType, path: string | null) {
+  console.error("Firebase data operation failed:", { error, operationType, path });
+  throw error instanceof Error ? error : new Error(String(error));
+}
