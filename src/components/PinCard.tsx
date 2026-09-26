@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pin, Board } from "../types";
 import { Heart, Folder, Check, Download, ImageOff, Share2, FileText, Music, Volume2, VolumeX } from "lucide-react";
-import { auth } from "../supabase";
+import { auth } from "../firebase_auth";
 import { formatCompactCount } from "../utils/formatCounts";
 import { useResolvedMediaUrl } from "../utils/mediaStorage";
 import { getSafeDisplayName, getSafeInitial } from "../utils/pinDisplay";
