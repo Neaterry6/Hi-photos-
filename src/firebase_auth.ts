@@ -44,6 +44,8 @@ import {
   deleteDoc,
   arrayUnion,
   arrayRemove,
+  orderBy,
+  where,
 } from "firebase/firestore";
 import firebaseConfig from "./firebase_config";
 
@@ -64,7 +66,7 @@ try {
     googleProvider = new GoogleAuthProvider();
     console.info("Firebase initialized successfully");
   } else {
-    console.warn("Firebase config not set — using mock auth fallback");
+    console.warn("Firebase config is not configured.");
   }
 } catch (err) {
   console.warn("Firebase init failed:", err);
