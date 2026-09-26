@@ -1,6 +1,6 @@
 import { safeStorage } from "./utils/browserStorage";
 import React, { useState, useEffect, useRef, useContext } from "react";
-import { onAuthStateChanged, signOut, auth, db, setDoc, getDoc, doc, collection, query, orderBy, where, onSnapshot, updateDoc, deleteDoc, getDocs, limit, handleFirebaseError, OperationType } from "./firebase_auth";
+import { onAuthStateChanged, signOut, auth, db, setDoc, getDoc, doc, collection, query, orderBy, where, onSnapshot, updateDoc, deleteDoc, getDocs, limit, handleFirebaseError, OperationType, storage, storageRef, uploadBytes, getDownloadURL } from "./firebase_auth";
 import { Pin, Board, Tab, UserProfile, SocialGroup, SocialGroupMessage } from "./types";
 import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
@@ -393,22 +393,16 @@ export default function App() {
   });
 
   const uploadImageToImgbb = async (rawImage: string): Promise<string> => {
-    if (!rawImage.startsWith("data:image/")) {
-      return rawImage;
-    }
+    if (!rawImage.startsWith("data:image/")) return rawImage;
+    if (!storage || !auth?.currentUser) throw new Error("Firebase Storage is not available. Please sign in again.");
 
-    const response = await fetch("/api/upload-image", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: rawImage })
-    });
-
-    const data = await response.json();
-    if (!response.ok || !data?.url) {
-      throw new Error(data?.error || "Image upload failed.");
-    }
-
-    return data.url as string;
+    const response = await fetch(rawImage);
+    const blob = await response.blob();
+    const extension = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+    const path = `users/${auth.currentUser.uid}/uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+    const fileRef = storageRef(storage, path);
+    await uploadBytes(fileRef, blob, { contentType: blob.type || "image/jpeg" });
+    return getDownloadURL(fileRef);
   };
 
   const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 28);
