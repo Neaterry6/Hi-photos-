@@ -11,8 +11,8 @@ import {
   getDoc,
   deleteDoc,
   updateDoc
-} from "../supabase";
-import { auth, db, handleSupabaseError, OperationType } from "../supabase";
+} from "../firebase_auth";
+import { auth, db, handleFirebaseError, OperationType } from "../firebase_auth";
 import { formatCompactCount } from "../utils/formatCounts";
 import { useResolvedMediaUrl } from "../utils/mediaStorage";
 import { getSafeDisplayName, getSafeInitial } from "../utils/pinDisplay";
@@ -201,7 +201,7 @@ export default function PinDetailModal({
         pinId: pin.id
       });
     } catch (err) {
-      handleSupabaseError(err, OperationType.CREATE, path);
+      handleFirebaseError(err, OperationType.CREATE, path);
     } finally {
       setSubmittingComment(false);
     }
@@ -217,7 +217,7 @@ export default function PinDetailModal({
     try {
       await deleteDoc(doc(db, "pins", pin.id, "comments", commentDocId));
     } catch (err) {
-      handleSupabaseError(err, OperationType.DELETE, path);
+      handleFirebaseError(err, OperationType.DELETE, path);
     }
   };
 
@@ -276,7 +276,7 @@ export default function PinDetailModal({
       setReportSuccess(true);
       setReportDetails("");
     } catch (err) {
-      handleSupabaseError(err, OperationType.CREATE, "reports");
+      handleFirebaseError(err, OperationType.CREATE, "reports");
     } finally {
       setSubmittingReport(false);
     }
