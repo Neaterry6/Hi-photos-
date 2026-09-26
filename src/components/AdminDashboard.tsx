@@ -7,8 +7,8 @@ import {
   SlidersHorizontal, BarChart3, EyeOff, Trash2, Star, Zap, Globe,
   PieChart, Calendar
 } from "lucide-react";
-import { db, getStoredLocalAuthUsers } from "../supabase";
-import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, deleteDoc } from "../supabase";
+import { db } from "../firebase_auth";
+import { collection, getDocs, updateDoc, doc, query, limit, onSnapshot, setDoc, deleteDoc } from "../firebase_auth";
 import { UserProfile, Pin, Board, PinReport } from "../types";
 import SupportChatBox from "./SupportChatBox";
 
@@ -53,12 +53,12 @@ export default function AdminDashboard({
         if (data?.users?.length) {
           setUsersList(data.users as UserProfile[]);
         } else {
-          setUsersList(getStoredLocalAuthUsers() as UserProfile[]);
+          setUsersList([]);
         }
         setLoading(false);
       })
       .catch(() => {
-        setUsersList(getStoredLocalAuthUsers() as UserProfile[]);
+        setUsersList([]);
         setLoading(false);
       });
   }, []);
