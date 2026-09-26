@@ -476,24 +476,28 @@ export default function App() {
 
   // Sync auth state & direct user to homepage upon login/signup
   useEffect(() => {
+    if (!auth) {
+      setAuthChecking(false);
+      return;
+    }
     let initialAuth = true;
-    const unsubscribe = onAuthStateChanged(auth, async (supabaseUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setAuthChecking(true);
-      if (supabaseUser) {
-        const userDocRef = doc(db, "users", supabaseUser.uid);
+      if (firebaseUser) {
+        const userDocRef = doc(db, "users", firebaseUser.uid);
         try {
           const docSnap = await getDoc(userDocRef);
           let currentUserProfile: UserProfile;
           let accountWasJustCreated = false;
           if (docSnap.exists()) {
-            currentUserProfile = { ...(docSnap.data() as UserProfile), id: supabaseUser.uid };
+            currentUserProfile = { ...(docSnap.data() as UserProfile), id: firebaseUser.uid };
 
             // Keep admin-visible account login details current without exposing passwords.
             currentUserProfile = {
               ...currentUserProfile,
-              email: supabaseUser.email || currentUserProfile.email,
-              emailVerified: supabaseUser.emailVerified,
-              authProvider: supabaseUser.providerData?.[0]?.providerId || currentUserProfile.authProvider || "email",
+              email: firebaseUser.email || currentUserProfile.email,
+              emailVerified: firebaseUser.emailVerified,
+              authProvider: firebaseUser.providerData?.[0]?.providerId || currentUserProfile.authProvider || "email",
               lastLoginAt: new Date().toISOString()
             };
 
@@ -512,16 +516,16 @@ export default function App() {
             }
           } else {
             currentUserProfile = {
-              id: supabaseUser.uid,
-              displayName: supabaseUser.displayName || "Creations Explorer",
-              username: supabaseUser.displayName || undefined,
-              usernameLower: supabaseUser.displayName?.toLowerCase(),
+              id: firebaseUser.uid,
+              displayName: firebaseUser.displayName || "Creations Explorer",
+              username: firebaseUser.displayName || undefined,
+              usernameLower: firebaseUser.displayName?.toLowerCase(),
               profileDetailsLocked: true,
-              photoURL: supabaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${supabaseUser.uid}`,
+              photoURL: firebaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${firebaseUser.uid}`,
               bio: "Just exploring beautiful inspirations on hi photo.",
-              email: supabaseUser.email || undefined,
-              emailVerified: supabaseUser.emailVerified,
-              authProvider: supabaseUser.providerData?.[0]?.providerId || "email",
+              email: firebaseUser.email || undefined,
+              emailVerified: firebaseUser.emailVerified,
+              authProvider: firebaseUser.providerData?.[0]?.providerId || "email",
               lastLoginAt: new Date().toISOString(),
               createdAt: new Date().toISOString()
             };
@@ -531,9 +535,9 @@ export default function App() {
 
           try {
             await setDoc(userDocRef, {
-              email: supabaseUser.email || currentUserProfile.email || "",
-              emailVerified: supabaseUser.emailVerified,
-              authProvider: supabaseUser.providerData?.[0]?.providerId || currentUserProfile.authProvider || "email",
+              email: firebaseUser.email || currentUserProfile.email || "",
+              emailVerified: firebaseUser.emailVerified,
+              authProvider: firebaseUser.providerData?.[0]?.providerId || currentUserProfile.authProvider || "email",
               lastLoginAt: currentUserProfile.lastLoginAt || new Date().toISOString()
             }, { merge: true });
           } catch (loginAuditErr) {
@@ -541,7 +545,7 @@ export default function App() {
           }
 
           // Auto-escalate the platform owner as the super admin account.
-          const isAdminEmail = supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com";
+          const isAdminEmail = firebaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com";
           if (isAdminEmail && (!currentUserProfile.isAdmin || !currentUserProfile.isSuperAdmin || !currentUserProfile.isVerified || !currentUserProfile.followerBoost)) {
             currentUserProfile = {
               ...currentUserProfile,
@@ -580,19 +584,19 @@ export default function App() {
         } catch (err) {
           console.error("Error fetching user profile:", err);
           const fallbackProfile: UserProfile = {
-            id: supabaseUser.uid,
-            displayName: supabaseUser.displayName || supabaseUser.email?.split("@")[0] || "Hi Photos Creator",
-            username: supabaseUser.displayName || supabaseUser.email?.split("@")[0],
-            photoURL: supabaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${supabaseUser.uid}`,
+            id: firebaseUser.uid,
+            displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Hi Photos Creator",
+            username: firebaseUser.displayName || firebaseUser.email?.split("@")[0],
+            photoURL: firebaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${firebaseUser.uid}`,
             bio: "Just exploring beautiful inspirations on hi photo.",
-            email: supabaseUser.email || undefined,
-            emailVerified: supabaseUser.emailVerified,
-            authProvider: supabaseUser.providerData?.[0]?.providerId || "email",
+            email: firebaseUser.email || undefined,
+            emailVerified: firebaseUser.emailVerified,
+            authProvider: firebaseUser.providerData?.[0]?.providerId || "email",
             lastLoginAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
-            isAdmin: supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
-            isSuperAdmin: supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
-            isVerified: supabaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com"
+            isAdmin: firebaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
+            isSuperAdmin: firebaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
+            isVerified: firebaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com"
           };
           setUser(fallbackProfile);
           setAllUsersList(prev => mergeById([fallbackProfile], prev));
