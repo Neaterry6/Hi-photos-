@@ -45,23 +45,23 @@ export default function AdminDashboard({
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
-    // Fetch server-side registered users
-    fetch("/api/admin/users")
-      .then(r => r.json())
-      .then(data => {
-        if (data?.users?.length) {
-          setUsersList(data.users as UserProfile[]);
-        } else {
-          setUsersList([]);
-        }
-        setLoading(false);
+    getDocs(collection(db, "users"))
+      .then(snapshot => {
+        if (!active) return;
+        const users = snapshot.docs.map(item => ({ id: item.id, ...item.data() })) as UserProfile[];
+        setUsersList(users);
       })
-      .catch(() => {
-        setUsersList([]);
-        setLoading(false);
+      .catch(error => {
+        console.error("Failed to load Firebase users:", error);
+        if (active) setUsersList([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-  }, []);
+    return () => { active = false; };
+  }, []);;
 
   const filteredUsers = usersList.filter(u => {
     if (!searchQuery.trim()) return true;
