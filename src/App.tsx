@@ -1,22 +1,6 @@
 import { safeStorage } from "./utils/browserStorage";
 import React, { useState, useEffect, useRef, useContext } from "react";
-import { onAuthStateChanged, signOut } from "./supabase";
-import { handleGoogleRedirectResult, signOutFirebase } from "./firebase_auth";
-import {
-  collection,
-  query,
-  orderBy,
-  where,
-  onSnapshot,
-  setDoc,
-  getDoc,
-  doc,
-  updateDoc,
-  deleteDoc,
-  getDocs,
-  limit
-} from "./supabase";
-import { auth, db, getStoredLocalAuthUsers, handleSupabaseError, OperationType } from "./supabase";
+import { onAuthStateChanged, signOut, auth, db, setDoc, getDoc, doc, collection, query, orderBy, where, onSnapshot, updateDoc, deleteDoc, getDocs, limit, handleFirebaseError, OperationType } from "./firebase_auth";
 import { Pin, Board, Tab, UserProfile, SocialGroup, SocialGroupMessage } from "./types";
 import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
@@ -322,7 +306,7 @@ export default function App() {
   const notifyUsersAboutNewJoin = async (newProfile: UserProfile) => {
     const actorName = newProfile.username || newProfile.displayName || "A new creator";
     const actorAvatar = newProfile.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${newProfile.id}`;
-    const knownUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getStoredLocalAuthUsers() as UserProfile[]));
+    const knownUsers = allUsersList;
     const targets = knownUsers.filter((knownUser) => knownUser.id && knownUser.id !== newProfile.id);
 
     await Promise.all(targets.map(async (target) => {
@@ -654,7 +638,7 @@ export default function App() {
   useEffect(() => {
     const readEveryKnownUser = () => mergeById(
       readLocalArray<UserProfile>(LOCAL_KEYS.users),
-      getStoredLocalAuthUsers() as UserProfile[]
+      getFirebaseAuthUsers() as UserProfile[]
     );
 
     setAllUsersList(prev => mergeById(prev, readEveryKnownUser()));
@@ -1172,7 +1156,7 @@ export default function App() {
         });
       }
     } catch (err) {
-      handleSupabaseError(err, OperationType.WRITE, `pins/${pinId}`);
+      handleFirebaseError(err, OperationType.WRITE, `pins/${pinId}`);
     }
 
     if (!isLiked && pin.authorId && pin.authorId !== user.id) {
@@ -1251,7 +1235,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      handleSupabaseError(err, OperationType.WRITE, `boards/${boardId}`);
+      handleFirebaseError(err, OperationType.WRITE, `boards/${boardId}`);
     }
   };
 
@@ -1476,7 +1460,7 @@ export default function App() {
     try {
       await setDoc(doc(db, "pins", pinId), newPin);
     } catch (err) {
-      handleSupabaseError(err, OperationType.CREATE, `pins/${pinId}`);
+      handleFirebaseError(err, OperationType.CREATE, `pins/${pinId}`);
     }
   };
 
@@ -1674,7 +1658,7 @@ export default function App() {
     try {
       await setDoc(doc(db, "boards", boardId), newBoard);
     } catch (err) {
-      handleSupabaseError(err, OperationType.CREATE, `boards/${boardId}`);
+      handleFirebaseError(err, OperationType.CREATE, `boards/${boardId}`);
     }
   };
 
@@ -1684,7 +1668,7 @@ export default function App() {
     try {
       await deleteDoc(doc(db, "boards", boardId));
     } catch (err) {
-      handleSupabaseError(err, OperationType.DELETE, `boards/${boardId}`);
+      handleFirebaseError(err, OperationType.DELETE, `boards/${boardId}`);
     }
   };
 
@@ -1807,7 +1791,7 @@ export default function App() {
       writeLocalArray(LOCAL_KEYS.users, mergeById([updatedProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
       alert("Bio parameters stored successfully!");
     } catch (err) {
-      handleSupabaseError(err, OperationType.WRITE, `users/${user.id}`);
+      handleFirebaseError(err, OperationType.WRITE, `users/${user.id}`);
     } finally {
       setUpdatingProfile(false);
     }
@@ -1862,7 +1846,7 @@ export default function App() {
       setActiveTab(Tab.PROFILE);
       showToast("Profile details saved and locked. Opening your profile now.");
     } catch (err) {
-      handleSupabaseError(err, OperationType.WRITE, `users/${user.id}`);
+      handleFirebaseError(err, OperationType.WRITE, `users/${user.id}`);
       setUser(lockedProfile);
       setDisplayNameInput(username);
       setCompletionUsername(username);
@@ -1880,7 +1864,7 @@ export default function App() {
     if (confirm("Disconnect session?")) {
       // Sign out both the app facade and Firebase so a persisted Google
       // session cannot immediately restore the user after logout.
-      await Promise.allSettled([signOut(auth), signOutFirebase()]);
+      await Promise.allSettled([signOut(auth), signOut()]);
       setUser(null);
       setViewingUserProfile(null);
       setActiveTab(Tab.EXPLORE);
@@ -1949,7 +1933,7 @@ export default function App() {
     const cleanIdentifier = decodeURIComponent(identifier || "").trim().replace(/^@+/, "");
     if (!cleanIdentifier) return null;
     const normalizedIdentifier = normalizeUsername(cleanIdentifier).toLowerCase();
-    const localUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getStoredLocalAuthUsers() as UserProfile[]));
+    const localUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getFirebaseAuthUsers() as UserProfile[]));
     const cachedUser = localUsers.find((candidate) => {
       const usernameLower = (candidate.usernameLower || candidate.username || "").toLowerCase();
       const displaySlug = normalizeUsername(candidate.displayName || "").toLowerCase();
@@ -1990,7 +1974,7 @@ export default function App() {
 
   // Access user account lookup handler
   const handleViewUserProfile = async (userId: string, userName: string, userAvatar?: string) => {
-    const localKnownUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getStoredLocalAuthUsers() as UserProfile[]));
+    const localKnownUsers = mergeById(allUsersList, mergeById(readLocalArray<UserProfile>(LOCAL_KEYS.users), getFirebaseAuthUsers() as UserProfile[]));
     const cachedUser = localKnownUsers.find(u => u.id === userId);
     const authoredPin = pinsCatalog.find(pin => pin.authorId === userId);
     setProfileUrlParam(cachedUser || { id: userId, username: cachedUser?.username, displayName: cachedUser?.username || cachedUser?.displayName || userName || authoredPin?.authorName });
