@@ -154,7 +154,6 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     </button>
                     <div className="flex items-center gap-2.5 my-3"><div className="flex-1 h-px bg-gray-100"/><span className="text-[10px] font-bold text-gray-300 uppercase tracking-widest">or</span><div className="flex-1 h-px bg-gray-100"/></div>
                   </>
-                )}
 
                 {/* Email/Password Form */}
                 <form onSubmit={handleSubmit} className="space-y-2.5">
