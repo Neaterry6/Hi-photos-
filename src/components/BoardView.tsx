@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Board, Pin } from "../types";
 import { FolderPlus, Image, Plus, Trash2, ArrowLeft } from "lucide-react";
-import { auth } from "../supabase";
+import { auth } from "../firebase_auth";
 
 interface BoardViewProps {
   boards: Board[];
