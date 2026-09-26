@@ -12,8 +12,8 @@ import {
   doc,
   setDoc,
   where
-} from "../supabase";
-import { auth, db } from "../supabase";
+} from "../firebase_auth";
+import { auth, db } from "../firebase_auth";
 import { realtimeSocket } from "../utils/realtimeSocket";
 import { 
   Send, 
