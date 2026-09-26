@@ -2349,7 +2349,7 @@ app.get("/api/pinterest/feed", async (req, res) => {
 
 // Unified public search endpoint — Option A
 // GET /api/search?q=cat&limit=16
-// Sources: Pinterest (primary) + Supabase posts table (if configured) + Unsplash fallback.
+// Sources: Pinterest (primary) + Unsplash fallback.
 // Returns merged + deduped JSON for any web app or APK to consume.
 app.get("/api/search", async (req, res) => {
   const q = (req.query.q as string || "").trim();
@@ -2395,41 +2395,8 @@ app.get("/api/search", async (req, res) => {
       }
     } catch { /* pinterest failure is non-fatal */ }
 
-    // 2. Supabase posts table (if configured)
-    const supabaseTable = process.env.SUPABASE_TABLE;
-    const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-    const supabaseAnon = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-    if (supabaseTable && supabaseUrl && supabaseAnon) {
-      try {
-        const r = await fetch(`${supabaseUrl}/rest/v1/${supabaseTable}?select=*&limit=${limit}`, {
-          headers: { apikey: supabaseAnon, Authorization: `Bearer ${supabaseAnon}` }
-        });
-        if (r.ok) {
-          const rows = await r.json();
-          if (Array.isArray(rows)) {
-            for (const row of rows) {
-              const img = row?.imageUrl || row?.image_url || row?.url || row?.image;
-              if (typeof img === "string" && img.startsWith("http")) {
-                addPin({
-                  id: `supabase_${row?.id || Math.random().toString(36).slice(2)}`,
-                  title: row?.title || q,
-                  description: row?.description || "",
-                  imageUrl: img,
-                  category: row?.category || "All",
-                  tags: row?.tags || [],
-                  authorName: row?.authorName || "Hi Photos",
-                  authorAvatar: row?.authorAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${row?.authorName || "hi"}`,
-                  likesCount: row?.likesCount || 0,
-                  likedBy: [],
-                  createdAt: row?.createdAt || new Date().toISOString()
-                });
-                sources.push("supabase");
-              }
-            }
-          }
-        }
-      } catch { /* supabase failure is non-fatal */ }
-    }
+    // Firestore content is consumed by the client through Firebase SDK.
+    // The public search endpoint intentionally stays external-source-only.
 
     // 3. Fallback if nothing from real sources
     if (merged.length === 0) {
