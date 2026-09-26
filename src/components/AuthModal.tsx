@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { auth } from "../supabase";
 import { isFirebaseReady, signInWithGoogle, signUpWithEmail, signInWithEmail, resetPassword } from "../firebase_auth";
 import hiPhotoLogo from "../assets/images/hi_photo_logo_1779652786707.png";
 
@@ -79,14 +78,6 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           const username = displayName.trim() || email.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "").toLowerCase();
           await signUpWithEmail(email.trim(), password, username);
         }
-      } else {
-        if (mode === "login") {
-          await auth.signIn(email.trim(), password);
-        } else {
-          const username = displayName.trim() || email.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "").toLowerCase();
-          await auth.signUp(email.trim(), password, username);
-        }
-      }
       close();
     } catch (err: any) {
       setError(err?.message || err?.error_description || "Something went wrong.");
