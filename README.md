@@ -26,7 +26,7 @@ Firebase is the application's source of truth for authentication and user/conten
 - Password reset emails through Firebase
 - Email verification through Firebase
 - Admin status is determined from the Firebase user email and the user's Firestore document
-- Platform owner/admin: ake**wusholaabdulbakri101@gmail.com
+- Platform owner/admin: akewusholaabdulbakri101@gmail.com
 
 The client listens directly to Firebase's onAuthStateChanged observer. There is no Supabase auth compatibility layer or local-password fallback.
 
