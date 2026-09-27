@@ -165,6 +165,7 @@ export const signInWithEmail = async (email: string, password: string) => {
 export const signOutFirebase = async () => {
   if (auth) await fbSignOut(auth);
 };
+export const signOut = signOutFirebase;
 
 export const onAuthChange = (callback: (user: any | null) => void) => {
   if (!auth) return () => {};
