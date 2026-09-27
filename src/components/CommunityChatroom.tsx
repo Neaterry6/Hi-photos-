@@ -119,7 +119,7 @@ export default function CommunityChatroom({
   onResetDirectMessageTarget,
   usersCatalog = []
 }: CommunityChatroomProps) {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   const currentUserProfile = usersCatalog.find((catalogUser) => catalogUser.id === user?.uid);
   const currentDisplayName = currentUserProfile?.username || currentUserProfile?.displayName || user?.displayName || (user?.email ? user.email.split("@")[0] : "User");
   const currentAvatar = currentUserProfile?.photoURL || user?.photoURL || (user?.uid ? `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}` : "");
