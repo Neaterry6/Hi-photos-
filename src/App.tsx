@@ -394,12 +394,13 @@ export default function App() {
 
   const uploadImageToImgbb = async (rawImage: string): Promise<string> => {
     if (!rawImage.startsWith("data:image/")) return rawImage;
-    if (!storage || !auth?.currentUser) throw new Error("Firebase Storage is not available. Please sign in again.");
+    const currentFirebaseUser = auth?.currentUser;
+    if (!storage || !currentFirebaseUser) throw new Error("Firebase Storage is not available. Please sign in again.");
 
     const response = await fetch(rawImage);
     const blob = await response.blob();
     const extension = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
-    const path = `users/${auth.currentUser.uid}/uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+    const path = `users/${currentFirebaseUser.uid}/uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
     const fileRef = storageRef(storage, path);
     await uploadBytes(fileRef, blob, { contentType: blob.type || "image/jpeg" });
     return getDownloadURL(fileRef);
