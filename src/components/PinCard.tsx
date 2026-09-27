@@ -25,7 +25,7 @@ export default function PinCard({ pin, onClick, boards, onSaveToBoard, onLikeTog
   const [videoMuted, setVideoMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   const [imageFailed, setImageFailed] = useState(false);
   const fallbackImage = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=900&q=80";
   const authorName = getSafeDisplayName(pin.authorName);
