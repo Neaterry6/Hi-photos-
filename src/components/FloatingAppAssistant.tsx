@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Bot, MessageCircle, Send, Sparkles, UserPlus, X } from "lucide-react";
-import { auth, db, doc, setDoc } from "../supabase";
+import { auth, db, doc, setDoc, signUpWithEmail } from "../firebase_auth";
 import { UserProfile, Tab } from "../types";
 import { realtimeSocket } from "../utils/realtimeSocket";
 import { safeStorage } from "../utils/browserStorage";
@@ -128,8 +128,7 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
         if (pw.length >= 6) {
           try {
             setMessages(prev => [...prev, { id: `sys_${Date.now()}`, role: "assistant", text: "Creating your account..." }]);
-            const { createUserWithEmailAndPassword } = await import("../supabase");
-            const result = await createUserWithEmailAndPassword(auth, emailMatch[0], pw, emailMatch[0].split("@")[0]);
+            const result = await signUpWithEmail(emailMatch[0], pw, emailMatch[0].split("@")[0]);
             if (result.user) {
               addAssistantMessage(`Great! Account created for ${emailMatch[0]}. You can now log in. Check email for verification if needed.`);
               return;
