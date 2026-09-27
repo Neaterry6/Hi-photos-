@@ -242,7 +242,7 @@ function mapFirebaseUser(user: FirebaseUser, adminOverride?: boolean) {
 export { db, auth, app, storage };
 
 
-export const onAuthStateChanged = onFirebaseAuthStateChanged;
+export const onAuthStateChanged = onAuthChange;
 export { addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where };
 export enum OperationType { CREATE = "create", UPDATE = "update", DELETE = "delete", LIST = "list", GET = "get", WRITE = "write" }
 export function handleFirebaseError(error: unknown, operationType: OperationType, path: string | null) {
