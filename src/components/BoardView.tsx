@@ -23,7 +23,7 @@ export default function BoardView({
   const [boardName, setBoardName] = useState("");
   const [boardDesc, setBoardDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
