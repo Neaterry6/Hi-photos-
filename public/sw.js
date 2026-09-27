@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hi-photos-v3';
+const CACHE_NAME = 'hi-photos-v4';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
