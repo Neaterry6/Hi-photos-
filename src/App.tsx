@@ -618,9 +618,6 @@ export default function App() {
 
   // Auto-show auth modal for unauthenticated users on first load
   useEffect(() => {
-    // Handle Google redirect result (after signInWithRedirect completes)
-    handleGoogleRedirectResult().catch(() => {});
-
     if (!authChecking && !user && !authDismissed) {
       setAuthModalOpen(true);
     }
