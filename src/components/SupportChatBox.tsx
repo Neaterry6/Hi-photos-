@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { MessageCircle, RefreshCw, Send, ShieldCheck, UserCircle } from "lucide-react";
 import { safeStorage } from "../utils/browserStorage";
-import { collection, db, doc, onSnapshot, orderBy, query, setDoc, where } from "../supabase";
+import { collection, db, doc, onSnapshot, orderBy, query, setDoc, where } from "../firebase_auth";
 import { UserProfile } from "../types";
 import { realtimeSocket } from "../utils/realtimeSocket";
 
