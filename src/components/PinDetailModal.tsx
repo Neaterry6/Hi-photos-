@@ -54,7 +54,7 @@ export default function PinDetailModal({
   const [submittingComment, setSubmittingComment] = useState(false);
   const [boardDropdownOpen, setBoardDropdownOpen] = useState(false);
   const [commentToDelete, setCommentToDelete] = useState<string | null>(null);
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   const [imageFailed, setImageFailed] = useState(false);
   const fallbackImage = "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=1200&q=80";
 
