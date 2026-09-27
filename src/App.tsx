@@ -1,6 +1,6 @@
 import { safeStorage } from "./utils/browserStorage";
 import React, { useState, useEffect, useRef, useContext } from "react";
-import { onAuthStateChanged, signOut, auth, db, setDoc, getDoc, doc, collection, query, orderBy, where, onSnapshot, updateDoc, deleteDoc, getDocs, limit, handleFirebaseError, OperationType, storage, storageRef, uploadBytes, getDownloadURL } from "./firebase_auth";
+import { onAuthChange, signOut, auth, db, setDoc, getDoc, doc, collection, query, orderBy, where, onSnapshot, updateDoc, deleteDoc, getDocs, limit, handleFirebaseError, OperationType, storage, storageRef, uploadBytes, getDownloadURL } from "./firebase_auth";
 import { Pin, Board, Tab, UserProfile, SocialGroup, SocialGroupMessage } from "./types";
 import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
@@ -477,12 +477,12 @@ export default function App() {
 
   // Sync auth state & direct user to homepage upon login/signup
   useEffect(() => {
-    if (!auth) {
+    if (!auth || !db) {
       setAuthChecking(false);
       return;
     }
     let initialAuth = true;
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = onAuthChange(async (firebaseUser) => {
       setAuthChecking(true);
       if (firebaseUser) {
         const userDocRef = doc(db, "users", firebaseUser.uid);
