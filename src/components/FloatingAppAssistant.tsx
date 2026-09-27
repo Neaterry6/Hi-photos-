@@ -96,7 +96,7 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
             message: text,
             history: messages.slice(-8).map((message) => ({ role: message.role, content: message.text })),
             systemInstruction: APP_ASSISTANT_SYSTEM_PROMPT,
-            uid: auth.currentUser?.uid || user?.id || getAssistantGuestId()
+            uid: auth?.currentUser?.uid || user?.id || getAssistantGuestId()
           })
         });
         if (response.ok) {
@@ -199,7 +199,7 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
           message: text,
           history: messages.slice(-8).map((message) => ({ role: message.role, content: message.text })),
           systemInstruction: APP_ASSISTANT_SYSTEM_PROMPT,
-          uid: auth.currentUser?.uid || user?.id || getAssistantGuestId()
+          uid: auth?.currentUser?.uid || user?.id || getAssistantGuestId()
         })
       });
       const result = response.ok ? await response.json() : null;
