@@ -1073,7 +1073,7 @@ export default function App() {
     user.isSuperAdmin ||
     user.id === "admin" ||
     user.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com" ||
-    auth.currentUser?.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com" ||
+    auth?.currentUser?.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com" ||
     user.displayName?.toLowerCase().includes("akewusholaabdulbakri")
   ));
 
