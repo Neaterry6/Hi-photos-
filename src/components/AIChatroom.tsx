@@ -244,7 +244,7 @@ export default function AIChatroom() {
           message: "The user has sent a voice note asking for a brilliant design summary. Generate a creative visual suggestion summarizing design trends, and start by welcoming the user's voice message nicely.",
           history: messages.filter(m => m.id !== "ai_init").slice(-6),
           systemInstruction: finalPrompt,
-          uid: auth.currentUser?.uid || "anon-client-session"
+          uid: auth?.currentUser?.uid || "anon-client-session"
         })
       });
 
@@ -299,7 +299,7 @@ export default function AIChatroom() {
           history: messages.filter(m => m.id !== "ai_init").slice(-6), // Keep context short & relevant
           attachedImage: userMsg.attachedImage,
           systemInstruction: finalPrompt,
-          uid: auth.currentUser?.uid || "anon-client-session"
+          uid: auth?.currentUser?.uid || "anon-client-session"
         })
       });
 
@@ -345,7 +345,7 @@ export default function AIChatroom() {
         await fetch("/api/chat/reset", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ uid: auth.currentUser?.uid || "anon-client-session" })
+          body: JSON.stringify({ uid: auth?.currentUser?.uid || "anon-client-session" })
         });
       } catch (err) {
         console.warn("Could not reset companion session on server:", err);
