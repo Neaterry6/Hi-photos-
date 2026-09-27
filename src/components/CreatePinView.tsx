@@ -296,7 +296,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     });
   };
 
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
 
   const handleApplyPreset = (preset: typeof INSPIRATIONAL_PRESETS[0]) => {
     setTitle(preset.title);
