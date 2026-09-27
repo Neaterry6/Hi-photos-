@@ -1,7 +1,7 @@
 import { safeStorage } from "../utils/browserStorage";
 import React, { useState, useEffect, useRef } from "react";
 import { AIChatMessage } from "../types";
-import { auth } from "../supabase";
+import { auth } from "../firebase_auth";
 import { 
   Sparkles, 
   Send, 
