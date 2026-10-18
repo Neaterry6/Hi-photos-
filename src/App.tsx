@@ -119,6 +119,61 @@ const mergeById = <T extends { id: string }>(primary: T[], secondary: T[]): T[] 
     return true;
   });
 };
+/**
+ * Accounts registered in this browser.
+ *
+ * Sign-up writes to `hi_photos_local_auth_accounts` -- an object keyed by email
+ * holding whatever profile fields the account was created with -- so a locally
+ * registered user still shows up in search, in profile lookups and in the
+ * "who wrote this" byline without waiting for a Firestore `users` document.
+ *
+ * This reader was referenced in three places but never defined, so the app
+ * threw `getFirebaseAuthUsers is not defined` while mounting and fell straight
+ * into the crash screen instead of rendering the feed. Returning an empty list
+ * for a missing or malformed store is deliberate: a browser with no local
+ * accounts is the normal case, not an error.
+ */
+const getFirebaseAuthUsers = (): UserProfile[] => {
+  try {
+    const raw = safeStorage.getItem("hi_photos_local_auth_accounts");
+    if (!raw) return [];
+    const stored = JSON.parse(raw);
+    if (!stored || typeof stored !== "object") return [];
+
+    const entries: [string, any][] = Array.isArray(stored)
+      ? stored.map((value: any, i: number) => [String(i), value])
+      : Object.entries(stored as Record<string, any>);
+
+    return entries.reduce<UserProfile[]>((acc, [key, value]) => {
+      if (!value || typeof value !== "object") return acc;
+
+      const email = typeof value.email === "string" ? value.email : key;
+      const displayName =
+        (typeof value.displayName === "string" && value.displayName.trim()) ||
+        (typeof value.username === "string" && value.username.trim()) ||
+        (email.split("@")[0] || "Hi Photos user");
+
+      const id = value.uid || value.id || email;
+      if (!id) return acc;
+
+      acc.push({
+        id: String(id),
+        email,
+        displayName,
+        username: value.username || displayName,
+        usernameLower: String(value.username || displayName).toLowerCase(),
+        photoURL: value.photoURL || value.avatar || "",
+        bio: typeof value.bio === "string" ? value.bio : "",
+        isAdmin: Boolean(value.isAdmin),
+        createdAt: value.createdAt || new Date().toISOString(),
+      });
+      return acc;
+    }, []);
+  } catch {
+    return [];
+  }
+};
+
 
 const EXTENDED_CATEGORIES = [
   "All",
