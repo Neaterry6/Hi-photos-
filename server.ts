@@ -600,6 +600,10 @@ app.post("/api/palette", express.json({ limit: "5mb" }), async (req, res) => {
     if (!imageUrl) { res.status(400).json({ error: "Missing imageUrl" }); return; }
     // Use Agnes AI to extract colors
     const agnesKey = process.env.AGNES_API_KEY || "";
+    if (!agnesKey) {
+      res.status(500).json({ error: "AGNES_API_KEY not configured on server" });
+      return;
+    }
     const agRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
       method: "POST",
       headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
@@ -1312,6 +1316,9 @@ app.post("/api/reverse-image-search", express.json({ limit: "12mb" }), async (re
     if (!keywords.length) {
       try {
         const agnesKey = process.env.AGNES_API_KEY || "";
+        if (!agnesKey) {
+          throw new Error("AGNES_API_KEY not configured");
+        }
         const contentParts: any[] = [{ type: "text", text: analysisPrompt }];
         contentParts.push({ type: "image_url", image_url: { url: absoluteImageUrl.startsWith("http") ? absoluteImageUrl : image } });
         const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
@@ -1572,6 +1579,11 @@ app.post("/api/chat", async (req, res) => {
     console.warn("Gemini chat path failed. Trying Agnes AI fallback:", error.message);
     const agnesApiKey = process.env.AGNES_API_KEY || "";
 
+    if (!agnesApiKey) {
+      console.warn("No AGNES_API_KEY configured; returning fallback response");
+      return res.json({ text: "AI service unavailable. Please configure AGNES_API_KEY in your environment." });
+    }
+
     // --- Agnes AI: Image Generation ---
     if (wantsGeneratedImage) {
       try {
@@ -1642,11 +1654,12 @@ app.post("/api/chat", async (req, res) => {
       if (attachedImage) {
       // Try Agnes AI vision for image analysis
       try {
-        const agnesApiKey = process.env.AGNES_API_KEY || "";
+        const agnesApiKeyLocal = process.env.AGNES_API_KEY || "";
+        if (!agnesApiKeyLocal) throw new Error("AGNES_API_KEY not configured");
         const imgUrl = attachedImage.startsWith("data:") ? attachedImage : attachedImage;
         const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
           method: "POST",
-          headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
+          headers: { "Authorization": "Bearer " + agnesApiKeyLocal, "Content-Type": "application/json" },
           body: JSON.stringify({
             model: "agnes-2.0-flash",
             messages: [
@@ -1764,6 +1777,10 @@ app.post("/api/image-gen", express.json({ limit: "2mb" }), async (req, res) => {
 
   const agnesKey = process.env.AGNES_API_KEY || "";
 
+  if (!agnesKey) {
+    return res.status(500).json({ error: "AGNES_API_KEY not configured on server" });
+  }
+
   try {
     const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
       method: "POST",
@@ -1814,6 +1831,10 @@ app.post("/api/image-edit", express.json({ limit: "10mb" }), async (req, res) =>
 
   const fullPrompt = editPrompts[editType] || editPrompts.custom;
   const agnesKey = process.env.AGNES_API_KEY || "";
+
+  if (!agnesKey) {
+    return res.status(500).json({ error: "AGNES_API_KEY not configured on server" });
+  }
 
   try {
     // Use Agnes chat with image analysis + generation

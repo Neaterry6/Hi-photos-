@@ -83,9 +83,7 @@ The Firebase web configuration is intentionally exposed to the browser through V
 ## Local development
 
     npm install
-    npm start
-
-`npm start` runs `tsx server.ts`, which boots the full-stack server (Express, API endpoints, WebSockets, and Vite middleware) directly without requiring a pre-existing `dist/` build.
+    npm run dev
 
 Production build:
 
