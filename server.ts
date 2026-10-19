@@ -600,10 +600,6 @@ app.post("/api/palette", express.json({ limit: "5mb" }), async (req, res) => {
     if (!imageUrl) { res.status(400).json({ error: "Missing imageUrl" }); return; }
     // Use Agnes AI to extract colors
     const agnesKey = process.env.AGNES_API_KEY || "";
-    if (!agnesKey) {
-      res.json({ colors: [] });
-      return;
-    }
     const agRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
       method: "POST",
       headers: { "Authorization": "Bearer " + agnesKey, "Content-Type": "application/json" },
@@ -1316,37 +1312,35 @@ app.post("/api/reverse-image-search", express.json({ limit: "12mb" }), async (re
     if (!keywords.length) {
       try {
         const agnesKey = process.env.AGNES_API_KEY || "";
-        if (agnesKey) {
-          const contentParts: any[] = [{ type: "text", text: analysisPrompt }];
-          contentParts.push({ type: "image_url", image_url: { url: absoluteImageUrl.startsWith("http") ? absoluteImageUrl : image } });
-          const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
-            method: "POST",
-            headers: { Authorization: "Bearer " + agnesKey, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              model: "agnes-2.0-flash",
-              messages: [{ role: "user", content: contentParts }],
-              max_tokens: 400,
-              temperature: 0.15,
-            }),
-          });
-          if (agnesRes.ok) {
-            const ad: any = await agnesRes.json();
-            const reply = (ad?.choices?.[0]?.message?.content || ad?.choices?.[0]?.message?.reasoning_content || "").trim();
-            const jsonMatch = reply.match(/\{[\s\S]*\}/);
-            if (jsonMatch) {
-              try {
-                const parsed = JSON.parse(jsonMatch[0]);
-                description = description || String(parsed.description || "");
-                keywords = Array.isArray(parsed.keywords) ? parsed.keywords.map(String) : keywords;
-                objects = Array.isArray(parsed.objects) ? parsed.objects.map(String) : objects;
-                style = style || String(parsed.style || "");
-                textInImage = textInImage || String(parsed.textInImage || "");
-                originGuess = originGuess || String(parsed.originGuess || "");
-              } catch { /* ignore parse */ }
-            }
-            if (!keywords.length) {
-              keywords = reply.replace(/[^a-zA-Z0-9,\s]/g, " ").split(/[,\n]+/).map((s: string) => s.trim()).filter(Boolean).slice(0, 8);
-            }
+        const contentParts: any[] = [{ type: "text", text: analysisPrompt }];
+        contentParts.push({ type: "image_url", image_url: { url: absoluteImageUrl.startsWith("http") ? absoluteImageUrl : image } });
+        const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + agnesKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "agnes-2.0-flash",
+            messages: [{ role: "user", content: contentParts }],
+            max_tokens: 400,
+            temperature: 0.15,
+          }),
+        });
+        if (agnesRes.ok) {
+          const ad: any = await agnesRes.json();
+          const reply = (ad?.choices?.[0]?.message?.content || ad?.choices?.[0]?.message?.reasoning_content || "").trim();
+          const jsonMatch = reply.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            try {
+              const parsed = JSON.parse(jsonMatch[0]);
+              description = description || String(parsed.description || "");
+              keywords = Array.isArray(parsed.keywords) ? parsed.keywords.map(String) : keywords;
+              objects = Array.isArray(parsed.objects) ? parsed.objects.map(String) : objects;
+              style = style || String(parsed.style || "");
+              textInImage = textInImage || String(parsed.textInImage || "");
+              originGuess = originGuess || String(parsed.originGuess || "");
+            } catch { /* ignore parse */ }
+          }
+          if (!keywords.length) {
+            keywords = reply.replace(/[^a-zA-Z0-9,\s]/g, " ").split(/[,\n]+/).map((s: string) => s.trim()).filter(Boolean).slice(0, 8);
           }
         }
       } catch (e) {
@@ -1579,7 +1573,7 @@ app.post("/api/chat", async (req, res) => {
     const agnesApiKey = process.env.AGNES_API_KEY || "";
 
     // --- Agnes AI: Image Generation ---
-    if (wantsGeneratedImage && agnesApiKey) {
+    if (wantsGeneratedImage) {
       try {
         const imagePrompt = message.replace(/^(generate|create|make|draw|send)\s+(me\s+)?(an?\s+)?(image|photo|picture|art|wallpaper)\s+(of\s+)?/i, "").trim() || message;
         const agnesImgRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
@@ -1617,31 +1611,29 @@ app.post("/api/chat", async (req, res) => {
     }
 
     // --- Agnes AI: Text Chat ---
-    if (agnesApiKey) {
-      try {
-        const agnesChatMessages: any[] = [
-          { role: "system", content: activeSystemInstruction || "You are a creative AI assistant for Hi Photos. Keep replies helpful, friendly, and concise. You know about photography, design, aesthetics, travel, and creative inspiration." }
-        ];
-        if (attachedImage) {
-          agnesChatMessages.push({ role: "user", content: [
-            { type: "image_url", image_url: { url: attachedImage } },
-            { type: "text", text: message || "Describe this image" }
-          ] });
-        } else {
-          agnesChatMessages.push({ role: "user", content: message });
-        }
-        const agnesChatRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
-          method: "POST",
-          headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: "agnes-2.0-flash", messages: agnesChatMessages, max_tokens: 800 })
-        });
-        if (agnesChatRes.ok) {
-          const agnesChatData = await agnesChatRes.json();
-          const reply = agnesChatData?.choices?.[0]?.message?.content;
-          if (reply && reply.trim()) return res.json({ text: reply.trim() });
-        }
-      } catch (e) { console.warn("Agnes chat fallback failed:", (e as Error).message); }
-    }
+    try {
+      const agnesChatMessages: any[] = [
+        { role: "system", content: activeSystemInstruction || "You are a creative AI assistant for Hi Photos. Keep replies helpful, friendly, and concise. You know about photography, design, aesthetics, travel, and creative inspiration." }
+      ];
+      if (attachedImage) {
+        agnesChatMessages.push({ role: "user", content: [
+          { type: "image_url", image_url: { url: attachedImage } },
+          { type: "text", text: message || "Describe this image" }
+        ] });
+      } else {
+        agnesChatMessages.push({ role: "user", content: message });
+      }
+      const agnesChatRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "agnes-2.0-flash", messages: agnesChatMessages, max_tokens: 800 })
+      });
+      if (agnesChatRes.ok) {
+        const agnesChatData = await agnesChatRes.json();
+        const reply = agnesChatData?.choices?.[0]?.message?.content;
+        if (reply && reply.trim()) return res.json({ text: reply.trim() });
+      }
+    } catch (e) { console.warn("Agnes chat fallback failed:", (e as Error).message); }
 
     console.warn("Cascading to external/local fallback:", error.message);
     try {
@@ -1649,32 +1641,31 @@ app.post("/api/chat", async (req, res) => {
       if (activeSystemInstruction) promptParts.push(`[SYSTEM Persona context]: ${activeSystemInstruction}`);
       if (attachedImage) {
       // Try Agnes AI vision for image analysis
-      if (agnesApiKey) {
-        try {
-          const imgUrl = attachedImage.startsWith("data:") ? attachedImage : attachedImage;
-          const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
-            method: "POST",
-            headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              model: "agnes-2.0-flash",
-              messages: [
-                { role: "system", content: "You are a helpful assistant that describes images concisely." },
-                { role: "user", content: [{ type: "text", text: message + " (describe any image if attached)" }, { type: "image_url", image_url: { url: imgUrl } }] }
-              ],
-              max_tokens: 500
-            })
-          });
-          if (agnesRes.ok) {
-            const agnesData = await agnesRes.json();
-            const agnesReply = agnesData?.choices?.[0]?.message?.content;
-            if (agnesReply && agnesReply.trim()) {
-              res.json({ text: agnesReply.trim() });
-              return;
-            }
+      try {
+        const agnesApiKey = process.env.AGNES_API_KEY || "";
+        const imgUrl = attachedImage.startsWith("data:") ? attachedImage : attachedImage;
+        const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + agnesApiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "agnes-2.0-flash",
+            messages: [
+              { role: "system", content: "You are a helpful assistant that describes images concisely." },
+              { role: "user", content: [{ type: "text", text: message + " (describe any image if attached)" }, { type: "image_url", image_url: { url: imgUrl } }] }
+            ],
+            max_tokens: 500
+          })
+        });
+        if (agnesRes.ok) {
+          const agnesData = await agnesRes.json();
+          const agnesReply = agnesData?.choices?.[0]?.message?.content;
+          if (agnesReply && agnesReply.trim()) {
+            res.json({ text: agnesReply.trim() });
+            return;
           }
-        } catch {}
-      }
-      promptParts.push("[User attached an image. Vision analysis was attempted.]");
+        }
+      } catch {}
+      promptParts.push("[User attached an image. Vision analysis via Agnes AI was attempted.]");
     }
       promptParts.push(message);
       const fullPrompt = promptParts.join("\n\n");
@@ -1772,9 +1763,6 @@ app.post("/api/image-gen", express.json({ limit: "2mb" }), async (req, res) => {
   const imageSize = sizeMap[size] || "1024x1024";
 
   const agnesKey = process.env.AGNES_API_KEY || "";
-  if (!agnesKey) {
-    return res.status(503).json({ error: "Image generation service not configured." });
-  }
 
   try {
     const agnesRes = await fetch("https://apihub.agnes-ai.com/v1/images/generations", {
@@ -1826,9 +1814,6 @@ app.post("/api/image-edit", express.json({ limit: "10mb" }), async (req, res) =>
 
   const fullPrompt = editPrompts[editType] || editPrompts.custom;
   const agnesKey = process.env.AGNES_API_KEY || "";
-  if (!agnesKey) {
-    return res.status(503).json({ error: "Image editing service not configured." });
-  }
 
   try {
     // Use Agnes chat with image analysis + generation
