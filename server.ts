@@ -264,6 +264,10 @@ app.set('trust proxy', 1);
 app.use(helmet({
   contentSecurityPolicy: false, // Disabled because we load images/styles from many CDNs
   crossOriginEmbedderPolicy: false,
+  // Firebase Google sign-in opens a popup and reads the result back through
+  // window.opener. The helmet default (same-origin) severs that link, so the
+  // popup reports success while the app stays signed out.
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
 }));
 
 // Explicit CSP + Permissions-Policy (loose but present — second line of defense)

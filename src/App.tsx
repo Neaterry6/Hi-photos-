@@ -1,6 +1,6 @@
 import { safeStorage } from "./utils/browserStorage";
 import React, { useState, useEffect, useRef, useContext } from "react";
-import { onAuthChange, signOut, auth, db, setDoc, getDoc, doc, collection, query, orderBy, where, onSnapshot, updateDoc, deleteDoc, getDocs, limit, handleFirebaseError, OperationType, storage, storageRef, uploadBytes, getDownloadURL } from "./firebase_auth";
+import { onAuthChange, handleGoogleRedirectResult, isFirebaseReady, signOut, auth, db, setDoc, getDoc, doc, collection, query, orderBy, where, onSnapshot, updateDoc, deleteDoc, getDocs, limit, handleFirebaseError, OperationType, storage, storageRef, uploadBytes, getDownloadURL } from "./firebase_auth";
 import { Pin, Board, Tab, UserProfile, SocialGroup, SocialGroupMessage } from "./types";
 import { compressImage } from "./utils/imageCompressor";
 import { INITIAL_PINS } from "./data";
@@ -193,6 +193,10 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDismissed, setAuthDismissed] = useState(false);
+  // Google sign-in can come back as a full page redirect. Until that result is
+  // consumed we do not know whether the visitor is signed in, so the signed-out
+  // UI (and the auth modal) must stay closed.
+  const [redirectChecked, setRedirectChecked] = useState(!isFirebaseReady());
 
   // Tab Navigation state
   const [activeTab, setActiveTab] = useState<Tab>(Tab.EXPLORE);
@@ -671,12 +675,35 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  // Resolve a pending Google redirect before anything decides the user is signed
+  // out. Skipping this is what sent freshly signed-in Google users straight back
+  // to the login screen: the page reloaded, auth briefly reported null, and the
+  // auth modal reopened over a session that was actually valid.
+  useEffect(() => {
+    if (!isFirebaseReady()) {
+      setRedirectChecked(true);
+      return;
+    }
+    let cancelled = false;
+    handleGoogleRedirectResult()
+      .catch((err) => console.warn("Google redirect handling failed:", err))
+      .finally(() => {
+        if (!cancelled) setRedirectChecked(true);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Never leave the auth modal sitting on top of a signed-in session.
+  useEffect(() => {
+    if (user) setAuthModalOpen(false);
+  }, [user]);
+
   // Auto-show auth modal for unauthenticated users on first load
   useEffect(() => {
-    if (!authChecking && !user && !authDismissed) {
+    if (redirectChecked && !authChecking && !user && !authDismissed) {
       setAuthModalOpen(true);
     }
-  }, [authChecking, user, authDismissed]);
+  }, [redirectChecked, authChecking, user, authDismissed]);
 
   // Handle auth modal close with dismiss tracking
   const handleCloseAuth = () => {
