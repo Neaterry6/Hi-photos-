@@ -1940,9 +1940,9 @@ export default function App() {
 
   const handleSignOut = async () => {
     if (confirm("Disconnect session?")) {
-      // Sign out both the app facade and Firebase so a persisted Google
-      // session cannot immediately restore the user after logout.
-      await Promise.allSettled([signOut(auth), signOut()]);
+      // signOut() clears the Firebase session itself, so a persisted Google
+      // session cannot restore the user once this resolves.
+      await Promise.allSettled([signOut()]);
       setUser(null);
       setViewingUserProfile(null);
       setActiveTab(Tab.EXPLORE);
@@ -3713,8 +3713,8 @@ export default function App() {
       />}
 
       {/* MOBILE BOTTOM TAB NAVIGATION */}
-      <nav className="fixed bottom-0 inset-x-0 z-50 lg:hidden border-t border-gray-200 bg-white/95 backdrop-blur-md">
-        <div className="grid grid-cols-6 px-1 py-1">
+      <nav id="mobile-tab-bar" className="fixed bottom-0 inset-x-0 z-50 lg:hidden">
+        <div className="grid grid-cols-6 px-2 pb-2 pt-1.5">
           {MOBILE_BOTTOM_TABS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id && !(item.id === Tab.PROFILE && viewingUserProfile);
@@ -3729,8 +3729,8 @@ export default function App() {
                   setViewingUserProfile(null);
                   setActiveTab(item.id);
                 }}
-                className={`flex flex-col items-center justify-center py-2 rounded-xl text-[9px] font-semibold transition-colors ${
-                  isActive ? "text-red-600 bg-red-50" : "text-gray-500"
+                className={`flex flex-col items-center justify-center gap-1 py-2 rounded-2xl text-[9px] font-semibold transition-all duration-200 ${
+                  isActive ? "text-red-600 bg-red-50/80 shadow-[inset_0_1px_0_rgba(255,255,255,.9)]" : "text-gray-500 hover:bg-white/50"
                 }`}
               >
                 <Icon size={16} />
@@ -3748,14 +3748,14 @@ export default function App() {
           toast.show ? "translate-y-0 opacity-100 scale-100 font-sans" : "translate-y-4 opacity-0 scale-90"
         }`}
       >
-        <div className="bg-neutral-900/95 backdrop-blur-md border border-neutral-800 text-white shadow-xl rounded-full px-5 py-2.5 flex items-center gap-2.5 text-xs font-semibold tracking-wide select-none">
+        <div className="bg-neutral-900/80 backdrop-blur-xl border border-white/10 text-white shadow-[0_18px_50px_rgba(20,14,40,.35)] rounded-full px-5 py-2.5 flex items-center gap-2.5 text-xs font-semibold tracking-wide select-none">
           <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></div>
           <span>{toast.message}</span>
         </div>
       </div>
 
       {/* Brand footer */}
-      <footer className="py-4.5 text-center mt-auto border-t border-gray-150 shrink-0 text-[9px] text-gray-400 font-mono flex items-center justify-center gap-2 select-none">
+      <footer id="brand-footer" className="py-5 text-center mt-auto shrink-0 text-[9px] text-gray-400 font-mono flex items-center justify-center gap-2 select-none">
         <span>hi photo Official Engine</span>
         <span>•</span>
         <span>UHD 4K Explorations</span>

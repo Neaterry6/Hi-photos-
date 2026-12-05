@@ -167,7 +167,7 @@ export interface PinReport {
   reporterName?: string;
   reason: string;
   description?: string;
-  status: "pending" | "reviewed" | "resolved" | "dismissed";
+  status: "pending" | "reviewed" | "resolved" | "dismissed" | "removed";
   createdAt: string;
   resolvedAt?: string;
   resolvedBy?: string;
