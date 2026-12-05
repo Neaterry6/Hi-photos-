@@ -13,6 +13,7 @@ import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import { timingSafeEqual } from "crypto";
 
 dotenv.config();
 
@@ -125,7 +126,23 @@ const extensionFromFile = (filename: string, contentType = "") => {
   return ".jpg";
 };
 
-app.post("/api/uploads", express.raw({ type: "*/*", limit: process.env.UPLOAD_BODY_LIMIT || "500mb" }), async (req, res) => {
+// Uploads land in a folder that is served back over HTTP. Anything executable or
+// HTML-ish would be a stored-XSS vector, so only media types are accepted.
+const ALLOWED_UPLOAD_EXTENSIONS = new Set([
+  ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic",
+  ".mp4", ".webm", ".mov", ".m4v",
+  ".mp3", ".wav", ".m4a", ".ogg", ".aac",
+]);
+
+const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many uploads, please slow down." },
+});
+
+app.post("/api/uploads", uploadLimiter, express.raw({ type: "*/*", limit: process.env.UPLOAD_BODY_LIMIT || "500mb" }), async (req, res) => {
   try {
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || "");
     if (!body.length) {
@@ -136,6 +153,10 @@ app.post("/api/uploads", express.raw({ type: "*/*", limit: process.env.UPLOAD_BO
     const originalName = typeof req.headers["x-file-name"] === "string" ? decodeURIComponent(req.headers["x-file-name"]) : "media";
     const contentType = typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "application/octet-stream";
     const ext = extensionFromFile(originalName, contentType);
+    if (!ALLOWED_UPLOAD_EXTENSIONS.has(ext.toLowerCase())) {
+      res.status(415).json({ error: "Only image, audio and video uploads are accepted." });
+      return;
+    }
     const uploadId = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const safeBaseName = path.basename(originalName, path.extname(originalName)).replace(/[^a-z0-9_-]/gi, "_").slice(0, 60) || "media";
     const shouldOptimizeVideo = isVideoContent(contentType, originalName);
@@ -264,6 +285,10 @@ app.set('trust proxy', 1);
 app.use(helmet({
   contentSecurityPolicy: false, // Disabled because we load images/styles from many CDNs
   crossOriginEmbedderPolicy: false,
+  // Firebase Google sign-in opens a popup and reads the result back through
+  // window.opener. The helmet default (same-origin) severs that link, so the
+  // popup reports success while the app stays signed out.
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
 }));
 
 // Explicit CSP + Permissions-Policy (loose but present — second line of defense)
@@ -2428,6 +2453,10 @@ interface ServerUser {
 }
 const serverUsers = new Map<string, ServerUser>();
 
+// The platform owner account. Kept server-side so admin status can never be
+// granted by a client request.
+const ADMIN_EMAILS = new Set(["akewusholaabdulbakri101@gmail.com"]);
+
 // Seed admin
 serverUsers.set("admin", {
   id: "admin",
@@ -2439,37 +2468,65 @@ serverUsers.set("admin", {
   createdAt: new Date().toISOString(),
 });
 
-app.post("/api/auth/register", express.json(), (req, res) => {
-  const { id, email, displayName, photoURL } = req.body;
-  if (!id || !email) return res.status(400).json({ error: "id and email required" });
-  if (!serverUsers.has(id)) {
-    serverUsers.set(id, {
-      id,
-      email,
-      displayName: displayName || email.split("@")[0],
-      photoURL: photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${email.split("@")[0]}`,
-      isAdmin: false,
-      isBanned: false,
-      createdAt: new Date().toISOString(),
-    });
+// Admin console endpoints. These used to be wide open: anyone who found the
+// paths could list every account, promote themselves to admin, or ban users.
+// They now require the ADMIN_API_KEY shared secret, sent as either an
+// x-admin-key header or a bearer token. When the key is not configured the
+// endpoints refuse everything rather than falling back to open access.
+const requireAdminKey: express.RequestHandler = (req, res, next) => {
+  const configured = (process.env.ADMIN_API_KEY || "").trim();
+  if (!configured) {
+    return res.status(503).json({ error: "Admin API is not configured" });
   }
+  const header = String(req.get("x-admin-key") || "").trim();
+  const bearer = String(req.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const provided = header || bearer;
+  if (!provided || provided.length !== configured.length || !timingSafeEqual(Buffer.from(provided), Buffer.from(configured))) {
+    return res.status(403).json({ error: "Not authorised" });
+  }
+  next();
+};
+
+app.post("/api/auth/register", express.json({ limit: "16kb" }), (req, res) => {
+  const { id, email, displayName, photoURL } = req.body || {};
+  if (typeof id !== "string" || typeof email !== "string" || !id || !email.includes("@")) {
+    return res.status(400).json({ error: "id and email required" });
+  }
+  if (serverUsers.has(id)) return res.json({ ok: true });
+  // Registration can never create an admin. Admin status is decided server-side
+  // from ADMIN_EMAILS, never from whatever the client sends.
+  serverUsers.set(id, {
+    id,
+    email,
+    displayName: typeof displayName === "string" ? displayName.slice(0, 80) : email.split("@")[0],
+    photoURL: typeof photoURL === "string" ? photoURL : `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(email.split("@")[0])}`,
+    isAdmin: ADMIN_EMAILS.has(email.toLowerCase()),
+    isBanned: false,
+    createdAt: new Date().toISOString(),
+  });
   res.json({ ok: true });
 });
 
-app.get("/api/admin/users", (_req, res) => {
+app.get("/api/admin/users", requireAdminKey, (_req, res) => {
   res.json({ users: Array.from(serverUsers.values()) });
 });
 
-app.post("/api/admin/users/:id/toggle-admin", express.json(), (req, res) => {
+app.post("/api/admin/users/:id/toggle-admin", requireAdminKey, express.json({ limit: "4kb" }), (req, res) => {
   const user = serverUsers.get(req.params.id);
   if (!user) return res.status(404).json({ error: "User not found" });
+  if (ADMIN_EMAILS.has(user.email.toLowerCase())) {
+    return res.status(403).json({ error: "The platform owner cannot be demoted" });
+  }
   user.isAdmin = !user.isAdmin;
   res.json({ ok: true, isAdmin: user.isAdmin });
 });
 
-app.post("/api/admin/users/:id/ban", express.json(), (req, res) => {
+app.post("/api/admin/users/:id/ban", requireAdminKey, express.json({ limit: "4kb" }), (req, res) => {
   const user = serverUsers.get(req.params.id);
   if (!user) return res.status(404).json({ error: "User not found" });
+  if (ADMIN_EMAILS.has(user.email.toLowerCase())) {
+    return res.status(403).json({ error: "The platform owner cannot be banned" });
+  }
   user.isBanned = !user.isBanned;
   res.json({ ok: true, isBanned: user.isBanned });
 });

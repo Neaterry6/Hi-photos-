@@ -3,6 +3,7 @@
 import { initializeApp, FirebaseApp } from "firebase/app";
 import {
   getAuth,
+  signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
   GoogleAuthProvider,
@@ -80,35 +81,73 @@ try {
 
 export const isFirebaseReady = () => !!auth;
 
+const REDIRECT_FALLBACK_CODES = new Set([
+  "auth/popup-blocked",
+  "auth/cancelled-popup-request",
+  "auth/operation-not-supported-in-this-environment",
+  "auth/web-storage-unsupported",
+]);
+
 export const signInWithGoogle = async () => {
   if (!auth || !googleProvider) throw new Error("Firebase not configured");
-  // Use redirect instead of popup — works on mobile browsers and in-app webviews
-  await signInWithRedirect(auth, googleProvider);
+  // Try a popup first: it resolves in place, so the app never reloads and the
+  // signed-in state is available immediately. Fall back to a full redirect when
+  // the browser (mobile Safari, in-app webviews) refuses to open a popup.
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    await ensureUserProfile(result.user);
+    return mapFirebaseUser(result.user, isAdminEmail(result.user.email));
+  } catch (err: any) {
+    const code = String(err?.code || "");
+    if (!REDIRECT_FALLBACK_CODES.has(code)) throw err;
+    await signInWithRedirect(auth, googleProvider);
+  }
 };
 
-// Handle redirect result on page load (call this once at app init)
-export const handleGoogleRedirectResult = async (): Promise<any | null> => {
-  if (!auth) return null;
-  try {
-    const result = await getRedirectResult(auth);
-    if (!result) return null;
-    const user = result.user;
-    const admin = isAdminEmail(user.email);
-    await setDoc(doc(db, "users", user.uid), {
+// Creates the Firestore profile on first sign-in without clobbering an existing
+// account's createdAt / custom fields on every later sign-in.
+const ensureUserProfile = async (user: FirebaseUser) => {
+  if (!db) return;
+  const userRef = doc(db, "users", user.uid);
+  const admin = isAdminEmail(user.email);
+  const snap = await getDoc(userRef);
+  if (!snap.exists()) {
+    await setDoc(userRef, {
       id: user.uid,
       email: user.email,
-      displayName: user.displayName,
-      photoURL: user.photoURL,
+      displayName: user.displayName || user.email?.split("@")[0],
+      photoURL: user.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}`,
       isAdmin: admin,
       isBanned: false,
       createdAt: new Date().toISOString(),
       lastLogin: new Date().toISOString(),
     }, { merge: true });
-    return mapFirebaseUser(user, admin);
-  } catch (err) {
-    console.warn("Google redirect result error:", err);
-    return null;
+    return;
   }
+  await setDoc(userRef, {
+    email: user.email,
+    displayName: user.displayName || snap.data().displayName,
+    photoURL: user.photoURL || snap.data().photoURL,
+    isAdmin: admin || snap.data().isAdmin === true,
+    lastLogin: new Date().toISOString(),
+  }, { merge: true });
+};
+
+// Handle redirect result on page load (call this once at app init, before the
+// signed-out UI is allowed to render).
+export const handleGoogleRedirectResult = async (): Promise<any | null> => {
+  if (!auth) return null;
+  const result = await getRedirectResult(auth);
+  if (!result) return null;
+  const user = result.user;
+  const admin = isAdminEmail(user.email);
+  try {
+    await ensureUserProfile(user);
+  } catch (err) {
+    // Profile write failures must not block an otherwise successful sign-in.
+    console.warn("Could not sync Google profile to Firestore:", err);
+  }
+  return mapFirebaseUser(user, admin);
 };
 
 export const signUpWithEmail = async (email: string, password: string, displayName?: string) => {

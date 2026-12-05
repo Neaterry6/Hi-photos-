@@ -67,6 +67,13 @@ Set these in local .env and in Railway Variables:
     VITE_PUBLIC_APP_URL=...
     VITE_IMGBB_API_KEY=...
     API_ACCESS_KEY=...
+    ADMIN_API_KEY=...
+
+`ADMIN_API_KEY` is a long random string. The admin console endpoints
+(`/api/admin/users`, `/api/admin/users/:id/toggle-admin`,
+`/api/admin/users/:id/ban`) require it in an `x-admin-key` header or as a bearer
+token, and refuse every request when it is unset. Generate one with
+`openssl rand -hex 32`.
 
 The Firebase web configuration is intentionally exposed to the browser through VITE_* variables. Firebase Security Rules are what protect Firestore and Storage data; do not place service-account private keys in Vite variables.
 
