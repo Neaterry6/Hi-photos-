@@ -719,6 +719,7 @@ export default function App() {
     );
 
     setAllUsersList(prev => mergeById(prev, readEveryKnownUser()));
+    if (!db) return;
     const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
       const users: UserProfile[] = [];
       snapshot.forEach((doc) => {
@@ -758,6 +759,7 @@ export default function App() {
     };
 
     applyFollowState([]);
+    if (!db) return;
     const unsubscribe = onSnapshot(collection(db, "follows"), (snapshot) => {
       const items: any[] = [];
       snapshot.forEach((doc) => {
@@ -803,6 +805,7 @@ export default function App() {
     if (!user) return;
     const localItems = readLocalArray<any>(LOCAL_KEYS.notifications).filter(n => isNotificationBoardItem(n) && n.targetUserId === user.id);
     setNotifications(prev => mergeById(prev, localItems));
+    if (!db) return;
     const unsubscribe = onSnapshot(query(collection(db, "notifications"), where("targetUserId", "==", user.id), orderBy("createdAt", "desc")), (snapshot) => {
       const items: any[] = [];
       snapshot.forEach((docSnap) => items.push({ id: docSnap.id, ...docSnap.data() }));
@@ -887,6 +890,7 @@ export default function App() {
 
   // Subscribe to public uploaded pins stream
   useEffect(() => {
+    if (!db) return;
     const q = query(collection(db, "pins"), orderBy("createdAt", "desc"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const pinsList: Pin[] = [];
@@ -910,6 +914,7 @@ export default function App() {
       return;
     }
 
+    if (!db) { setProfilePins([]); return; }
     const q = query(collection(db, "pins"), where("authorId", "==", activeProfileId));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const pinsList: Pin[] = [];
@@ -931,6 +936,7 @@ export default function App() {
       return;
     }
 
+    if (!db) return;
     const q = query(collection(db, "boards"), where("ownerId", "==", user.id));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const boardsList: Board[] = [];
