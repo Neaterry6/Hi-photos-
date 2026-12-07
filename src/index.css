@@ -270,3 +270,28 @@ html, body, #root { transition: background-color .3s ease, color .3s ease; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Readability and mobile polish across the inspiration feed and secondary pages. */
+:root { --glass-muted: #5f5b73; }
+#pinterest-root.theme-dark, #pinterest-root.theme-midnight { --glass-muted: #bcb7ce; }
+#pinterest-root .masonry-grid-item > div:last-child { color: var(--glass-ink); }
+#pinterest-root .masonry-grid-item .text-gray-400,
+#pinterest-root .masonry-grid-item .text-gray-500 { color: var(--glass-muted) !important; }
+#pinterest-root .masonry-grid-item h2,
+#pinterest-root .masonry-grid-item h3,
+#pinterest-root .masonry-grid-item p { overflow-wrap: anywhere; }
+#pinterest-root img { max-width: 100%; }
+#pinterest-root input, #pinterest-root textarea, #pinterest-root select {
+  color: var(--glass-ink);
+}
+#pinterest-root input::placeholder, #pinterest-root textarea::placeholder {
+  color: var(--glass-muted);
+  opacity: .88;
+}
+@media (max-width: 640px) {
+  #pinterest-root main { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+  #mobile-tab-bar { padding-bottom: max(.35rem, env(safe-area-inset-bottom, 0px)); }
+  #pinterest-root .masonry-grid-item { margin-bottom: 13px; }
+  #pinterest-root .masonry-grid-item > div:last-child { padding-inline: 5px; }
+}
