@@ -535,7 +535,7 @@ export default function App() {
 
   // Sync auth state & direct user to homepage upon login/signup
   useEffect(() => {
-    if (!auth || !db) {
+    if (!auth) {
       setAuthChecking(false);
       return;
     }
@@ -543,9 +543,42 @@ export default function App() {
     const unsubscribe = onAuthChange(async (firebaseUser) => {
       setAuthChecking(true);
       if (firebaseUser) {
+        // Render a valid Firebase session immediately; Firestore profile data is
+        // supplemental and must not keep the login screen in a loading state.
+        const fallbackProfile: UserProfile = {
+          id: firebaseUser.uid,
+          displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Hi Photos Creator",
+          username: firebaseUser.displayName || firebaseUser.email?.split("@")[0],
+          photoURL: firebaseUser.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${firebaseUser.uid}`,
+          bio: "Just exploring beautiful inspirations on hi photo.",
+          email: firebaseUser.email || undefined,
+          emailVerified: firebaseUser.emailVerified,
+          authProvider: firebaseUser.providerData?.[0]?.providerId || "email",
+          lastLoginAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+          isAdmin: firebaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
+          isSuperAdmin: firebaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com",
+          isVerified: firebaseUser.email?.toLowerCase() === "akewusholaabdulbakri101@gmail.com"
+        };
+        setUser(fallbackProfile);
+        setAllUsersList(prev => mergeById([fallbackProfile], prev));
+        setBioInput(fallbackProfile.bio || "");
+        setDisplayNameInput(fallbackProfile.displayName || "");
+        setActiveTab(Tab.EXPLORE);
+        setAuthChecking(false);
+
+        if (!db) {
+          writeLocalArray(LOCAL_KEYS.users, mergeById([fallbackProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
+          initialAuth = false;
+          return;
+        }
+
         const userDocRef = doc(db, "users", firebaseUser.uid);
         try {
-          const docSnap = await getDoc(userDocRef);
+          const docSnap = await Promise.race([
+            getDoc(userDocRef),
+            new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("Profile lookup timed out")), 5000))
+          ]);
           let currentUserProfile: UserProfile;
           let accountWasJustCreated = false;
           if (docSnap.exists()) {
