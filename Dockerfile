@@ -58,7 +58,7 @@ ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 ENV NPM_CONFIG_FUND=false
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg \
+  && apt-get install -y --no-install-recommends ffmpeg python3 \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/package.json ./package.json
@@ -68,6 +68,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public
 COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/pinterest_module.ts ./pinterest_module.ts
+COPY --from=build /app/pinterest.py ./pinterest.py
 
 RUN mkdir -p /app/uploads
 
