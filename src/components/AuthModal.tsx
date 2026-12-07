@@ -33,9 +33,16 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setError(null);
     setBusy(true);
     try {
-      await signInWithGoogle();
+      const signedInUser = await signInWithGoogle();
+      // A popup resolves in place; a redirect navigates away and comes back later.
+      if (signedInUser) close();
     } catch (err: any) {
-      setError(err?.message || "Google sign-in failed");
+      const code = String(err?.code || "");
+      // The visitor backed out of the Google window, or a redirect is already in
+      // flight. Neither is an error worth shouting about.
+      if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
+        setError(err?.message || "Google sign-in failed");
+      }
     } finally {
       setBusy(false);
     }

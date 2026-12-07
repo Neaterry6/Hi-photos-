@@ -10,10 +10,12 @@
   color-scheme: light;
   --glass-ink: #20203a;
   --glass-muted: #77758d;
-  --glass-line: rgba(255, 255, 255, .72);
-  --glass-fill: rgba(255, 255, 255, .58);
-  --glass-strong: rgba(255, 255, 255, .78);
+  --glass-line: rgba(255, 255, 255, .78);
+  --glass-fill: rgba(255, 255, 255, .56);
+  --glass-strong: rgba(255, 255, 255, .82);
   --glass-shadow: 0 18px 60px rgba(59, 47, 108, .10), 0 2px 10px rgba(59, 47, 108, .05);
+  --glass-sheen: inset 0 1px 0 rgba(255, 255, 255, .85);
+  --glass-blur: blur(22px) saturate(165%);
   --glass-accent: #7558df;
   --glass-accent-soft: rgba(117, 88, 223, .12);
 }
@@ -59,9 +61,10 @@ button { -webkit-tap-highlight-color: transparent; }
   color-scheme: dark;
   --glass-ink: #f4f1ff;
   --glass-muted: #aaa5bd;
-  --glass-line: rgba(255, 255, 255, .15);
+  --glass-line: rgba(255, 255, 255, .14);
   --glass-fill: rgba(27, 24, 43, .64);
   --glass-strong: rgba(31, 28, 49, .82);
+  --glass-sheen: inset 0 1px 0 rgba(255, 255, 255, .08);
   --glass-shadow: 0 20px 60px rgba(0, 0, 0, .30), 0 2px 12px rgba(0, 0, 0, .18);
   --glass-accent: #ad91ff;
   --glass-accent-soft: rgba(173, 145, 255, .16);
@@ -102,16 +105,16 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 #pinterest-root > header {
-  background: rgba(255, 255, 255, .60) !important;
-  border-color: rgba(255, 255, 255, .76) !important;
-  box-shadow: 0 8px 34px rgba(65, 53, 112, .07);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  backdrop-filter: blur(24px) saturate(160%);
+  background: rgba(255, 255, 255, .58) !important;
+  border-color: rgba(255, 255, 255, .78) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 8px 34px rgba(65, 53, 112, .07);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 #pinterest-root.theme-dark > header, #pinterest-root.theme-midnight > header {
   background: rgba(24, 22, 37, .70) !important;
   border-color: rgba(255, 255, 255, .11) !important;
-  box-shadow: 0 8px 34px rgba(0, 0, 0, .18);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .07) inset, 0 8px 34px rgba(0, 0, 0, .18);
 }
 #app-sidebar-nav {
   background: rgba(255, 255, 255, .52) !important;
@@ -130,7 +133,7 @@ button { -webkit-tap-highlight-color: transparent; }
 #pinterest-root .rounded-2xl.border,
 #pinterest-root .rounded-xl.border {
   border-color: var(--glass-line) !important;
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--glass-sheen), var(--glass-shadow);
   -webkit-backdrop-filter: blur(18px) saturate(145%);
   backdrop-filter: blur(18px) saturate(145%);
 }
@@ -218,6 +221,44 @@ button { -webkit-tap-highlight-color: transparent; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 .overflow-wrap-anywhere { overflow-wrap: anywhere; word-break: break-word; }
 html, body, #root { transition: background-color .3s ease, color .3s ease; }
+
+/* Floating glass tab bar (mobile) */
+#mobile-tab-bar {
+  background: rgba(255, 255, 255, .62);
+  border-top: 1px solid rgba(255, 255, 255, .78);
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, .6) inset, 0 -10px 34px rgba(55, 46, 94, .07);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.theme-dark #mobile-tab-bar, .theme-midnight #mobile-tab-bar {
+  background: rgba(24, 22, 37, .78);
+  border-top-color: rgba(255, 255, 255, .10);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 -10px 34px rgba(0, 0, 0, .28);
+}
+#mobile-tab-bar button { transition: color .2s ease, background-color .2s ease, transform .2s ease; }
+#mobile-tab-bar button:active { transform: scale(.94); }
+
+/* Brand footer as a quiet glass strip */
+#brand-footer {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .40));
+  border-top: 1px solid rgba(255, 255, 255, .62);
+  letter-spacing: .04em;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.theme-dark #brand-footer, .theme-midnight #brand-footer {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .03));
+  border-top-color: rgba(255, 255, 255, .07);
+}
+
+/* Type rhythm */
+#pinterest-root h1, #pinterest-root h2, #pinterest-root h3 { font-family: var(--font-display); letter-spacing: -.02em; }
+#pinterest-root ::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--glass-accent) 26%, transparent); }
+#pinterest-root :focus-visible { outline: 2px solid color-mix(in srgb, var(--glass-accent) 62%, white); outline-offset: 2px; }
+
+/* Softer modal scrim so the glass behind it reads through */
+#pinterest-root .bg-black\/50.backdrop-blur-md { background: rgba(28, 22, 48, .34) !important; }
 
 @media (max-width: 767px) {
   #pinterest-root > header { gap: .5rem; padding-inline: .75rem; }
