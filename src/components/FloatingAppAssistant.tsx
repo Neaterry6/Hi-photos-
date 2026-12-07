@@ -129,7 +129,7 @@ export default function FloatingAppAssistant({ user, currentTheme, onNavigate, o
           try {
             setMessages(prev => [...prev, { id: `sys_${Date.now()}`, role: "assistant", text: "Creating your account..." }]);
             const result = await signUpWithEmail(emailMatch[0], pw, emailMatch[0].split("@")[0]);
-            if (result.user) {
+            if (result) {
               addAssistantMessage(`Great! Account created for ${emailMatch[0]}. You can now log in. Check email for verification if needed.`);
               return;
             }
