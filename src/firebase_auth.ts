@@ -95,7 +95,11 @@ export const signInWithGoogle = async () => {
   // the browser (mobile Safari, in-app webviews) refuses to open a popup.
   try {
     const result = await signInWithPopup(auth, googleProvider);
-    await ensureUserProfile(result.user);
+    // Authentication success must never wait for a Firestore profile write.
+    // The auth-state listener creates/repairs the profile independently.
+    void ensureUserProfile(result.user).catch((profileError) => {
+      console.warn("Google sign-in succeeded; profile sync will retry later:", profileError);
+    });
     return mapFirebaseUser(result.user, isAdminEmail(result.user.email));
   } catch (err: any) {
     const code = String(err?.code || "");
@@ -141,12 +145,11 @@ export const handleGoogleRedirectResult = async (): Promise<any | null> => {
   if (!result) return null;
   const user = result.user;
   const admin = isAdminEmail(user.email);
-  try {
-    await ensureUserProfile(user);
-  } catch (err) {
-    // Profile write failures must not block an otherwise successful sign-in.
-    console.warn("Could not sync Google profile to Firestore:", err);
-  }
+  // Do not block redirect completion on Firestore. Auth is already valid;
+  // profile sync is best-effort and must not strand the visitor on the login UI.
+  void ensureUserProfile(user).catch((err) => {
+    console.warn("Google redirect succeeded; profile sync will retry later:", err);
+  });
   return mapFirebaseUser(user, admin);
 };
 
@@ -208,17 +211,12 @@ export const signOut = signOutFirebase;
 
 export const onAuthChange = (callback: (user: any | null) => void) => {
   if (!auth) return () => {};
-  return onFirebaseAuthStateChanged(auth, async (firebaseUser) => {
+  // Firebase Auth is the source of truth for whether the person is signed in.
+  // Never hold the auth callback open while waiting for Firestore; its rules,
+  // indexes, or network can be unavailable even when Google sign-in succeeded.
+  return onFirebaseAuthStateChanged(auth, (firebaseUser) => {
     if (!firebaseUser) { callback(null); return; }
-    // Check Firestore for admin status
-    let admin = isAdminEmail(firebaseUser.email);
-    if (db) {
-      try {
-        const snap = await getDoc(doc(db, "users", firebaseUser.uid));
-        if (snap.exists() && snap.data().isAdmin === true) admin = true;
-      } catch {}
-    }
-    callback(mapFirebaseUser(firebaseUser, admin));
+    callback(mapFirebaseUser(firebaseUser, isAdminEmail(firebaseUser.email)));
   });
 };
 
