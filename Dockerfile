@@ -45,10 +45,10 @@ RUN node -e "const fs=require('fs'); const files=['node_modules/vite/bin/vite.js
 
 COPY . ./
 
-# The build script executes the installed CLIs by package path, so it also works
-# when npm cannot create node_modules/.bin symlinks.
+# Keep the complete dependency tree: npm prune currently fails on an optional
+# Tailwind WASM package in this image even though the production build succeeds.
+# The runtime image is isolated from the build stage, so build tooling is not exposed.
 RUN npm run build
-RUN npm prune --omit=dev
 
 FROM node:20-bookworm-slim AS runtime
 
