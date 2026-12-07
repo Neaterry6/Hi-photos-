@@ -382,7 +382,7 @@ export default function CommunityChatroom({
     };
     window.addEventListener("storage", handleStorageChange);
 
-    if (activeMode !== "groups") {
+    if (activeMode !== "groups" || !db) {
       return () => window.removeEventListener("storage", handleStorageChange);
     }
 
@@ -424,6 +424,7 @@ export default function CommunityChatroom({
     };
 
     mergeChatUsers();
+    if (!db) return;
     const unsubscribe = onSnapshot(collection(db, "users"), (snapshot) => {
       const dbUsers: any[] = [];
       snapshot.forEach((docSnap) => {
@@ -449,6 +450,7 @@ export default function CommunityChatroom({
       setDmMessagesList([]);
     }
 
+    if (!db) return;
     const dmQuery = query(collection(db, "dms"), where("chatId", "==", chatId));
     const unsubscribe = onSnapshot(dmQuery, (snapshot) => {
       const msgs: any[] = [];
