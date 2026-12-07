@@ -21,7 +21,7 @@ jobs:
       # and platform-specific optional binaries). npm ci rejects it before
       # TypeScript/build checks can run. npm install repairs it during install.
       - name: Install dependencies
-        run: npm install --include=dev --force --no-audit --no-fund
+        run: rm -f package-lock.json && npm install --include=dev --force --no-audit --no-fund
       - name: Typecheck
         run: npm run build:check
       - name: Production build
