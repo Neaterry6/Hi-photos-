@@ -87,6 +87,7 @@ export default function PinDetailModal({
     }
 
     const path = `pins/${pinId}/comments`;
+    if (!db) return;
     const q = query(collection(db, "pins", pinId, "comments"), orderBy("createdAt", "desc"));
     
     const unsubscribe = onSnapshot(q, (snapshot) => {
