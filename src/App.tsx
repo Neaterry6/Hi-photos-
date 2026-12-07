@@ -1940,9 +1940,9 @@ export default function App() {
 
   const handleSignOut = async () => {
     if (confirm("Disconnect session?")) {
-      // signOut() clears the Firebase session itself, so a persisted Google
-      // session cannot restore the user once this resolves.
-      await Promise.allSettled([signOut()]);
+      // Sign out both the app facade and Firebase so a persisted Google
+      // session cannot immediately restore the user after logout.
+      await signOut();
       setUser(null);
       setViewingUserProfile(null);
       setActiveTab(Tab.EXPLORE);
@@ -2761,13 +2761,15 @@ export default function App() {
                     <motion.div
                       key={pin.id}
                       className="break-inside-avoid mb-4"
-                      initial={{ opacity: 0, y: 15 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.35,
-                        ease: "easeOut",
-                        delay: Math.min((index % 25) * 0.02, 0.4)
-                      }}
+                      {...({
+                        initial: { opacity: 0, y: 15 },
+                        animate: { opacity: 1, y: 0 },
+                        transition: {
+                          duration: 0.35,
+                          ease: "easeOut",
+                          delay: Math.min((index % 25) * 0.02, 0.4)
+                        }
+                      } as any)}
                     >
                       <PinCard
                         pin={pin}

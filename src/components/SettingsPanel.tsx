@@ -1043,7 +1043,7 @@ export default function SettingsPanel({
               })()}
 
               <button
-                onClick={() => void onSignOut().then(() => window.location.reload())}
+                onClick={() => { void onSignOut(); }}
                 className="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl cursor-pointer text-center"
               >
                 Log out of all accounts
