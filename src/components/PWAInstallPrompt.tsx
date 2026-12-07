@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Share, X } from "lucide-react";
+import { Download, Share, X, MonitorDown } from "lucide-react";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -16,12 +16,22 @@ function isAppleMobile() {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+function isAndroid() {
+  return /Android/i.test(navigator.userAgent);
+}
+
+function isDesktop() {
+  return !isAppleMobile() && !isAndroid();
+}
+
 export default function PWAInstallPrompt() {
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
-  const [showIOSHelp, setShowIOSHelp] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [installed, setInstalled] = useState(isStandalone);
   const [dismissed, setDismissed] = useState(false);
   const appleMobile = isAppleMobile();
+  const android = isAndroid();
+  const desktop = isDesktop();
 
   useEffect(() => {
     const onBeforeInstall = (event: Event) => {
@@ -31,7 +41,7 @@ export default function PWAInstallPrompt() {
     const onInstalled = () => {
       setInstalled(true);
       setInstallEvent(null);
-      setShowIOSHelp(false);
+      setShowHelp(false);
     };
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
@@ -41,20 +51,19 @@ export default function PWAInstallPrompt() {
     };
   }, []);
 
-  if (installed || dismissed || (!appleMobile && !installEvent)) return null;
+  if (installed || dismissed) return null;
 
   const install = async () => {
-    if (appleMobile) {
-      setShowIOSHelp((current) => !current);
-      return;
+    if (installEvent) {
+      await installEvent.prompt();
+      const choice = await installEvent.userChoice;
+      if (choice.outcome === "accepted") {
+        setInstalled(true);
+        setInstallEvent(null);
+        return;
+      }
     }
-    if (!installEvent) return;
-    await installEvent.prompt();
-    const choice = await installEvent.userChoice;
-    if (choice.outcome === "accepted") {
-      setInstalled(true);
-      setInstallEvent(null);
-    }
+    setShowHelp((current) => !current);
   };
 
   return (
@@ -64,7 +73,7 @@ export default function PWAInstallPrompt() {
         <div className="min-w-0 flex-1">
           <p className="font-semibold">Install Hi Photos</p>
           <p className="text-xs text-slate-500 dark:text-slate-300">
-            {appleMobile ? "Add it to your iPhone or iPad home screen" : "Add the app to your device"}
+            {appleMobile ? "Add to your iPhone or iPad Home Screen" : android ? "Install on your Android phone" : "Install on your computer"}
           </p>
         </div>
         <button type="button" aria-label="Dismiss install prompt" onClick={() => setDismissed(true)} className="rounded-full p-2 hover:bg-slate-200/70 dark:hover:bg-white/10">
@@ -72,15 +81,33 @@ export default function PWAInstallPrompt() {
         </button>
       </div>
       <button type="button" onClick={install} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900">
-        {appleMobile ? <Share size={17} /> : <Download size={17} />}
-        {appleMobile ? "How to install" : "Install app"}
+        {appleMobile ? <Share size={17} /> : installEvent ? <Download size={17} /> : <MonitorDown size={17} />}
+        {installEvent ? "Install app" : "How to install"}
       </button>
-      {showIOSHelp && appleMobile && (
+      {showHelp && (
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-slate-700 dark:text-slate-200">
-          <li>Open this page in Safari.</li>
-          <li>Tap the Share button at the bottom of Safari.</li>
-          <li>Scroll down and choose <strong>Add to Home Screen</strong>.</li>
-          <li>Tap <strong>Add</strong>. Hi Photos will appear like an app.</li>
+          {appleMobile ? (
+            <>
+              <li>Open this page in Safari (not an in-app browser).</li>
+              <li>Tap Safari's Share button.</li>
+              <li>Choose <strong>Add to Home Screen</strong>.</li>
+              <li>Tap <strong>Add</strong> to install Hi Photos.</li>
+            </>
+          ) : android ? (
+            <>
+              <li>Open this page in Chrome.</li>
+              <li>Tap the three-dot menu.</li>
+              <li>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+              <li>Confirm. Hi Photos will appear in your apps.</li>
+            </>
+          ) : (
+            <>
+              <li>Open this page in Chrome or Microsoft Edge.</li>
+              <li>Use the install icon in the address bar, or open the browser menu.</li>
+              <li>Choose <strong>Install Hi Photos</strong> or <strong>Apps → Install this site as an app</strong>.</li>
+              <li>Confirm to add Hi Photos to your computer.</li>
+            </>
+          )}
         </ol>
       )}
     </aside>
