@@ -93,6 +93,12 @@ const LOCAL_KEYS = {
   externalReels: "hi_photo_external_reels"
 };
 
+const makeAvatarPlaceholder = (name: string) => {
+  const initial = (name || "H").trim().charAt(0).toUpperCase() || "H";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f43f5e"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="120" height="120" rx="60" fill="url(#g)"/><text x="60" y="76" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#fff">${initial}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
 const NOTIFICATION_BOARD_TYPES = new Set(["like", "comment", "poke", "join"]);
 const isNotificationBoardType = (type?: string) => Boolean(type && NOTIFICATION_BOARD_TYPES.has(type));
 const isNotificationBoardItem = (item: any) => isNotificationBoardType(item?.type);
@@ -2456,10 +2462,11 @@ export default function App() {
                   title="Your Profile"
                 >
                   <img
-                    src={user.photoURL}
+                    src={user.photoURL || makeAvatarPlaceholder(user.displayName || user.username || "Hi Photos")}
                     alt={user.displayName}
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = makeAvatarPlaceholder(user.displayName || user.username || "Hi Photos"); }}
                   />
                 </button>
 
@@ -2625,10 +2632,11 @@ export default function App() {
               <div className="mt-auto border-t border-gray-100/10 pt-4 flex items-center justify-between">
                 <div className="flex items-center gap-2 overflow-hidden">
                   <img
-                    src={user.photoURL}
+                    src={user.photoURL || makeAvatarPlaceholder(user.displayName || user.username || "Hi Photos")}
                     alt={user.displayName}
                     className="w-7 h-7 rounded-full object-cover shrink-0"
                     referrerPolicy="no-referrer"
+                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = makeAvatarPlaceholder(user.displayName || user.username || "Hi Photos"); }}
                   />
                   <div className="text-left overflow-hidden">
                     <p className="text-[11px] font-bold truncate">{user.displayName}</p>
