@@ -209,7 +209,7 @@ export default function AdminDashboard({
                 <div className="mt-2 flex gap-2">
                   <button type="button" className="text-[10px] font-bold px-2 py-1 rounded-lg bg-green-600 text-white cursor-pointer" onClick={() => onResolveReport?.(r.id, "reviewed")}>Mark reviewed</button>
                   <button type="button" className="text-[10px] font-bold px-2 py-1 rounded-lg bg-gray-600 text-white cursor-pointer" onClick={() => onResolveReport?.(r.id, "dismissed")}>Dismiss</button>
-                  <button type="button" className="text-[10px] font-bold px-2 py-1 rounded-lg bg-red-600 text-white cursor-pointer" onClick={() => onResolveReport?.(r.id, "removed")}>Remove</button>
+                  <button type="button" className="text-[10px] font-bold px-2 py-1 rounded-lg bg-red-600 text-white cursor-pointer" onClick={() => onResolveReport?.(r.id, "resolved")}>Mark resolved</button>
                 </div>
               </div>
             ))
