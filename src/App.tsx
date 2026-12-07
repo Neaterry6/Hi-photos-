@@ -19,7 +19,6 @@ import FloatingAppAssistant from "./components/FloatingAppAssistant";
 import TikTokReels from "./components/TikTokReels";
 import ImageGenerator from "./components/ImageGenerator";
 import ImageEditor from "./components/ImageEditor";
-import { motion } from "motion/react";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
 import { realtimeSocket } from "./utils/realtimeSocket";
 import { normalizePin } from "./utils/pinDisplay";
@@ -2731,18 +2730,9 @@ export default function App() {
                   }`}
                 >
                   {filteredPins.map((pin, index) => (
-                    <motion.div
+                    <div
                       key={pin.id}
                       className="break-inside-avoid mb-4"
-                      {...({
-                        initial: { opacity: 0, y: 15 },
-                        animate: { opacity: 1, y: 0 },
-                        transition: {
-                          duration: 0.35,
-                          ease: "easeOut",
-                          delay: Math.min((index % 25) * 0.02, 0.4)
-                        }
-                      } as any)}
                     >
                       <PinCard
                         pin={pin}
@@ -2753,7 +2743,7 @@ export default function App() {
                         onViewUserProfile={handleViewUserProfile}
                         onSharePin={openShareSheet}
                       />
-                    </motion.div>
+                    </div>
                   ))}
                 </div>
 
