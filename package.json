@@ -10,7 +10,8 @@
     "start": "tsx server.ts",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "postinstall-hint": "echo Install yt-dlp: pip install yt-dlp"
+    "postinstall-hint": "echo Install yt-dlp: pip install yt-dlp",
+    "build:android": "npm run build && npx cap sync android"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
@@ -35,7 +36,8 @@
     "ws": "^8.21.1",
     "framer-motion": "^12.43.0",
     "motion-dom": "^12.43.0",
-    "motion-utils": "^12.39.0"
+    "motion-utils": "^12.39.0",
+    "@capacitor/core": "^7.4.3"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -43,7 +45,8 @@
     "autoprefixer": "^10.4.21",
     "tailwindcss": "^4.1.14",
     "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "vite": "^6.2.3",
+    "@capacitor/cli": "^7.4.3"
   },
   "engines": {
     "node": ">=20.0.0"
