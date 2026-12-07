@@ -58,8 +58,8 @@ class PinterestClient:
 
     def _resource(self, name: str, source_url: str, options: dict,
                   context: dict | None = None) -> Any:
-        data = urllib.parse.urlencode({"options": json.dumps(options), "context": json.dumps(context or {})})
-        url = f"{self.BASE}/resource/{name}/get/?{urllib.parse.urlencode({'source_url': source_url})}&data={urllib.parse.quote(data, safe='')}"
+        data = json.dumps({"options": options, "context": context or {}}, separators=(",", ":"))
+        url = f"{self.BASE}/resource/{name}/get/?source_url={urllib.parse.quote(source_url, safe='')}&data={urllib.parse.quote(data, safe='')}"
         return self._get(url)
 
     def search(self, query: str, scope: str = "pins", page_size: int = 20,
