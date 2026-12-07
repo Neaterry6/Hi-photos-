@@ -1,5 +1,11 @@
 import { safeStorage } from "../utils/browserStorage";
 import React, { useState, useEffect, useMemo, useRef } from "react";
+const avatarPlaceholder = (name: string) => {
+  const initial = (name || "H").trim().charAt(0).toUpperCase() || "H";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f43f5e"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="120" height="120" rx="60" fill="url(#g)"/><text x="60" y="76" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#fff">${initial}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
 import GamesLobby from "./GamesLobby";
 import { ChatMessage, UserProfile } from "../types";
 import { 
@@ -1021,7 +1027,7 @@ export default function CommunityChatroom({
             >
               <div className="relative shrink-0">
                 <img
-                  src={getBestKnownUser(usr).photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${usr.id}`}
+                  src={getBestKnownUser(usr).photoURL || avatarPlaceholder(usr.displayName || "Hi Photos")}
                   alt={usr.displayName}
                   referrerPolicy="no-referrer"
                   onClick={(event) => { event.stopPropagation(); handleProfileOrStatus(usr); }}
@@ -1129,7 +1135,7 @@ export default function CommunityChatroom({
               <ArrowLeft size={16} />
             </button>
             <button type="button" onClick={() => handleProfileOrStatus(selectedActiveUser)} className="shrink-0" title="View profile or status">
-              <img src={getBestKnownUser(selectedActiveUser).photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`} alt={selectedActiveUser.displayName} referrerPolicy="no-referrer" className={`w-10 h-10 rounded-full border border-white/20 object-cover bg-white ${getStoriesForUser(selectedActiveUser.id).length ? "ring-2 ring-purple-500 ring-offset-2" : ""}`} />
+              <img src={getBestKnownUser(selectedActiveUser).photoURL || avatarPlaceholder(selectedActiveUser.displayName || "Hi Photos")} alt={selectedActiveUser.displayName} referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(selectedActiveUser.displayName || "Hi Photos"); }} className={`w-10 h-10 rounded-full border border-white/20 object-cover bg-white ${getStoriesForUser(selectedActiveUser.id).length ? "ring-2 ring-purple-500 ring-offset-2" : ""}`} />
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -1166,7 +1172,7 @@ export default function CommunityChatroom({
                 onPointerUp={(e) => { if (e.pointerType !== "mouse") handleSwipeReply(m, "dm", e.clientX); }}
                 className={`group flex gap-2.5 max-w-[88%] sm:max-w-[78%] min-w-0 touch-pan-y ${isSelf ? "self-end flex-row-reverse" : "self-start"}`}
               >
-                <img src={isSelf ? (currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.uid}`) : (getBestKnownUser(selectedActiveUser).photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`)} alt="Sender" referrerPolicy="no-referrer" className="w-7 h-7 rounded-full border border-white/20 shrink-0 object-cover bg-white self-end" />
+                <img src={isSelf ? (currentAvatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.uid}`) : (getBestKnownUser(selectedActiveUser).photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${selectedActiveUser.id}`)} alt="Sender" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder("Hi Photos"); }} className="w-7 h-7 rounded-full border border-white/20 shrink-0 object-cover bg-white self-end" />
                 <div className="min-w-0">{renderBubbleBody(m, isSelf, m.id, "dm")}</div>
               </div>
             );
@@ -1270,7 +1276,7 @@ export default function CommunityChatroom({
                   onPointerUp={(e) => { if (e.pointerType !== "mouse") handleSwipeReply(msg, "lounge", e.clientX); }}
                   className={`group flex gap-3 max-w-[88%] sm:max-w-[78%] min-w-0 touch-pan-y ${isMe ? "self-end flex-row-reverse" : "self-start"}`}
                 >
-                  <img src={msg.senderAvatar} alt={msg.senderName} onClick={() => onViewUserProfile?.(msg.senderId, msg.senderName, msg.senderAvatar)} className="w-8 h-8 rounded-full object-cover border border-white/20 shrink-0 self-end cursor-pointer hover:ring-2 hover:ring-purple-400" referrerPolicy="no-referrer" />
+                  <img src={msg.senderAvatar} alt={msg.senderName} onClick={() => onViewUserProfile?.(msg.senderId, msg.senderName, msg.senderAvatar)} className="w-8 h-8 rounded-full object-cover border border-white/20 shrink-0 self-end cursor-pointer hover:ring-2 hover:ring-purple-400" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder("Hi Photos"); }} />
                   <div className="min-w-0">
                     {!isMe && <span onClick={() => onViewUserProfile?.(msg.senderId, msg.senderName, msg.senderAvatar)} className={`text-[10px] font-bold ml-1 block mb-0.5 hover:text-purple-500 hover:underline cursor-pointer ${mutedText}`}>{msg.senderName}</span>}
                     {renderBubbleBody(msg, isMe, msg.id, "lounge")}
