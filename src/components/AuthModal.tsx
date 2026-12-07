@@ -33,7 +33,16 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setError(null);
     setBusy(true);
     try {
-      const signedInUser = await signInWithGoogle();
+      // Do not leave the login button spinning forever if a mobile browser
+      // blocks a popup or Firebase's network request stalls. The auth-state
+      // listener still completes the session if Firebase succeeds afterwards.
+      const signedInUser = await Promise.race([
+        signInWithGoogle(),
+        new Promise<never>((_, reject) => window.setTimeout(
+          () => reject(new Error("Google sign-in is taking too long. Please try again or use email sign-in.")),
+          20000
+        ))
+      ]);
       // A popup resolves in place; a redirect navigates away and comes back later.
       if (signedInUser) close();
     } catch (err: any) {
