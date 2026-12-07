@@ -2107,6 +2107,46 @@ function extractImageUrl(pinObj: any): string | null {
   return null;
 }
 
+// Full PinterestClient bridge. Its method names and arguments mirror verify_dump.py.
+app.post("/api/pinterest/client/:method", async (req, res) => {
+  const allowed = new Set(["search", "user", "user_boards", "board_pins", "pin", "rss", "pidget_pins"]);
+  const method = String(req.params.method || "");
+  if (!allowed.has(method)) {
+    res.status(404).json({ error: "Unknown Pinterest client method" });
+    return;
+  }
+  try {
+    const child = spawn(process.env.PYTHON_BIN || "python3", [
+      path.join(process.cwd(), "pinterest.py"),
+      method,
+      JSON.stringify(req.body || {})
+    ], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => { stdout += chunk; });
+    child.stderr.on("data", (chunk: string) => { stderr += chunk; });
+    const timer = setTimeout(() => child.kill("SIGKILL"), 25000);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      if (!res.headersSent) res.status(503).json({ error: "Python Pinterest runtime unavailable", detail: error.message });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (res.headersSent) return;
+      if (code !== 0) {
+        res.status(502).json({ error: "Pinterest request failed", detail: stderr.trim().slice(0, 500) || "No response from Pinterest" });
+        return;
+      }
+      try { res.json(JSON.parse(stdout)); }
+      catch { res.status(502).json({ error: "Pinterest returned invalid JSON" }); }
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: "Pinterest client failed", detail: error?.message || String(error) });
+  }
+});
+
 // REST Route to search Pinterest via pinterest.js
 app.get("/api/pinterest/search", async (req, res) => {
   const queryParam = req.query.q as string;
