@@ -19,6 +19,13 @@ import {
 import { UserProfile, Board, Pin } from "../types";
 import BoardView from "./BoardView";
 import { formatCompactCount } from "../utils/formatCounts";
+const avatarPlaceholder = (name: string) => {
+  const initial = (name || "H").trim().charAt(0).toUpperCase() || "H";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f43f5e"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="120" height="120" rx="60" fill="url(#g)"/><text x="60" y="76" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#fff">${initial}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
+
 
 type FollowRelationship = {
   id?: string;
@@ -237,11 +244,11 @@ export default function ProfileLayout({
               currentTheme === "dark" ? "border-neutral-850 bg-neutral-900" : "border-red-500/10 bg-gray-50"
             }`}>
               <img
-                src={activeProfile.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${activeProfile.id}`}
+                src={activeProfile.photoURL || avatarPlaceholder(activeProfile.displayName || activeProfile.username || "Hi Photos")}
                 alt={activeProfile.displayName}
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"
-                onError={(e) => { (e.currentTarget as HTMLImageElement).src = `https://api.dicebear.com/7.x/adventurer/svg?seed=${activeProfile.id}`; }}
+                onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(activeProfile.displayName || activeProfile.username || "Hi Photos"); }}
               />
             </button>
             {profileStories.length > 0 && (
@@ -549,7 +556,7 @@ export default function ProfileLayout({
                       }`}
                     >
                       <img
-                        src={profile.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${profile.id}`}
+                        src={profile.photoURL || avatarPlaceholder(profile.displayName || "Hi Photos")}
                         alt={profile.displayName || "Hi Photos User"}
                         className="h-11 w-11 rounded-full object-cover border border-white/60 bg-gray-100 shadow-xs"
                         referrerPolicy="no-referrer"
