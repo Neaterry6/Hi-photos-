@@ -1915,7 +1915,7 @@ export default function App() {
     if (confirm("Disconnect session?")) {
       // Sign out both the app facade and Firebase so a persisted Google
       // session cannot immediately restore the user after logout.
-      await Promise.allSettled([signOut(auth), signOut()]);
+      await signOut();
       setUser(null);
       setViewingUserProfile(null);
       setActiveTab(Tab.EXPLORE);
