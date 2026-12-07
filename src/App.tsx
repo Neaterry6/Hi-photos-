@@ -2734,13 +2734,15 @@ export default function App() {
                     <motion.div
                       key={pin.id}
                       className="break-inside-avoid mb-4"
-                      initial={{ opacity: 0, y: 15 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.35,
-                        ease: "easeOut",
-                        delay: Math.min((index % 25) * 0.02, 0.4)
-                      }}
+                      {...({
+                        initial: { opacity: 0, y: 15 },
+                        animate: { opacity: 1, y: 0 },
+                        transition: {
+                          duration: 0.35,
+                          ease: "easeOut",
+                          delay: Math.min((index % 25) * 0.02, 0.4)
+                        }
+                      } as any)}
                     >
                       <PinCard
                         pin={pin}
