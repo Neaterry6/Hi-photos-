@@ -1,5 +1,11 @@
 import { safeStorage } from "../utils/browserStorage";
 import React, { useState } from "react";
+const avatarPlaceholder = (name: string) => {
+  const initial = (name || "H").trim().charAt(0).toUpperCase() || "H";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f43f5e"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="120" height="120" rx="60" fill="url(#g)"/><text x="60" y="76" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="700" fill="#fff">${initial}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+};
+
 import { 
   ChevronRight, 
   ArrowLeft, 
@@ -539,7 +545,7 @@ export default function SettingsPanel({
               <div className="relative group/avatar mb-3.5">
                 <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-red-500/10 relative shadow-sm shrink-0">
                   <img
-                    src={user?.photoURL || `https://api.dicebear.com/7.x/adventurer/svg?seed=${user?.id || "anon"}`}
+                    src={user?.photoURL || avatarPlaceholder(user?.displayName || user?.username || "Hi Photos")}
                     alt={user?.displayName}
                     className="w-full h-full object-cover"
                     referrerPolicy="no-referrer"
