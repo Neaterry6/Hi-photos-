@@ -154,7 +154,7 @@ export default function CommunityChatroom({
   const [selectedActiveUser, setSelectedActiveUser] = useState<any | null>(null);
   const [dmMessagesList, setDmMessagesList] = useState<any[]>([]);
   const [selectedUserSearch, setSelectedUserSearch] = useState("");
-  const [inboxFilter, setInboxFilter] = useState<"all" | "unread" | "following">("all");
+  const [inboxFilter, setInboxFilter] = useState<"all" | "recent" | "ai">("all");
   const [newDmText, setNewDmText] = useState("");
   const [dmAttachedImage, setDmAttachedImage] = useState<string | null>(null);
   const [dmAttachedVideo, setDmAttachedVideo] = useState<string | null>(null);
@@ -542,15 +542,19 @@ export default function CommunityChatroom({
 
   const filteredUsersList = useMemo(() => {
     const term = selectedUserSearch.toLowerCase();
-    return conversationUsers.filter(u =>
-      (u.displayName || "").toLowerCase().includes(term) ||
-      (u.username || "").toLowerCase().includes(term) ||
-      (u.location || "").toLowerCase().includes(term) ||
-      (u.bio || "").toLowerCase().includes(term) ||
-      (u.email || "").toLowerCase().includes(term) ||
-      (u.id || "").toLowerCase().includes(term)
-    );
-  }, [conversationUsers, selectedUserSearch]);
+    return conversationUsers.filter(u => {
+      const matchesSearch = (u.displayName || "").toLowerCase().includes(term) ||
+        (u.username || "").toLowerCase().includes(term) ||
+        (u.location || "").toLowerCase().includes(term) ||
+        (u.bio || "").toLowerCase().includes(term) ||
+        (u.email || "").toLowerCase().includes(term) ||
+        (u.id || "").toLowerCase().includes(term);
+      const inbox = user?.uid ? readDmInbox(user.uid) : [];
+      const isRecent = inbox.some((item: any) => item.id === u.id) || u.id === "ai_assistant";
+      const matchesFilter = inboxFilter === "all" || (inboxFilter === "recent" && isRecent) || (inboxFilter === "ai" && u.id === "ai_assistant");
+      return matchesSearch && matchesFilter;
+    });
+  }, [conversationUsers, selectedUserSearch, inboxFilter, user?.uid]);
 
   const getConversationPreview = (target: any) => {
     const localMessages = getLocalDmMessages(target.id);
@@ -1006,7 +1010,7 @@ export default function CommunityChatroom({
           </button>
           <h2 className="text-[20px] font-bold tracking-tight">Chat</h2>
           <select aria-label="Filter chats" value={inboxFilter} onChange={(e) => setInboxFilter(e.target.value)} className={`rounded-full border px-4 py-2 text-sm outline-none ${isDark ? "border-white/20 bg-black text-white" : "border-gray-200 bg-white text-gray-800"}`}>
-            <option value="all">All</option><option value="unread">Unread</option><option value="following">Following</option>
+            <option value="all">All</option><option value="recent">Recent</option><option value="ai">Hi AI</option>
           </select>
         </div>
 
