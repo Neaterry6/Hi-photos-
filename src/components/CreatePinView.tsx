@@ -537,13 +537,9 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
 
   return (
     <div className="x-compose w-full max-w-3xl mx-auto min-h-full bg-black text-white animate-fade-in">
-      <div className="mb-6">
-        <h1 className="text-2xl font-display font-bold text-gray-900 tracking-tight">
-          Create a post
-        </h1>
-        <p className="text-xs text-gray-400 mt-1 font-sans">
-          Choose a photo, video, audio file, or write a text post. Fill in the title, then press Create.
-        </p>
+      <div className="x-compose-topbar">
+        <button type="button" aria-label="Close composer" onClick={() => onNavigateToTab("explore")} className="x-compose-close"><X size={25}/></button>
+        <button type="button" onClick={() => formRef.current?.requestSubmit()} disabled={submitting || processingMedia || (!description.trim() && mediaType === "text")} className="x-compose-post">{submitting ? "Posting…" : "Post"}</button>
       </div>
 
       <div className="x-compose-steps mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
