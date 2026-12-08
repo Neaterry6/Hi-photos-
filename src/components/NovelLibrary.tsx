@@ -55,7 +55,7 @@ export default function NovelLibrary({ onBack }: Props) {
     setSaved(next); localStorage.setItem("hi-photos-saved-novels", JSON.stringify(next));
   };
 
-  return <section className="w-full max-w-6xl mx-auto px-4 py-5 pb-24 text-[var(--app-text,#171717)]">
+  return <section className="novel-library w-full max-w-6xl mx-auto px-4 py-5 pb-24">
     <header className="flex items-center gap-3 mb-5">
       {onBack && <button onClick={onBack} aria-label="Back" className="h-9 w-9 rounded-full border border-current/15 grid place-items-center"><ArrowLeft size={17}/></button>}
       <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-rose-500">Read & discover</p><h1 className="text-2xl font-black">Novels</h1></div>
