@@ -130,7 +130,7 @@ export default function CommunityChatroom({
   const currentDisplayName = currentUserProfile?.username || currentUserProfile?.displayName || user?.displayName || (user?.email ? user.email.split("@")[0] : "User");
   const currentAvatar = currentUserProfile?.photoURL || user?.photoURL || (user?.uid ? `https://api.dicebear.com/7.x/adventurer/svg?seed=${user.uid}` : "");
   const [activeMode, setActiveMode] = useState<"groups" | "dms" | "games">("dms");
-  const [theme, setTheme] = useState<"light" | "dark">(() => safeStorage.getItem("hi_photo_chat_theme") === "dark" ? "dark" : "light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => safeStorage.getItem("hi_photo_chat_theme") === "light" ? "light" : "dark");
   const isDark = theme === "dark";
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
@@ -1043,7 +1043,7 @@ export default function CommunityChatroom({
     };
 
     return (
-      <div className={`flex h-full min-w-0 flex-col ${isDark ? "bg-black text-white" : "bg-white text-gray-900"}`}>
+      <div className={`community-chat-shell flex h-full min-w-0 flex-col ${isDark ? "bg-black text-white" : "bg-white text-gray-900"}`}>
         <div className={`flex h-[64px] shrink-0 items-center justify-between border-b px-4 ${isDark ? "border-white/10" : "border-gray-100"}`}>
           <button type="button" onClick={() => user?.uid && onViewUserProfile?.(user.uid, currentDisplayName, currentAvatar)} className="h-10 w-10 overflow-hidden rounded-full bg-neutral-800" aria-label="Open your profile">
             <img src={currentAvatar || avatarPlaceholder(currentDisplayName)} alt="Your profile" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(currentDisplayName); }} className="h-full w-full object-cover" />
