@@ -28,6 +28,7 @@ import { normalizePin } from "./utils/pinDisplay";
 // Icons
 import {
   Search,
+  Home,
   BookOpen,
   Compass,
   FolderHeart,
@@ -76,12 +77,11 @@ import {
 } from "lucide-react";
 
 const MOBILE_BOTTOM_TABS = [
-  { id: Tab.EXPLORE, label: "Explore", icon: Compass },
-  { id: Tab.REELS, label: "Reels", icon: Film },
-  { id: Tab.CREATE, label: "", icon: Plus },
-  { id: Tab.CHATROOM, label: "DMs", icon: MessageSquare },
-  { id: Tab.AI_INSPIRE, label: "AI", icon: Bot },
-  { id: Tab.PROFILE, label: "Profile", icon: User }
+  { id: Tab.EXPLORE, label: "", icon: Home },
+  { id: Tab.IMAGE_SEARCH, label: "", icon: Search },
+  { id: Tab.REELS, label: "", icon: Compass },
+  { id: Tab.CHATROOM, label: "", icon: MessageCircle },
+  { id: Tab.PROFILE, label: "", icon: User }
 ];
 
 
@@ -3759,7 +3759,7 @@ export default function App() {
 
       {/* MOBILE BOTTOM TAB NAVIGATION */}
       <nav id="mobile-tab-bar" className="fixed bottom-0 inset-x-0 z-50 lg:hidden">
-        <div className="grid grid-cols-6 px-2 pb-2 pt-1.5">
+        <div className="grid grid-cols-5 px-3 pb-2 pt-1.5">
           {MOBILE_BOTTOM_TABS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id && !(item.id === Tab.PROFILE && viewingUserProfile);
