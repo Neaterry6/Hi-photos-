@@ -9,6 +9,7 @@ export interface UserProfile {
   profileCompletedAt?: string;
   profileDetailsLocked?: boolean;
   photoURL?: string;
+  coverURL?: string;
   bio?: string;
   email?: string;
   emailVerified?: boolean;
