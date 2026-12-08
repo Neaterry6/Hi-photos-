@@ -46,7 +46,7 @@ function novelCard(item: any) {
 function parseNovelTarget(target: string) {
   const raw = String(target || "").trim();
   const m = raw.match(/(?:\/novel\/)?(\d+)(?:\/([^/?#]+))?(?:\/chapter-(\d+))?/i);
-  if (m) return { rawId: Number(m[1]), slug: m[2] || "novel", chapter: m[3] ? Number(m[3]) : null };
+  if (m) return { rawId: Number(m[1]), slug: m[2] || "x", chapter: m[3] ? Number(m[3]) : null };
   return { rawId: null, slug: raw.replace(/^\/+|\/+$/g, ""), chapter: null };
 }
 async function resolveNovel(target: string) {
@@ -125,7 +125,7 @@ export function registerContentSourceRoutes(app: Express) {
         return res.status(403).json({ status: false, error: message });
       }
       if (!result.content_url) return res.status(404).json({ status: false, error: "Chapter content is not available" });
-      const payload = await requestJson(result.content_url, { headers: { referer: detailUrl + `/chapter-${chapter}` } });
+      const payload = await requestJson(new URL(result.content_url, WTR).toString(), { headers: { referer: detailUrl + `/chapter-${chapter}` } });
       const inner = payload?.data?.data || {}; const terms = inner.glossary_data?.terms || [];
       const content = (Array.isArray(inner.body) ? inner.body : []).filter((line: any) => typeof line === "string" && !/^\s*\[(?:part:|image)/i.test(line))
         .map((line: string) => line.replace(/※(\d+)[⛬〓]/g, (full, idx) => terms[Number(idx)]?.[0] ? String(terms[Number(idx)][0]).replace(/_/g, "") : full).replace(/\s+/g, " ").trim()).filter(Boolean);
