@@ -18,6 +18,7 @@ import { timingSafeEqual } from "crypto";
 dotenv.config();
 
 import { searchPins } from "./pinterest_module";
+import { registerContentSourceRoutes } from "./content_sources";
 
 const app = express();
 const httpServer = createServer(app);
@@ -277,6 +278,9 @@ app.use("/uploads", express.static(uploadsDir, {
 }));
 
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "200mb" }));
+
+// Independent catalogue integrations for short dramas and novels.
+registerContentSourceRoutes(app);
 
 // Trust proxy for Railway (required by express-rate-limit when behind a proxy)
 app.set('trust proxy', 1);
