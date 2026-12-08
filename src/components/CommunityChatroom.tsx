@@ -154,6 +154,7 @@ export default function CommunityChatroom({
   const [selectedActiveUser, setSelectedActiveUser] = useState<any | null>(null);
   const [dmMessagesList, setDmMessagesList] = useState<any[]>([]);
   const [selectedUserSearch, setSelectedUserSearch] = useState("");
+  const [inboxFilter, setInboxFilter] = useState<"all" | "unread" | "following">("all");
   const [newDmText, setNewDmText] = useState("");
   const [dmAttachedImage, setDmAttachedImage] = useState<string | null>(null);
   const [dmAttachedVideo, setDmAttachedVideo] = useState<string | null>(null);
@@ -963,100 +964,83 @@ export default function CommunityChatroom({
     </button>
   );
 
-  const renderConversationList = () => (
-    <div className="flex flex-col h-full min-w-0">
-      <div className={`p-4 border-b ${isDark ? "border-slate-800" : "border-gray-100"}`}>
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div>
-            <h2 className="font-display text-lg font-bold leading-none">Hi Photos</h2>
-            <p className={`text-[10px] mt-1 ${mutedText}`}>Chats • Photos • Gallery memories</p>
+  const renderConversationList = () => {
+    const recentUsers = filteredUsersList.filter((usr: any) => {
+      const inbox = user?.uid ? readDmInbox(user.uid) : [];
+      return inbox.some((item: any) => item.id === usr.id) || usr.id === "ai_assistant";
+    });
+    const recentIds = new Set(recentUsers.map((usr: any) => usr.id));
+    const suggestedUsers = filteredUsersList.filter((usr: any) => !recentIds.has(usr.id));
+
+    const personRow = (usr: any, suggested = false) => {
+      const person = getBestKnownUser(usr);
+      const active = selectedActiveUser?.id === usr.id;
+      const preview = getConversationPreview(usr);
+      return (
+        <div key={usr.id} className={`group flex items-center gap-3 px-4 py-3 transition-colors ${active ? (isDark ? "bg-white/10" : "bg-slate-100") : (isDark ? "hover:bg-white/5" : "hover:bg-gray-50")}`}>
+          <button type="button" onClick={() => handleProfileOrStatus(usr)} className="relative shrink-0" aria-label={`View ${person.displayName || "user"} profile`}>
+            <img src={person.photoURL || avatarPlaceholder(person.displayName || "Hi Photos")} alt={person.displayName || "User"} referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(person.displayName || "Hi Photos"); }} className="h-[58px] w-[58px] rounded-full object-cover bg-neutral-800" />
+            {getStoriesForUser(usr.id).length > 0 && <span className="absolute inset-0 rounded-full ring-2 ring-sky-400 ring-offset-2 ring-offset-black pointer-events-none" />}
+          </button>
+          <button type="button" onClick={() => openConversation(usr)} className="min-w-0 flex-1 text-left">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <span className={`truncate text-[15px] font-medium ${isDark ? "text-white" : "text-gray-900"}`}>{person.username || person.displayName || "Hi Photos User"}</span>
+              {isVerified(usr) && <ShieldCheck size={14} className="shrink-0 text-sky-500" />}
+            </span>
+            <span className={`mt-1 block truncate text-[13px] ${isDark ? "text-neutral-400" : "text-gray-500"}`}>{suggested ? (usr.id === "ai_assistant" ? "Ask Hi AI anything" : "You follow them") : preview}</span>
+          </button>
+          {suggested ? (
+            <button type="button" onClick={() => openConversation(usr)} className="shrink-0 rounded-full bg-slate-600 px-4 py-2.5 text-[13px] font-bold text-white hover:bg-slate-500 active:scale-95">Chat</button>
+          ) : (
+            <button type="button" onClick={() => openConversation(usr)} className={`shrink-0 text-[11px] ${isDark ? "text-neutral-500" : "text-gray-400"}`}>{getConversationTime(usr)}</button>
+          )}
+        </div>
+      );
+    };
+
+    return (
+      <div className={`flex h-full min-w-0 flex-col ${isDark ? "bg-black text-white" : "bg-white text-gray-900"}`}>
+        <div className={`flex h-[76px] shrink-0 items-center justify-between border-b px-6 ${isDark ? "border-white/10" : "border-gray-100"}`}>
+          <button type="button" onClick={() => user?.uid && onViewUserProfile?.(user.uid, currentDisplayName, currentAvatar)} className="h-12 w-12 overflow-hidden rounded-full bg-neutral-800" aria-label="Open your profile">
+            <img src={currentAvatar || avatarPlaceholder(currentDisplayName)} alt="Your profile" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(currentDisplayName); }} className="h-full w-full object-cover" />
+          </button>
+          <h2 className="text-[20px] font-bold tracking-tight">Chat</h2>
+          <select aria-label="Filter chats" value={inboxFilter} onChange={(e) => setInboxFilter(e.target.value)} className={`rounded-full border px-4 py-2 text-sm outline-none ${isDark ? "border-white/20 bg-black text-white" : "border-gray-200 bg-white text-gray-800"}`}>
+            <option value="all">All</option><option value="unread">Unread</option><option value="following">Following</option>
+          </select>
+        </div>
+
+        <div className="shrink-0 px-4 py-3">
+          <div className={`flex items-center gap-3 rounded-full border px-4 py-3 ${isDark ? "border-white/10 bg-[#171717]" : "border-gray-200 bg-gray-100"}`}>
+            <Search size={22} className={isDark ? "text-neutral-400" : "text-gray-500"} />
+            <input type="search" placeholder="Search" value={selectedUserSearch} onChange={(e) => setSelectedUserSearch(e.target.value)} className={`w-full bg-transparent text-sm outline-none ${isDark ? "text-white placeholder-neutral-500" : "text-gray-900 placeholder-gray-500"}`} />
+            {selectedUserSearch && <button type="button" onClick={() => setSelectedUserSearch("")} aria-label="Clear search"><X size={16}/></button>}
           </div>
-          {renderThemeToggle()}
         </div>
-        <div className={`mb-3 rounded-2xl border px-3 py-2 text-[10px] ${isDark ? "bg-purple-500/10 border-purple-400/20 text-purple-100" : "bg-purple-50 border-purple-100 text-purple-700"}`}>
-          Notifications are off. Tap to turn on.
-        </div>
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Search every Hi Photos user"
-            value={selectedUserSearch}
-            onChange={(e) => setSelectedUserSearch(e.target.value)}
-            className={`w-full pl-9 pr-3 py-2.5 rounded-2xl text-xs border focus:outline-hidden focus:ring-2 ${inputClass}`}
-          />
-          <Search size={14} className={`absolute left-3 top-3 ${mutedText}`} />
-        </div>
-      </div>
 
-      <div className={`px-4 py-3 border-b ${isDark ? "border-slate-800" : "border-gray-100"}`}>
-        <div className="flex gap-3 overflow-x-auto pb-1">
-          <button type="button" onClick={() => storyInputRef.current?.click()} className="shrink-0 text-center cursor-pointer group">
-            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-sky-400 to-purple-500"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><Camera size={18} className="text-purple-500" /></div></div>
-            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Upload</span>
-          </button>
-          <button type="button" onClick={() => collageInputRef.current?.click()} className="shrink-0 text-center cursor-pointer group">
-            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><LayoutTemplate size={18} className="text-purple-500" /></div></div>
-            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Collage</span>
-          </button>
-          <button type="button" onClick={() => setMemoryOpen(true)} className="shrink-0 text-center cursor-pointer group">
-            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><CalendarDays size={18} className="text-purple-500" /></div></div>
-            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Memory</span>
-          </button>
-          <button type="button" onClick={() => openConversation({ id: "ai_assistant", displayName: "Hi AI Photo Bot", photoURL: "https://api.dicebear.com/7.x/bottts/svg?seed=HiAIPhotoBot&backgroundColor=7c3aed", bio: "Ask me for captions, filters, photo edits, and moodboard ideas." })} className="shrink-0 text-center cursor-pointer group">
-            <div className="w-14 h-14 rounded-full p-[2px] bg-linear-to-br from-purple-400 to-pink-400"><div className={`w-full h-full rounded-full flex items-center justify-center border-2 ${isDark ? "bg-slate-950 border-slate-950" : "bg-white border-white"}`}><Sparkles size={18} className="text-purple-500" /></div></div>
-            <span className={`mt-1 block text-[9px] font-bold ${mutedText} group-hover:text-purple-500`}>Hi AI</span>
-          </button>
-          <input ref={storyInputRef} type="file" accept="image/*" onChange={handleStoryUpload} className="hidden" />
-          <input ref={collageInputRef} type="file" accept="image/*" multiple onChange={handleCollageFiles} className="hidden" />
+        <div className="min-h-0 flex-1 overflow-y-auto pb-5">
+          {recentUsers.length > 0 && <section>
+            {recentUsers.map((usr: any) => personRow(usr))}
+          </section>}
+
+          <section className="mt-4">
+            <div className="flex items-center justify-between px-4 pb-3 pt-2">
+              <h3 className="text-[15px] font-extrabold">Suggested</h3>
+              <button type="button" onClick={() => setActionMessage("Suggestions are refreshed from the Hi Photos people directory.")} className={`text-xs ${isDark ? "text-neutral-400" : "text-gray-500"}`}>Snooze</button>
+            </div>
+            <div className={`mx-4 mb-3 flex items-center gap-3 rounded-2xl px-3 py-3 ${isDark ? "bg-[#171717]" : "bg-gray-50"}`}>
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-white"><Users size={26}/></div>
+              <div className="min-w-0 flex-1"><p className="text-sm font-bold">Find friends on Hi Photos</p><p className={`mt-1 text-xs ${isDark ? "text-neutral-400" : "text-gray-500"}`}>Discover people already sharing photos</p></div>
+              <button type="button" onClick={() => setActionMessage("Contact syncing is not available in this app yet. You can search for people by username above.")} className="rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black">Sync</button>
+            </div>
+            {suggestedUsers.map((usr: any) => personRow(usr, true))}
+            {filteredUsersList.length === 0 && <p className={`px-6 py-12 text-center text-sm ${mutedText}`}>No people found. Try another search.</p>}
+          </section>
+          {actionMessage && <p className={`mx-4 mt-3 rounded-xl px-3 py-2 text-xs ${isDark ? "bg-white/10 text-neutral-300" : "bg-gray-100 text-gray-600"}`}>{actionMessage}</p>}
         </div>
-        {actionMessage && <p className={`mt-2 text-[10px] font-bold ${isDark ? "text-purple-200" : "text-purple-700"}`}>{actionMessage}</p>}
       </div>
-
-      <div className="grow overflow-y-auto p-3 space-y-2">
-        {filteredUsersList.length === 0 ? (
-          <div className={`p-6 text-center text-xs ${mutedText}`}>No chats found.</div>
-        ) : filteredUsersList.map((usr) => {
-          const active = selectedActiveUser?.id === usr.id;
-          return (
-            <button
-              id={`user-dm-li-${usr.id}`}
-              key={usr.id}
-              type="button"
-              onClick={() => openConversation(usr)}
-              className={`w-full text-left p-3 rounded-3xl cursor-pointer transition-all flex items-center gap-3 border ${active ? "bg-purple-600 text-white border-purple-500 shadow-lg shadow-purple-500/20" : isDark ? "bg-slate-900/70 hover:bg-slate-800 border-slate-800" : "bg-white hover:bg-purple-50 border-gray-100"}`}
-            >
-              <div className="relative shrink-0">
-                <img
-                  src={getBestKnownUser(usr).photoURL || avatarPlaceholder(usr.displayName || "Hi Photos")}
-                  alt={usr.displayName}
-                  referrerPolicy="no-referrer"
-                  onClick={(event) => { event.stopPropagation(); handleProfileOrStatus(usr); }}
-                  className={`w-12 h-12 rounded-full border border-white/20 object-cover bg-white ${getStoriesForUser(usr.id).length ? "ring-2 ring-purple-500 ring-offset-2" : ""}`}
-                />
-                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <h4 className="text-sm font-bold truncate">{getBestKnownUser(usr).username || getBestKnownUser(usr).displayName || "Hi Photos User"}</h4>
-                  {isVerified(usr) && <ShieldCheck size={13} className={active ? "text-white" : "text-blue-500"} />}
-                </div>
-                <p className={`text-[11px] truncate mt-0.5 ${active ? "text-white/80" : mutedText}`}>{getConversationPreview(usr)}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <span className={`block text-[9px] font-mono ${active ? "text-white/70" : mutedText}`}>{getConversationTime(usr)}</span>
-                {usr.id === "ai_assistant" && <span className="mt-2 inline-flex rounded-full bg-purple-500 px-2 py-0.5 text-[8px] font-bold text-white">AI</span>}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className={`p-3 border-t text-[9px] font-mono flex items-center justify-center gap-1 ${isDark ? "border-slate-800 text-slate-500" : "border-gray-100 text-gray-400"}`}>
-        <Lock size={10} />
-        <span>SECURE HI PHOTOS DIRECT MESSAGES</span>
-      </div>
-    </div>
-  );
+    );
+  };
 
   const renderBubbleBody = (item: any, isMine: boolean, copyId: string, scope: "dm" | "lounge") => (
     <div className={`rounded-3xl px-4 py-3 text-xs leading-relaxed shadow-3xs min-w-0 max-w-full ${isMine ? "bg-linear-to-br from-sky-500 to-purple-600 text-white rounded-br-md" : isDark ? "bg-slate-900 text-slate-100 border border-slate-800 rounded-bl-md" : "bg-white text-gray-800 border border-gray-150 rounded-bl-md"}`}>
