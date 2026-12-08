@@ -134,7 +134,8 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
   const [uploadMethod, setUploadMethod] = useState<"file" | "url">("file");
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [mediaType, setMediaType] = useState<"image" | "video" | "audio" | "text">("image");
+  const [mediaType, setMediaType] = useState<"image" | "video" | "audio" | "text">("text");
+  const formRef = useRef<HTMLFormElement>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
   const [processingMedia, setProcessingMedia] = useState(false);
@@ -461,10 +462,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     e.preventDefault();
     if (!user) return;
 
-    if (!title.trim()) {
-      setStatusMsg({ type: "error", text: "Please add a short title." });
-      return;
-    }
+    const postTitle = title.trim() || description.trim().split(/\\s+/).slice(0, 8).join(" ") || "Untitled post";
 
     if (mediaType === "image" && !imageUrl.trim()) {
       setStatusMsg({ type: "error", text: "Please upload a photo or paste an image URL." });
@@ -505,7 +503,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     }
 
     const pinPayload = {
-      title: title.trim(),
+      title: postTitle,
       description: description.trim() || "",
       imageUrl: mediaType === "text" ? TEXT_POST_PLACEHOLDER_IMAGE : (thumbnailUrl || VIDEO_THUMBNAIL_FALLBACK),
       category,
@@ -538,7 +536,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto py-6 px-4 animate-fade-in">
+    <div className="x-compose w-full max-w-3xl mx-auto min-h-full bg-black text-white animate-fade-in">
       <div className="mb-6">
         <h1 className="text-2xl font-display font-bold text-gray-900 tracking-tight">
           Create a post
@@ -548,7 +546,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
         </p>
       </div>
 
-      <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="x-compose-steps mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
           "1. Choose upload, link, or text",
           "2. Add a clear title",
@@ -561,13 +559,13 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="x-compose-layout grid grid-cols-1 lg:grid-cols-3 gap-8">
         
         {/* Core Creation Form (Left 2-cols) */}
-        <div className="col-span-1 lg:col-span-2 bg-white rounded-3xl border border-gray-150 p-6 md:p-8">
+        <div className="x-compose-card col-span-1 lg:col-span-2 bg-black rounded-none border-0 p-3 md:p-5">
           
           {/* Method Selector Tabs */}
-          <div className="flex gap-2 mb-6 border-b border-gray-100 pb-4">
+          <div className="x-compose-methods flex gap-2 mb-6 border-b border-gray-100 pb-4">
             <button
               type="button"
               onClick={() => setAttachmentSheetOpen(true)}
@@ -628,12 +626,12 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form ref={formRef} onSubmit={handleSubmit} className="space-y-4 x-compose-form">
             
             {/* Split row for preview and direct fields */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                          {/* Preview Box */}
-              <div className="col-span-1 md:col-span-1 flex flex-col justify-between items-center bg-gray-50 border border-dashed border-gray-200 rounded-3xl p-4 text-center min-h-[180px] md:h-full relative overflow-hidden group">
+              <div className="x-compose-preview col-span-1 md:col-span-1 flex flex-col justify-between items-center bg-gray-50 border border-dashed border-gray-200 rounded-3xl p-4 text-center min-h-[180px] md:h-full relative overflow-hidden group">
                 {processingMedia && (
                   <div className="absolute inset-0 bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-4 z-10 animate-fade-in">
                     <div className="relative w-12 h-12 flex items-center justify-center">
@@ -719,7 +717,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
               </div>
  
               {/* URL & Title inputs */}
-              <div className="col-span-2 space-y-4">
+              <div className="x-compose-fields col-span-2 space-y-4">
                 {mediaType === "text" ? (
                   <div className="rounded-2xl border border-red-100 bg-red-50/70 p-4 text-xs text-red-800">
                     <p className="font-black uppercase tracking-wider">Text post</p>
@@ -882,12 +880,12 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
                 <div className="relative">
                   <textarea
                     id="pin-desc-input"
-                    rows={mediaType === "text" ? 6 : 3}
+                    rows={mediaType === "text" ? 8 : 3}
                     maxLength={mediaType === "text" ? 950 : 500}
-                    placeholder={mediaType === "text" ? "Write your message, quote, update, or story... use @ to tag friends" : "Say what this is about... use @ to tag friends"}
+                    placeholder={mediaType === "text" ? "What’s happening?" : "Add a caption..."}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900 resize-none"
+                    className="x-compose-textarea w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:outline-hidden focus:ring-1.5 focus:ring-red-600/30 text-sm text-gray-900 resize-none"
                   />
                   {mentionSuggestions.length > 0 && (
                     <div className="absolute z-20 left-2 right-2 top-full mt-1 rounded-2xl border border-red-100 bg-white shadow-xl overflow-hidden">
@@ -996,11 +994,20 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
               </button>
             </div>
 
+            <div className="x-compose-reply"><span className="x-compose-globe">◎</span><span>Everyone can reply</span></div>
+            <div className="x-compose-toolbar">
+              <button type="button" aria-label="Add photo or video" onClick={() => setAttachmentSheetOpen(true)}><ImageIcon size={22}/></button>
+              <button type="button" aria-label="Add video" onClick={() => { setMediaType("video"); setUploadMethod("file"); setAttachmentSheetOpen(true); }}><Video size={22}/></button>
+              <button type="button" aria-label="Write text post" onClick={() => { setMediaType("text"); setUploadMethod("file"); }}><FileText size={21}/></button>
+              <span className="x-compose-spacer"/>
+              <span className="x-compose-char">{description.length}/950</span>
+              <button type="button" className="x-compose-plus" onClick={() => setAttachmentSheetOpen(true)} aria-label="More media options"><Plus size={18}/></button>
+            </div>
           </form>
         </div>
 
         {/* Preset Gallery Sidebar (Right 1-col) */}
-        <div className="col-span-1 space-y-6">
+        <div className="x-compose-presets col-span-1 space-y-6">
           <div className="bg-gray-50 border border-gray-150 rounded-3xl p-5">
             <h3 className="text-xs font-bold text-gray-900 uppercase tracking-widest mb-1.5 pl-0.5 flex items-center gap-1.5">
               <Sparkles size={14} className="text-red-500 fill-red-500/20" />
