@@ -378,3 +378,13 @@ html, body, #root { transition: background-color .3s ease, color .3s ease; }
   .community-chat-shell { min-height:calc(100dvh - 56px); }
   .x-compose { padding-inline:12px; }
 }
+
+
+/* X-style profile page is edge-to-edge on mobile, not a card floating in a light gutter. */
+.profile-page-shell { width:100%; max-width:none; padding:0; margin:0; }
+.profile-page-card { width:100%; border-radius:0 !important; border-left:0 !important; border-right:0 !important; box-shadow:none !important; }
+.profile-page-card > div:first-child { padding-inline:16px; }
+@media (max-width:640px) {
+  .profile-page-card .profile-cover { border-radius:0; }
+  .profile-page-shell { padding-bottom:calc(4.5rem + env(safe-area-inset-bottom,0px)); }
+}
