@@ -990,12 +990,12 @@ export default function CommunityChatroom({
         for (const name of contact.name || []) if (normalize(name)) contactNames.add(normalize(name));
         for (const email of contact.email || []) if (normalize(email)) contactEmails.add(normalize(email));
       }
-      const matches = allUsersList.filter((candidate: any) => candidate.id !== user.uid && (
+      const matches = allUsers.filter((candidate: any) => candidate.id !== user.uid && (
         contactNames.has(normalize(candidate.displayName || candidate.username || "")) ||
         contactEmails.has(normalize(candidate.email || ""))
       ));
       if (matches.length) {
-        setSelectedUserSearch("");
+        setInboxFilter("all");
         setActionMessage(`Found ${matches.length} Hi Photos account(s) in your selected contacts. They are highlighted in your people list.`);
         setAllUsers(prev => [...matches, ...prev.filter((u: any) => !matches.some((m: any) => m.id === u.id))]);
       } else {
