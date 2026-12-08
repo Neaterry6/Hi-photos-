@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Board, Pin } from "../types";
-import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X, FileText, Music } from "lucide-react";
+import { Plus, Image as ImageIcon, Sparkles, Folder, Check, AtSign, X, FileText, Music, Video } from "lucide-react";
 import { auth } from "../firebase_auth";
 import { compressImage } from "../utils/imageCompressor";
 import AttachmentSheet from "./AttachmentSheet";
