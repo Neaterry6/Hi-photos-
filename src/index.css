@@ -295,3 +295,12 @@ html, body, #root { transition: background-color .3s ease, color .3s ease; }
   #pinterest-root .masonry-grid-item { margin-bottom: 13px; }
   #pinterest-root .masonry-grid-item > div:last-child { padding-inline: 5px; }
 }
+
+
+/* Novel reader inherits the active app theme, including dark and midnight modes. */
+.novel-library { color: #171717; }
+.theme-dark .novel-library, .theme-midnight .novel-library { color: #f8fafc; }
+.theme-dark .novel-library input, .theme-dark .novel-library select,
+.theme-midnight .novel-library input, .theme-midnight .novel-library select { color: #f8fafc; }
+.theme-dark .novel-library input::placeholder, .theme-midnight .novel-library input::placeholder { color: #9ca3af; }
+.theme-dark .novel-library button, .theme-midnight .novel-library button { border-color: rgba(255,255,255,.16); }
