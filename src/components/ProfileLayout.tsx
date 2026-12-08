@@ -200,8 +200,8 @@ export default function ProfileLayout({
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in font-sans">
-      <div className={`border rounded-3xl overflow-hidden transition-all duration-300 shadow-3xs ${
+    <div className="profile-page-shell w-full max-w-none mx-0 py-0 px-0 grow animate-fade-in font-sans">
+      <div className={`profile-page-card border-0 rounded-none overflow-hidden transition-all duration-300 shadow-none ${
         currentTheme === "dark" 
           ? "bg-black border-neutral-850 text-white" 
           : "bg-white border-gray-150 text-gray-900"
@@ -268,11 +268,11 @@ export default function ProfileLayout({
             {/* Upload capability if viewing current logged in profile */}
             {!viewingUserProfile && (
               <label 
-                className="absolute inset-0 bg-black/60 rounded-full opacity-0 group-hover/avatar:opacity-100 transition-opacity cursor-pointer flex flex-col items-center justify-center text-white text-[9px] font-bold text-center p-1.5"
+                className="absolute bottom-0 right-0 h-8 w-8 rounded-full bg-black/85 border border-white/30 transition-opacity cursor-pointer flex items-center justify-center text-white shadow-lg"
                 htmlFor="profile-avatar-uploader-file"
               >
-                <ImageIcon size={14} className="mb-0.5" />
-                <span>Change Image</span>
+                <Camera size={15} />
+                <span className="sr-only">Change profile photo</span>
               </label>
             )}
             <input
