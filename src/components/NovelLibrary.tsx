@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, BookOpen, Search, Star, ChevronRight, LoaderCircle, Bookmark } from "lucide-react";
 
-type Novel = { id: string; rawId?: number; slug?: string; title: string; author?: string; cover?: string | null; description?: string; synopsis?: string; rating?: number | null; chapterCount?: number; novelStatus?: string; genres?: string[]; chapters?: { id?: string; order: number; title: string; locked: boolean }[] };
+type Novel = { id: string; rawId?: number; slug?: string; title: string; author?: string; cover?: string | null; description?: string; synopsis?: string; rating?: number | null; chapterCount?: number; totalChapters?: number; novelStatus?: string; genres?: string[]; chapters?: { id?: string; order: number; title: string; locked: boolean }[] };
 type Chapter = { chapter: number; title: string; content: string; navigation: { prev: number | null; next: number } };
 type Props = { onBack?: () => void };
 
