@@ -6,16 +6,18 @@ const FLICK = "https://www.flickreels.net";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
 
 async function requestText(url: string, init: RequestInit = {}) {
+  const extraHeaders = Object.fromEntries(new Headers(init.headers).entries());
   const response = await fetch(url, { ...init, headers: {
-    "user-agent": UA, "accept-language": "en-US,en;q=0.9", ...(init.headers || {})
+    "user-agent": UA, "accept-language": "en-US,en;q=0.9", ...extraHeaders
   }, signal: AbortSignal.timeout(25000) });
   if (!response.ok) throw new Error(`Source returned HTTP ${response.status}`);
   return response.text();
 }
 async function requestJson(url: string, init: RequestInit = {}) {
+  const extraHeaders = Object.fromEntries(new Headers(init.headers).entries());
   const response = await fetch(url, { ...init, headers: {
     "user-agent": UA, "accept": "application/json", "origin": WTR, "referer": WTR + "/en",
-    ...(init.headers || {})
+    ...extraHeaders
   }, signal: AbortSignal.timeout(25000) });
   if (!response.ok) throw new Error(`Novel service returned HTTP ${response.status}`);
   return response.json() as Promise<any>;
