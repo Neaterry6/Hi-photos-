@@ -542,6 +542,11 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
         <button type="button" onClick={() => formRef.current?.requestSubmit()} disabled={submitting || processingMedia || (!description.trim() && mediaType === "text")} className="x-compose-post">{submitting ? "Posting…" : "Post"}</button>
       </div>
 
+      <div className="x-compose-author">
+        <img src={user?.photoURL || "https://api.dicebear.com/7.x/initials/svg?seed=Hi%20Photos"} alt="Your profile" className="h-11 w-11 rounded-full object-cover shrink-0" referrerPolicy="no-referrer" />
+        <span className="sr-only">Create a post</span>
+      </div>
+
       <div className="x-compose-steps mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
           "1. Choose upload, link, or text",
