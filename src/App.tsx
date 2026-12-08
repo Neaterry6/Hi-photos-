@@ -1155,7 +1155,7 @@ export default function App() {
   const matchedUsers = getSearchedUsers(appFirstDiscoverableUsers);
   const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
   const reelsCatalog = mergeById(
-    pinsCatalog.filter(pin => pin.isPublic !== false && pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
+    pinsCatalog.filter(pin => pin.isPublic !== false && (pin.mediaType === "video" || !!pin.videoUrl || !!pin.embedUrl) && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
     mergeById(
       externalReels.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
       apiReels.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl))
