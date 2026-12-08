@@ -304,3 +304,31 @@ html, body, #root { transition: background-color .3s ease, color .3s ease; }
 .theme-midnight .novel-library input, .theme-midnight .novel-library select { color: #f8fafc; }
 .theme-dark .novel-library input::placeholder, .theme-midnight .novel-library input::placeholder { color: #9ca3af; }
 .theme-dark .novel-library button, .theme-midnight .novel-library button { border-color: rgba(255,255,255,.16); }
+
+/* Compact X-inspired text-first composer; all existing upload handlers remain connected. */
+.x-compose { min-height: calc(100dvh - 70px); padding: 0 14px 18px; }
+.x-compose-topbar { height: 64px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.12); }
+.x-compose-close { width:40px;height:40px;display:grid;place-items:center;color:#e5e7eb;border-radius:999px; }
+.x-compose-post { border-radius:999px;background:#1d9bf0;color:#fff;font-size:14px;font-weight:800;padding:9px 22px;min-width:82px; }
+.x-compose-post:disabled { opacity:.48; }
+.x-compose-steps,.x-compose-methods,.x-compose-preview,.x-compose-title,.x-compose-presets { display:none !important; }
+.x-compose-layout { display:block !important; }
+.x-compose-card { padding:8px 0 0 !important; border:0 !important; background:#000 !important; }
+.x-compose-form { display:flex;flex-direction:column;min-height:calc(100dvh - 145px);gap:0 !important; }
+.x-compose-fields { display:block !important; }
+.x-compose-fields > div:not(.x-compose-title) { display:none; }
+.x-compose-description { flex:1;display:flex;flex-direction:column; }
+.x-compose-desc-label { display:none !important; }
+.x-compose-textarea { flex:1;min-height:44vh;border:0 !important;outline:0 !important;box-shadow:none !important;background:transparent !important;color:#f8fafc !important;font-size:20px !important;line-height:1.45 !important;padding:12px 8px !important; }
+.x-compose-textarea::placeholder { color:#71767b !important; }
+.x-compose-reply { display:flex;align-items:center;gap:10px;border-top:1px solid #242424;border-bottom:1px solid #242424;padding:14px 8px;color:#1d9bf0;font-size:13px; }
+.x-compose-globe { font-size:20px; }
+.x-compose-toolbar { display:flex;align-items:center;gap:clamp(14px,4vw,26px);padding:14px 6px;border-bottom:1px solid #242424;color:#1d9bf0; }
+.x-compose-toolbar button { display:grid;place-items:center;min-width:28px;min-height:30px; }
+.x-compose-spacer { flex:1; }
+.x-compose-char { color:#71767b;font-size:11px; }
+.x-compose-plus { border-radius:999px;background:#1d9bf0;color:white;width:28px;height:28px; }
+.x-compose-form > .x-compose-description + div { display:none; }
+.x-compose-form button[type="submit"] { display:none !important; }
+@media (min-width:768px) { .x-compose { border-left:1px solid rgba(255,255,255,.08);border-right:1px solid rgba(255,255,255,.08); } }
+/* Slimmer X-style chat inbox proportions with a visible white surround. */
