@@ -17,6 +17,7 @@ import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
 import FloatingAppAssistant from "./components/FloatingAppAssistant";
 import TikTokReels from "./components/TikTokReels";
+import NovelLibrary from "./components/NovelLibrary";
 import ImageGenerator from "./components/ImageGenerator";
 import ImageEditor from "./components/ImageEditor";
 import hiPhotoLogo from "./assets/images/hi_photo_logo_1779652786707.png";
@@ -26,6 +27,7 @@ import { normalizePin } from "./utils/pinDisplay";
 // Icons
 import {
   Search,
+  BookOpen,
   Compass,
   FolderHeart,
     MessageSquare,
@@ -1152,7 +1154,7 @@ export default function App() {
   const matchedUsers = getSearchedUsers(appFirstDiscoverableUsers);
   const selectedSharePin = sharePinId ? pinsCatalog.find((pin) => pin.id === sharePinId) || null : null;
   const reelsCatalog = mergeById(
-    pinsCatalog.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
+    pinsCatalog.filter(pin => pin.isPublic !== false && pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
     mergeById(
       externalReels.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl)),
       apiReels.filter(pin => pin.mediaType === "video" && (pin.videoUrl || pin.embedUrl || pin.sourceUrl))
@@ -2574,6 +2576,7 @@ export default function App() {
                 { id: Tab.EXPLORE, label: "Feed Explorer", icon: Compass, show: true },
                 { id: Tab.BOARDS, label: "Boards Folder", icon: FolderHeart, show: !!user },
                 { id: Tab.REELS, label: "Reels", icon: Film, show: true },
+                { id: Tab.NOVELS, label: "Novels", icon: BookOpen, show: true },
                 { id: Tab.GROUPS, label: "Groups", icon: Users, show: !!user },
                 { id: Tab.CHATROOM, label: "DMs / Chats", icon: MessageSquare, show: true },
                 { id: Tab.AI_INSPIRE, label: "hi photo ai", icon: Bot, show: true },
@@ -2920,6 +2923,8 @@ export default function App() {
             />
           </div>
         )}
+
+        {activeTab === Tab.NOVELS && <NovelLibrary onBack={() => setActiveTab(Tab.EXPLORE)} />}
 
         {activeTab === Tab.GROUPS && (
           <div className="w-full max-w-6xl mx-auto px-4 py-5 grow animate-fade-in">
