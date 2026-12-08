@@ -220,7 +220,7 @@ export default function TikTokReels({ reels, currentUserId, onLike, onComment, o
   }, [reels.length, activeIndex]);
 
   if (reels.length === 0) {
-    return null;
+    return <div className="w-full h-full min-h-[70vh] bg-black text-white flex items-center justify-center px-8 text-center"><div><Film size={38} className="mx-auto mb-3 text-white/60"/><h2 className="text-lg font-black">No community videos yet</h2><p className="mt-2 text-sm text-white/55">Upload a video post and make it public to see it here.</p></div></div>;
   }
 
   return (
