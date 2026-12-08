@@ -332,3 +332,49 @@ html, body, #root { transition: background-color .3s ease, color .3s ease; }
 .x-compose-form button[type="submit"] { display:none !important; }
 @media (min-width:768px) { .x-compose { border-left:1px solid rgba(255,255,255,.08);border-right:1px solid rgba(255,255,255,.08); } }
 /* Slimmer X-style chat inbox proportions with a visible white surround. */
+
+
+/* Full-bleed X-inspired inbox: no light page frame around the chat surface. */
+.community-chat-shell {
+  width: 100vw !important;
+  min-height: calc(100dvh - 58px);
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: #000 !important;
+  color: #f5f5f5 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.community-chat-shell input,
+.community-chat-shell textarea,
+.community-chat-shell select { color: #f5f5f5 !important; }
+.community-chat-shell input::placeholder,
+.community-chat-shell textarea::placeholder { color: #777 !important; }
+
+/* Composer follows the compact X post screen: avatar, open writing area, reply row and media actions. */
+.x-compose { width: 100%; max-width: 720px; margin-inline: auto; padding: 0 14px calc(22px + env(safe-area-inset-bottom, 0px)); background:#000; color:#f7f9f9; }
+.x-compose-author { display:flex; align-items:center; gap:12px; padding:14px 4px 2px; }
+.x-compose-author img { width:44px; height:44px; border:1px solid rgba(255,255,255,.16); }
+.x-compose-form { min-height: calc(100dvh - 190px); }
+.x-compose-textarea { min-height: min(48vh, 480px); font-size:20px !important; }
+.x-compose-toolbar { gap:clamp(16px,5vw,30px); }
+.x-compose-toolbar button { color:#1d9bf0; }
+.x-compose-post { min-height:40px; }
+.x-compose-post:disabled { cursor:not-allowed; }
+
+/* Dark theme text contrast: prevent gray utility text becoming nearly invisible. */
+.theme-dark .text-gray-900, .theme-midnight .text-gray-900 { color:#f8fafc !important; }
+.theme-dark .text-gray-800, .theme-midnight .text-gray-800 { color:#e5e7eb !important; }
+.theme-dark .text-gray-700, .theme-midnight .text-gray-700 { color:#d1d5db !important; }
+.theme-dark .text-gray-600, .theme-midnight .text-gray-600 { color:#cbd5e1 !important; }
+.theme-dark input, .theme-dark textarea, .theme-dark select,
+.theme-midnight input, .theme-midnight textarea, .theme-midnight select { color:#f8fafc; }
+.theme-dark input::placeholder, .theme-dark textarea::placeholder,
+.theme-midnight input::placeholder, .theme-midnight textarea::placeholder { color:#9ca3af !important; }
+
+@media (max-width: 640px) {
+  .community-chat-shell { min-height:calc(100dvh - 56px); }
+  .x-compose { padding-inline:12px; }
+}
