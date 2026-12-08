@@ -3758,7 +3758,7 @@ export default function App() {
       />}
 
       {/* MOBILE BOTTOM TAB NAVIGATION */}
-      <nav id="mobile-tab-bar" className="fixed bottom-0 inset-x-0 z-50 lg:hidden">
+      <nav id="mobile-tab-bar" className="fixed bottom-0 inset-x-0 z-50 lg:hidden bg-black/95 border-t border-white/10 backdrop-blur-xl">
         <div className="grid grid-cols-5 px-3 pb-2 pt-1.5">
           {MOBILE_BOTTOM_TABS.map((item) => {
             const Icon = item.icon;
@@ -3774,12 +3774,11 @@ export default function App() {
                   setViewingUserProfile(null);
                   setActiveTab(item.id);
                 }}
-                className={`flex flex-col items-center justify-center gap-1 py-2 rounded-2xl text-[9px] font-semibold transition-all duration-200 ${
-                  isActive ? "text-red-600 bg-red-50/80 shadow-[inset_0_1px_0_rgba(255,255,255,.9)]" : "text-gray-500 hover:bg-white/50"
+                className={`flex flex-col items-center justify-center gap-0 py-2.5 rounded-full transition-all duration-200 ${
+                  isActive ? "text-white" : "text-neutral-500 hover:text-neutral-300"
                 }`}
               >
-                <Icon size={16} />
-                <span>{item.label}</span>
+                <Icon size={23} strokeWidth={isActive ? 2.5 : 1.8} />
               </button>
             );
           })}
