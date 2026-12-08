@@ -173,6 +173,7 @@ export default function CommunityChatroom({
   const [collagePreview, setCollagePreview] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState("");
   const [socketConnected, setSocketConnected] = useState(false);
+  const [contactSyncBusy, setContactSyncBusy] = useState(false);
   const [loungeReplyTo, setLoungeReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [dmReplyTo, setDmReplyTo] = useState<{ id: string; authorName: string; text: string } | null>(null);
   const [activeCall, setActiveCall] = useState<any | null>(null);
@@ -968,6 +969,45 @@ export default function CommunityChatroom({
     </button>
   );
 
+  const handleContactSync = async () => {
+    const picker = (navigator as any).contacts;
+    if (!picker || typeof picker.select !== "function") {
+      setActionMessage("Contact picker is not supported by this browser. Try Chrome on Android, or search for friends by username.");
+      return;
+    }
+    if (!user?.uid) {
+      setActionMessage("Sign in before finding friends from your contacts.");
+      return;
+    }
+    setContactSyncBusy(true);
+    setActionMessage("");
+    try {
+      const contacts = await picker.select(["name", "tel", "email"], { multiple: true });
+      const normalize = (value: string) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const contactNames = new Set<string>();
+      const contactEmails = new Set<string>();
+      for (const contact of contacts || []) {
+        for (const name of contact.name || []) if (normalize(name)) contactNames.add(normalize(name));
+        for (const email of contact.email || []) if (normalize(email)) contactEmails.add(normalize(email));
+      }
+      const matches = allUsersList.filter((candidate: any) => candidate.id !== user.uid && (
+        contactNames.has(normalize(candidate.displayName || candidate.username || "")) ||
+        contactEmails.has(normalize(candidate.email || ""))
+      ));
+      if (matches.length) {
+        setSelectedUserSearch("");
+        setActionMessage(`Found ${matches.length} Hi Photos account(s) in your selected contacts. They are highlighted in your people list.`);
+        setAllUsers(prev => [...matches, ...prev.filter((u: any) => !matches.some((m: any) => m.id === u.id))]);
+      } else {
+        setActionMessage("No matching Hi Photos accounts were found in the contacts you selected.");
+      }
+    } catch (error: any) {
+      if (error?.name !== "AbortError") setActionMessage(error?.message || "Could not read the selected contacts.");
+    } finally {
+      setContactSyncBusy(false);
+    }
+  };
+
   const renderConversationList = () => {
     const recentUsers = filteredUsersList.filter((usr: any) => {
       const inbox = user?.uid ? readDmInbox(user.uid) : [];
@@ -981,9 +1021,9 @@ export default function CommunityChatroom({
       const active = selectedActiveUser?.id === usr.id;
       const preview = getConversationPreview(usr);
       return (
-        <div key={usr.id} className={`group flex items-center gap-3 px-4 py-3 transition-colors ${active ? (isDark ? "bg-white/10" : "bg-slate-100") : (isDark ? "hover:bg-white/5" : "hover:bg-gray-50")}`}>
+        <div key={usr.id} className={`group flex items-center gap-3 px-3 py-2.5 transition-colors ${active ? (isDark ? "bg-white/10" : "bg-slate-100") : (isDark ? "hover:bg-white/5" : "hover:bg-gray-50")}`}>
           <button type="button" onClick={() => handleProfileOrStatus(usr)} className="relative shrink-0" aria-label={`View ${person.displayName || "user"} profile`}>
-            <img src={person.photoURL || avatarPlaceholder(person.displayName || "Hi Photos")} alt={person.displayName || "User"} referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(person.displayName || "Hi Photos"); }} className="h-[58px] w-[58px] rounded-full object-cover bg-neutral-800" />
+            <img src={person.photoURL || avatarPlaceholder(person.displayName || "Hi Photos")} alt={person.displayName || "User"} referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(person.displayName || "Hi Photos"); }} className="h-12 w-12 rounded-full object-cover bg-neutral-800" />
             {getStoriesForUser(usr.id).length > 0 && <span className="absolute inset-0 rounded-full ring-2 ring-sky-400 ring-offset-2 ring-offset-black pointer-events-none" />}
           </button>
           <button type="button" onClick={() => openConversation(usr)} className="min-w-0 flex-1 text-left">
@@ -1004,11 +1044,11 @@ export default function CommunityChatroom({
 
     return (
       <div className={`flex h-full min-w-0 flex-col ${isDark ? "bg-black text-white" : "bg-white text-gray-900"}`}>
-        <div className={`flex h-[76px] shrink-0 items-center justify-between border-b px-6 ${isDark ? "border-white/10" : "border-gray-100"}`}>
-          <button type="button" onClick={() => user?.uid && onViewUserProfile?.(user.uid, currentDisplayName, currentAvatar)} className="h-12 w-12 overflow-hidden rounded-full bg-neutral-800" aria-label="Open your profile">
+        <div className={`flex h-[64px] shrink-0 items-center justify-between border-b px-4 ${isDark ? "border-white/10" : "border-gray-100"}`}>
+          <button type="button" onClick={() => user?.uid && onViewUserProfile?.(user.uid, currentDisplayName, currentAvatar)} className="h-10 w-10 overflow-hidden rounded-full bg-neutral-800" aria-label="Open your profile">
             <img src={currentAvatar || avatarPlaceholder(currentDisplayName)} alt="Your profile" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = avatarPlaceholder(currentDisplayName); }} className="h-full w-full object-cover" />
           </button>
-          <h2 className="text-[20px] font-bold tracking-tight">Chat</h2>
+          <h2 className="text-[18px] font-bold tracking-tight">Chat</h2>
           <select aria-label="Filter chats" value={inboxFilter} onChange={(e) => setInboxFilter(e.target.value)} className={`rounded-full border px-4 py-2 text-sm outline-none ${isDark ? "border-white/20 bg-black text-white" : "border-gray-200 bg-white text-gray-800"}`}>
             <option value="all">All</option><option value="recent">Recent</option><option value="ai">Hi AI</option>
           </select>
@@ -1032,10 +1072,10 @@ export default function CommunityChatroom({
               <h3 className="text-[15px] font-extrabold">Suggested</h3>
               <button type="button" onClick={() => setActionMessage("Suggestions are refreshed from the Hi Photos people directory.")} className={`text-xs ${isDark ? "text-neutral-400" : "text-gray-500"}`}>Snooze</button>
             </div>
-            <div className={`mx-4 mb-3 flex items-center gap-3 rounded-2xl px-3 py-3 ${isDark ? "bg-[#171717]" : "bg-gray-50"}`}>
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-white"><Users size={26}/></div>
+            <div className={`mx-3 mb-3 flex items-center gap-2.5 rounded-xl px-3 py-2.5 ${isDark ? "bg-[#171717]" : "bg-gray-50"}`}>
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-white"><Users size={21}/></div>
               <div className="min-w-0 flex-1"><p className="text-sm font-bold">Find friends on Hi Photos</p><p className={`mt-1 text-xs ${isDark ? "text-neutral-400" : "text-gray-500"}`}>Discover people already sharing photos</p></div>
-              <button type="button" onClick={() => setActionMessage("Contact syncing is not available in this app yet. You can search for people by username above.")} className="rounded-full bg-white px-4 py-2.5 text-xs font-bold text-black">Sync</button>
+              <button type="button" disabled={contactSyncBusy} onClick={() => void handleContactSync()} className="rounded-full bg-white px-4 py-2 text-xs font-bold text-black disabled:opacity-60">{contactSyncBusy ? "Syncing…" : "Sync"}</button>
             </div>
             {suggestedUsers.map((usr: any) => personRow(usr, true))}
             {filteredUsersList.length === 0 && <p className={`px-6 py-12 text-center text-sm ${mutedText}`}>No people found. Try another search.</p>}
@@ -1213,8 +1253,8 @@ export default function CommunityChatroom({
   };
 
   return (
-    <div className={`w-full flex-1 min-h-0 py-2 px-2 md:px-4 animate-fade-in flex flex-col ${isDark ? "text-slate-100" : "text-gray-900"}`}>
-      <div className={`flex p-1.5 rounded-full mb-3 w-full max-w-sm mx-auto shadow-2xs gap-1 select-none shrink-0 ${isDark ? "bg-slate-900 border border-slate-800" : "bg-gray-100"}`}>
+    <div className={`w-full flex-1 min-h-0 py-2 px-2 md:px-4 animate-fade-in flex flex-col bg-white ${isDark ? "text-slate-100" : "text-gray-900"}`}>
+      <div className={`flex p-1 rounded-full mb-2 w-full max-w-sm mx-auto shadow-2xs gap-1 select-none shrink-0 ${isDark ? "bg-slate-900 border border-slate-800" : "bg-gray-100"}`}>
         <button onClick={() => setActiveMode("dms")} className={`flex-1 py-2 text-xs font-bold rounded-full transition-all cursor-pointer flex items-center justify-center gap-1.5 ${activeMode === "dms" ? isDark ? "bg-purple-600 text-white shadow-xs" : "bg-white text-gray-950 shadow-xs" : mutedText}`}>
           <MessageSquare size={14} />
           <span>Chats</span>
@@ -1232,7 +1272,7 @@ export default function CommunityChatroom({
       {activeMode === "games" ? (
         <GamesLobby user={user as any} currentTheme={isDark ? "dark" : "white"} dmContacts={allUsers.filter((u: any) => u.id && u.id !== "ai_assistant")} onBack={() => setActiveMode("dms")} />
       ) : activeMode === "dms" ? (
-        <div className={`flex grow rounded-3xl shadow-2xs overflow-hidden border min-h-0 ${panel}`}>
+        <div className={`flex grow rounded-[22px] shadow-sm overflow-hidden border-[3px] border-white min-h-0 ${panel}`}>
           <div className={`${selectedActiveUser ? "hidden lg:flex" : "flex"} w-full lg:w-[360px] lg:max-w-[38%] border-r min-w-0 ${isDark ? "border-slate-800" : "border-gray-150"}`}>{renderConversationList()}</div>
           <div className={`${selectedActiveUser ? "flex" : "hidden lg:flex"} flex-1 min-w-0`}>{renderDmChat()}</div>
         </div>
