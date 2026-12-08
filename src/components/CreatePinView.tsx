@@ -462,7 +462,7 @@ export default function CreatePinView({ boards, taggableUsers = [], onCreatePin,
     e.preventDefault();
     if (!user) return;
 
-    const postTitle = title.trim() || description.trim().split(/\\s+/).slice(0, 8).join(" ") || "Untitled post";
+    const postTitle = title.trim() || description.trim().split(/\s+/).slice(0, 8).join(" ") || "Untitled post";
 
     if (mediaType === "image" && !imageUrl.trim()) {
       setStatusMsg({ type: "error", text: "Please upload a photo or paste an image URL." });
