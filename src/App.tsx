@@ -1824,6 +1824,32 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
+  // Save the profile cover image to the signed-in user document.
+  const handleProfileCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    if (!file.type.startsWith("image/")) { alert("Please choose an image file."); return; }
+    setUpdatingProfile(true);
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      try {
+        const compressed = await compressImage(reader.result as string, 1200, 450, 0.72);
+        const updatedAt = new Date().toISOString();
+        await updateDoc(doc(db, "users", user.id), { coverURL: compressed, updatedAt });
+        const refreshed = { ...user, coverURL: compressed, updatedAt } as UserProfile;
+        setUser(refreshed);
+        setAllUsersList(prev => mergeById([refreshed], prev));
+        writeLocalArray(LOCAL_KEYS.users, mergeById([refreshed], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
+        showToast("Profile cover photo saved.");
+      } catch (err) {
+        console.error("Cover photo upload failed:", err);
+        alert("Could not save your cover photo. Try a smaller image.");
+      } finally { setUpdatingProfile(false); }
+    };
+    reader.onerror = () => { setUpdatingProfile(false); alert("Could not read that image."); };
+    reader.readAsDataURL(file);
+  };
+
   // Action: Toggle follow relationship in Supabase
   const handleFollowToggle = async (targetId: string) => {
     if (!user) {
@@ -3019,6 +3045,7 @@ export default function App() {
             onSelectPin={(pinId) => setSelectedPinId(pinId)}
             currentTheme={currentTheme}
             handleProfileImageUpload={handleProfileImageUpload}
+            handleProfileCoverUpload={handleProfileCoverUpload}
             updatingProfile={updatingProfile}
             onCreateBoard={handleCreateBoard}
             onDeleteBoard={handleDeleteBoard}
