@@ -1797,57 +1797,55 @@ export default function App() {
     }
   };
 
-  // Action: Change Avatar profile picture immediately uploader
-  const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-
-    setUpdatingProfile(true);
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      const origBase64 = reader.result as string;
-      const userDocRef = doc(db, "users", user.id);
-      try {
-        const base64Str = await compressImage(origBase64, 150, 150, 0.65);
-        await updateDoc(userDocRef, { photoURL: base64Str, updatedAt: new Date().toISOString() });
-        const refreshedProfile = { ...user, photoURL: base64Str, updatedAt: new Date().toISOString() } as UserProfile;
-        setUser(refreshedProfile);
-        setAllUsersList(prev => mergeById([refreshedProfile], prev));
-        writeLocalArray(LOCAL_KEYS.users, mergeById([refreshedProfile], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
-        alert("Awesome! New profile image saved permanently to database!");
-      } catch (err) {
-        console.error("Avatar write err", err);
-      } finally {
-        setUpdatingProfile(false);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // Save the profile cover image to the signed-in user document.
-  const handleProfileCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
+  // Persist profile media in Firebase Storage (with a Firestore-safe compressed fallback).
+  const persistProfileImage = async (file: File, field: "photoURL" | "coverURL") => {
+    if (!user) return;
     if (!file.type.startsWith("image/")) { alert("Please choose an image file."); return; }
     setUpdatingProfile(true);
-    const reader = new FileReader();
-    reader.onloadend = async () => {
+    try {
+      const reader = new FileReader();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("Could not read image."));
+        reader.readAsDataURL(file);
+      });
+      const compressed = field === "photoURL"
+        ? await compressImage(dataUrl, 400, 400, 0.78)
+        : await compressImage(dataUrl, 1600, 650, 0.78);
+      let savedUrl = compressed;
       try {
-        const compressed = await compressImage(reader.result as string, 1200, 450, 0.72);
-        const updatedAt = new Date().toISOString();
-        await updateDoc(doc(db, "users", user.id), { coverURL: compressed, updatedAt });
-        const refreshed = { ...user, coverURL: compressed, updatedAt } as UserProfile;
-        setUser(refreshed);
-        setAllUsersList(prev => mergeById([refreshed], prev));
-        writeLocalArray(LOCAL_KEYS.users, mergeById([refreshed], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
-        showToast("Profile cover photo saved.");
-      } catch (err) {
-        console.error("Cover photo upload failed:", err);
-        alert("Could not save your cover photo. Try a smaller image.");
-      } finally { setUpdatingProfile(false); }
-    };
-    reader.onerror = () => { setUpdatingProfile(false); alert("Could not read that image."); };
-    reader.readAsDataURL(file);
+        const blob = await (await fetch(compressed)).blob();
+        const mediaRef = storageRef(storage, `profile-media/${user.id}/${field}-${Date.now()}.jpg`);
+        const uploaded = await uploadBytes(mediaRef, blob, { contentType: "image/jpeg" });
+        savedUrl = await getDownloadURL(uploaded.ref);
+      } catch (storageError) {
+        console.warn("Profile Storage upload unavailable; saving compressed image to profile document:", storageError);
+      }
+      const updatedAt = new Date().toISOString();
+      const refreshed = { ...user, [field]: savedUrl, updatedAt } as UserProfile;
+      await setDoc(doc(db, "users", user.id), { [field]: savedUrl, updatedAt }, { merge: true });
+      setUser(refreshed);
+      setAllUsersList(prev => mergeById([refreshed], prev));
+      writeLocalArray(LOCAL_KEYS.users, mergeById([refreshed], readLocalArray<UserProfile>(LOCAL_KEYS.users)));
+      showToast(field === "photoURL" ? "Profile photo saved." : "Cover photo saved.");
+    } catch (err) {
+      console.error(`Profile ${field} upload failed:`, err);
+      alert("Could not save that image. Please try another photo.");
+    } finally {
+      setUpdatingProfile(false);
+    }
+  };
+
+  const handleProfileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) await persistProfileImage(file, "photoURL");
+    e.target.value = "";
+  };
+
+  const handleProfileCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) await persistProfileImage(file, "coverURL");
+    e.target.value = "";
   };
 
   // Action: Toggle follow relationship in Supabase
@@ -3783,6 +3781,18 @@ export default function App() {
         }}
         onOpenAuth={() => setAuthModalOpen(true)}
       />}
+
+      {user && activeTab !== Tab.CREATE && (
+        <button
+          type="button"
+          aria-label="Create a post"
+          title="Create post"
+          onClick={() => { setViewingUserProfile(null); setActiveTab(Tab.CREATE); }}
+          className="fixed z-[60] right-5 bottom-[calc(5.7rem+env(safe-area-inset-bottom,0px))] lg:bottom-8 h-14 w-14 rounded-full bg-[#1d9bf0] text-white shadow-xl shadow-black/30 grid place-items-center hover:brightness-110 active:scale-95 transition"
+        >
+          <Plus size={27} strokeWidth={2.2} />
+        </button>
+      )}
 
       {/* MOBILE BOTTOM TAB NAVIGATION */}
       <nav id="mobile-tab-bar" className="fixed bottom-0 inset-x-0 z-50 lg:hidden bg-black/95 border-t border-white/10 backdrop-blur-xl">
