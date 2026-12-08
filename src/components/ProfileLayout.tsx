@@ -5,6 +5,7 @@ import {
   Share2, 
   ShieldCheck, 
   ImageIcon, 
+  Camera,
   Check, 
   FolderHeart, 
   FileText, 
@@ -44,6 +45,7 @@ interface ProfileLayoutProps {
   onSelectPin: (pinId: string) => void;
   currentTheme: "white" | "dark" | "warm" | "ocean" | "forest" | "sunset" | "candy" | "midnight" | "royal";
   handleProfileImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
+  handleProfileCoverUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   updatingProfile: boolean;
   onCreateBoard: (name: string, description: string) => Promise<void>;
   onDeleteBoard: (boardId: string) => Promise<void>;
@@ -71,6 +73,7 @@ export default function ProfileLayout({
   onSelectPin,
   currentTheme,
   handleProfileImageUpload,
+  handleProfileCoverUpload,
   updatingProfile,
   onCreateBoard,
   onDeleteBoard,
@@ -198,7 +201,7 @@ export default function ProfileLayout({
 
   return (
     <div className="w-full max-w-4xl mx-auto py-5 px-3 md:px-6 grow animate-fade-in font-sans">
-      <div className={`border rounded-3xl p-5 md:p-8 transition-all duration-300 shadow-3xs ${
+      <div className={`border rounded-3xl overflow-hidden transition-all duration-300 shadow-3xs ${
         currentTheme === "dark" 
           ? "bg-black border-neutral-850 text-white" 
           : "bg-white border-gray-150 text-gray-900"
@@ -231,17 +234,24 @@ export default function ProfileLayout({
           </button>
         </div>
 
+        {/* X-style cover photo banner */}
+        <div className="relative h-40 sm:h-52 overflow-hidden bg-gradient-to-br from-neutral-700 via-neutral-800 to-black">
+          {activeProfile.coverURL ? <img src={activeProfile.coverURL} alt="Profile cover" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-gradient-to-br from-neutral-700 via-neutral-800 to-black" />}
+          {!viewingUserProfile && <label htmlFor="profile-cover-uploader-file" className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/55 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur cursor-pointer"><Camera size={14}/> Add cover</label>}
+          <input id="profile-cover-uploader-file" type="file" accept="image/*" onChange={handleProfileCoverUpload} className="hidden" />
+        </div>
+
         {/* PROFILE CARD CENTRAL CONTAINER */}
-        <div className="flex flex-col items-center text-center">
+        <div className="flex flex-col items-center text-center px-5 md:px-8">
           
           {/* Avatar Profile Uploader */}
-          <div className="relative group/avatar mb-4">
+          <div className="relative group/avatar mb-4 -mt-16 self-start">
             <button
               type="button"
               onClick={() => profileStories[0] && setStoryViewer(profileStories[0])}
               title={profileStories.length ? "View latest story" : "No story yet"}
-              className={`w-28 h-28 rounded-full overflow-hidden border-2 shrink-0 relative shadow-sm ${profileStories.length ? "ring-4 ring-purple-500 ring-offset-2" : ""} ${
-              currentTheme === "dark" ? "border-neutral-850 bg-neutral-900" : "border-red-500/10 bg-gray-50"
+              className={`w-28 h-28 rounded-full overflow-hidden border-4 shrink-0 relative shadow-sm ${profileStories.length ? "ring-4 ring-purple-500 ring-offset-2" : ""} ${
+              currentTheme === "dark" ? "border-black bg-neutral-900" : "border-white bg-gray-50"
             }`}>
               <img
                 src={activeProfile.photoURL || avatarPlaceholder(activeProfile.displayName || activeProfile.username || "Hi Photos")}
