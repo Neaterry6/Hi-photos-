@@ -177,6 +177,7 @@ export enum Tab {
   EXPLORE = "explore",
   BOARDS = "boards",
   REELS = "reels",
+  NOVELS = "novels",
   GROUPS = "groups",
   CREATE = "create",
   CHATROOM = "chatroom",
