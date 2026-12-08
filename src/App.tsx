@@ -17,6 +17,7 @@ import ProfileLayout from "./components/ProfileLayout";
 import AdminDashboard from "./components/AdminDashboard";
 import FloatingAppAssistant from "./components/FloatingAppAssistant";
 import TikTokReels from "./components/TikTokReels";
+import ReelsHub from "./components/ReelsHub";
 import NovelLibrary from "./components/NovelLibrary";
 import ImageGenerator from "./components/ImageGenerator";
 import ImageEditor from "./components/ImageEditor";
@@ -2914,7 +2915,7 @@ export default function App() {
 
         {activeTab === Tab.REELS && (
           <div className="w-full h-full bg-black relative" style={{ height: "100vh", maxHeight: "100vh" }}>
-            <TikTokReels
+            <ReelsHub
               reels={reelsCatalog}
               currentUserId={user?.id}
               onLike={(id) => void handleLikeToggle(id)}
