@@ -809,8 +809,28 @@ async function feedPins(env, { q, cursor, viewer, debug = false }) {
 
     // Index came empty: ask Commons, then a plainer form of the word, since
     // Commons matches literal text ("humans" is sparse, "people" is not).
-    const SYNONYMS = { humans: 'people', human: 'person', cars: 'car', bikes: 'bicycle', outfits: 'clothing' };
-    const tried = [q, SYNONYMS[q.toLowerCase()], q.toLowerCase().replace(/s$/, '')].filter(Boolean);
+    // Commons matches literal text, so a topic word is retried in the words its
+    // library actually uses ("humans" is sparse, "people" is not).
+    const SYNONYMS = {
+      humans: 'people', human: 'person',
+      cars: 'car', car: 'automobile',
+      bikes: 'bicycle', bike: 'bicycle',
+      outfits: 'clothing', outfit: 'fashion',
+      shoes: 'footwear', sneakers: 'sneakers',
+      bags: 'handbag', bag: 'handbag',
+      hair: 'hairstyle', hairstyles: 'haircut',
+      cartoons: 'cartoon', anime: 'anime',
+      clothing: 'fashion clothes',
+      girls: 'woman', boys: 'man',
+      phones: 'smartphone', phone: 'smartphone',
+    };
+    const word = q.toLowerCase().trim();
+    const tried = [
+      q,
+      SYNONYMS[word],
+      word.replace(/s$/, ''),
+      word.split(' ').map((w) => SYNONYMS[w] || w).join(' '),
+    ].filter(Boolean);
     try {
       for (const term of [...new Set(tried)]) {
         fromIndex = await commonsSearch(term, 40);
