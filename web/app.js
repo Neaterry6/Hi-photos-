@@ -902,15 +902,14 @@ function bind() {
     }
   });
 
-  $('#installBtn')?.addEventListener('click', async (e) => {
-    if (!state.installPrompt) return; // no prompt: the link downloads the APK
-    e.preventDefault();
-    const prompt = state.installPrompt;
-    prompt.prompt();
-    const choice = await prompt.userChoice;
-    state.installPrompt = null;
-    if (choice && choice.outcome === 'accepted') toast('Installing Hi Photos');
+  // No interception here: the button is a link to /hi-photos.apk, so it always
+  // downloads the real APK. (Hijacking it for the PWA prompt made it look like
+  // it just opened an install dialog.)
+  $('#installBtn')?.addEventListener('click', () => {
+    toast('Downloading the Android app');
   });
+
+  mountShowcase();
 
   const searchForm = $('#searchForm');
   if (searchForm) {
@@ -1450,6 +1449,76 @@ function bind() {
   });
 }
 
+/* ----------------------------------------------------------------- showcase */
+
+/*
+ * Two small pieces of life on the landing page, both fed by the real feed:
+ *
+ *  - a book whose cover opens and whose pages turn, showing a different picture
+ *    each time (it is the app's own content, not stock art);
+ *  - an album stack, where pictures sit on top of each other like prints in a
+ *    sleeve, fanned out just enough that you can see there is more underneath.
+ *
+ * The pictures are fetched once; if the feed is empty the pieces simply keep
+ * their paper placeholders, so the page never breaks.
+ */
+let showcaseTimer = null;
+
+async function mountShowcase() {
+  const book = $('#landingBook');
+  const stack = $('#landingStack');
+  if (!book && !stack) return;
+
+  // One timer at a time, even after several renders.
+  if (showcaseTimer) {
+    clearInterval(showcaseTimer);
+    showcaseTimer = null;
+  }
+
+  let pictures = [];
+  try {
+    const data = await api('/api/pins');
+    pictures = (data.pins || []).map((p) => p.image).filter(Boolean).slice(0, 8);
+  } catch {
+    pictures = [];
+  }
+  if (!pictures.length) return;
+
+  if (book) {
+    const pages = [...book.querySelectorAll('[data-page]')];
+    pages.forEach((page, i) => {
+      const img = page.querySelector('img');
+      if (img) img.src = pictures[i % pictures.length];
+    });
+
+    let turn = 0;
+    showcaseTimer = setInterval(() => {
+      // Open the cover for the first few turns, then keep turning the pages.
+      turn += 1;
+      book.classList.add('open');
+      pages.forEach((page, i) => {
+        const isNext = i === turn % pages.length;
+        page.classList.toggle('turning', isNext);
+        if (isNext) {
+          const img = page.querySelector('img');
+          const next = pictures[(turn + i + 1) % pictures.length];
+          setTimeout(() => {
+            if (img) img.src = next;
+            page.classList.remove('turning');
+          }, 700);
+        }
+      });
+    }, 2400);
+  }
+
+  if (stack) {
+    stack.innerHTML = pictures
+      .slice(0, 5)
+      .map((src, i) => `<img src="${esc(src)}" alt="" style="--i:${i}" loading="lazy" />`)
+      .join('');
+  }
+}
+
 /* -------------------------------------------------------------------- editor */
 
 /**
@@ -1848,6 +1917,18 @@ async function boot() {
     state.me = null;
   }
   applyTheme();
+
+  /*
+   * Inside the Android app there is no reason to show the marketing page: the
+   * person already installed it. Send them straight to sign in (which links to
+   * sign up) unless they have a session.
+   */
+  const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  if (native && !state.me && !/^#\/(login|signup)/.test(location.hash)) {
+    location.hash = '#/login';
+    return;
+  }
+
   await render();
 }
 

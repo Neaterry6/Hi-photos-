@@ -749,3 +749,78 @@ textarea.input { resize: vertical; min-height: 84px; }
   aspect-ratio: 3 / 4; display: grid; place-items: center; color: var(--muted);
   background: var(--paper-2);
 }
+
+/* --------------------------------------------------------------- showcase */
+
+.landing-gallery { margin: 44px 0 10px; }
+.landing-gallery h2 {
+  font-family: var(--font-display); font-size: clamp(24px, 4vw, 32px);
+  letter-spacing: -0.02em; margin: 0 0 6px;
+}
+.showcase {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 28px; margin-top: 22px; align-items: center;
+}
+.showcase-item {
+  margin: 0; display: flex; flex-direction: column; align-items: center; gap: 14px;
+  perspective: 1200px;
+}
+.showcase-item figcaption {
+  font-family: var(--font-hand); font-size: 21px; color: var(--red);
+}
+
+/* The book: a cover that swings open, pages that turn over it. */
+.book {
+  position: relative; width: 200px; height: 260px;
+  transform-style: preserve-3d;
+  transform: rotateX(6deg) rotateZ(-2deg);
+}
+.book-page, .book-cover {
+  position: absolute; inset: 0;
+  border-radius: 4px 12px 12px 4px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 10px 24px #1220401f;
+  overflow: hidden;
+  transform-origin: left center;
+  transition: transform 0.7s cubic-bezier(0.3, 0.8, 0.3, 1);
+  backface-visibility: hidden;
+}
+.book-page img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.book-page[data-page='0'] { z-index: 3; }
+.book-page[data-page='1'] { z-index: 4; }
+.book-page[data-page='2'] { z-index: 5; }
+.book-page.turning { transform: rotateY(-158deg); box-shadow: -14px 8px 26px #12204033; }
+
+.book-cover {
+  z-index: 6;
+  background: var(--red);
+  color: #fff;
+  display: grid; place-items: center;
+  border-color: var(--red-dark);
+  font-family: var(--font-hand); font-size: 54px;
+}
+.book.open .book-cover { transform: rotateY(-166deg); }
+
+/* The album stack: prints overlapped, each one peeking out, fanned on hover. */
+.album-stack {
+  position: relative; width: 220px; height: 260px;
+}
+.album-stack img {
+  position: absolute; inset: 0; margin: auto;
+  width: 170px; height: 220px; object-fit: cover;
+  border-radius: 10px; background: var(--paper-2);
+  border: 4px solid var(--card);
+  box-shadow: 0 12px 26px #12204026;
+  transform: translate(calc(var(--i) * 7px), calc(var(--i) * -7px)) rotate(calc(var(--i) * 3deg));
+  transition: transform 0.35s ease;
+}
+.album-stack:hover img {
+  transform: translate(calc(var(--i) * 26px - 30px), calc(var(--i) * -14px)) rotate(calc(var(--i) * 6deg - 8deg));
+}
+.album-empty {
+  position: absolute; inset: 0; margin: auto;
+  width: 170px; height: 220px; border-radius: 10px;
+  background: var(--paper-2); border: 4px solid var(--card);
+  box-shadow: 0 12px 26px #12204026;
+}

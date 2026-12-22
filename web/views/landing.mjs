@@ -90,6 +90,31 @@ export function landingPage({ online = true, stats = null } = {}) {
           </article>`).join('')}
       </section>
 
+      <section class="landing-gallery" aria-labelledby="gallery-title">
+        <h2 id="gallery-title">A look inside</h2>
+        <p class="soft" style="margin-top:0;max-width:60ch">
+          Real pictures from the feed, not stock art: one piece flips through them like a book,
+          the other stacks them like prints in a sleeve.
+        </p>
+        <div class="showcase">
+          <figure class="showcase-item">
+            <div class="book" id="landingBook" aria-hidden="true">
+              <div class="book-page" data-page="0"><img alt="" /></div>
+              <div class="book-page" data-page="1"><img alt="" /></div>
+              <div class="book-page" data-page="2"><img alt="" /></div>
+              <div class="book-cover"><span>Hi</span></div>
+            </div>
+            <figcaption>Flip through</figcaption>
+          </figure>
+          <figure class="showcase-item">
+            <div class="album-stack" id="landingStack" aria-hidden="true">
+              <span class="album-empty"></span>
+            </div>
+            <figcaption>Saved albums</figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section class="landing-shot" aria-labelledby="look-title">
         ${appPreview()}
         <div>
