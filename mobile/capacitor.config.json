@@ -1,0 +1,12 @@
+{
+  "appId": "net.dconco.hiphotos",
+  "appName": "Hi Photos",
+  "webDir": "www",
+  "server": {
+    "url": "https://hiphotos.brokenvzn.de5.net",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -1,0 +1,14 @@
+{
+  // Hi Photos: one worker serves the static app and the JSON API.
+  "name": "hi-photos",
+  "main": "edge/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "web",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "kv_namespaces": [{ "binding": "HI_KV", "id": "f1dac04b3eaf41318c98e05d8b03e6e0" }],
+  "observability": { "enabled": true }
+}

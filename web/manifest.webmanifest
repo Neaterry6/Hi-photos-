@@ -1,0 +1,14 @@
+{
+  "name": "Hi Photos",
+  "short_name": "Hi Photos",
+  "description": "Discover, save and share pictures and clips worth keeping.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf8f3",
+  "theme_color": "#faf8f3",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/og-image.png", "sizes": "1200x630", "type": "image/png" }
+  ]
+}

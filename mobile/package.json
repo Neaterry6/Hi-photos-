@@ -1,0 +1,17 @@
+{
+  "name": "mobile-wrapper",
+  "private": true,
+  "description": "Capacitor wrapper that turns Hi Photos into an Android app. The APK is built by GitHub Actions (.github/workflows/android.yml), because it needs a JDK and the Android SDK.",
+  "scripts": {
+    "add:android": "cap add android",
+    "sync": "cap sync android",
+    "build:apk": "cd android && ./gradlew assembleDebug --no-daemon"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0"
+  }
+}
