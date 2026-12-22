@@ -107,6 +107,10 @@ function go(path) {
 
 const state = {
   me: null,
+  nextCursor: '',
+  query: '',
+  loadingMore: false,
+  sentinel: null,
   // Result of the in-browser editor, used instead of the raw file on submit.
   pinDraft: null,
   pins: [],
@@ -242,15 +246,63 @@ function skeletonGrid(n = 10) {
 
 async function loadPins(query = '') {
   state.loadingPins = true;
+  state.query = query;
   try {
     const data = await api('/api/pins' + (query ? `?q=${encodeURIComponent(query)}` : ''));
     state.pins = data.pins || [];
+    state.nextCursor = data.nextCursor || '';
   } catch (e) {
     state.pins = [];
     toast(e.message, true);
   } finally {
     state.loadingPins = false;
   }
+}
+
+/**
+ * Append the next page.
+ *
+ * Runs when the end of the grid scrolls into view, which is what makes the feed
+ * endless: the worker always has another page because its pool wraps.
+ */
+async function loadMorePins() {
+  if (state.loadingMore || !state.nextCursor) return;
+  state.loadingMore = true;
+  try {
+    const q = state.query ? `&q=${encodeURIComponent(state.query)}` : '';
+    const data = await api(`/api/pins?cursor=${encodeURIComponent(state.nextCursor)}${q}`);
+    const have = new Set(state.pins.map((p) => p.id));
+    const fresh = (data.pins || []).filter((p) => !have.has(p.id));
+    state.pins = [...state.pins, ...fresh];
+    state.nextCursor = data.nextCursor || '';
+    const host = document.querySelector('.masonry');
+    if (host) host.insertAdjacentHTML('beforeend', fresh.map(pinCard).join(''));
+    else render();
+  } catch {
+    // A failed page just means no more for now; scrolling retries.
+  } finally {
+    state.loadingMore = false;
+  }
+}
+
+/** Watch for the end of the page and load more when it is reached. */
+function watchForMore() {
+  if (state.sentinel) {
+    state.sentinel.disconnect();
+    state.sentinel = null;
+  }
+  const grid = document.querySelector('.masonry');
+  if (!grid || !state.nextCursor) return;
+  const marker = document.createElement('div');
+  marker.style.height = '1px';
+  grid.after(marker);
+  state.sentinel = new IntersectionObserver(
+    (rows) => {
+      if (rows.some((r) => r.isIntersecting)) loadMorePins();
+    },
+    { rootMargin: '600px 0px' },
+  );
+  state.sentinel.observe(marker);
 }
 
 /* ------------------------------------------------------------------- views */
@@ -794,6 +846,7 @@ async function render() {
   app().innerHTML = html;
   window.scrollTo({ top: 0 });
   bind();
+  watchForMore();
 }
 
 /* ------------------------------------------------------------------- events */

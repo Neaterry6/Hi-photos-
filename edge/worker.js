@@ -234,7 +234,16 @@ const PIN_UA =
 // beauty return pins; nature, cars, anime and food return 404 from the widget.
 // Fashion and people first: this is a picture app, and the widget only serves
 // these boards, so the order here is the order of the feed.
-const SEED_BOARDS = ['pinterest/fashion', 'pinterest/beauty', 'pinterest/street-style', 'pinterest/home-decor'];
+const SEED_BOARDS = [
+  'pinterest/fashion',
+  'pinterest/beauty',
+  'pinterest/street-style',
+  'pinterest/art',
+  'pinterest/home-decor',
+  'pinterest/animals',
+  'pinterest/food',
+  'pinterest/travel',
+];
 
 // Boards tried by name for a query before the default pool, so "humans" or
 // "fashion" asks Pinterest for that board instead of filtering decor pins.
@@ -700,15 +709,27 @@ async function feedPins(env, { q, cursor, viewer }) {
     let remote = await kvGet(env, cacheKey);
     if (!remote) {
       try {
-        remote = await pinterestSearch(q, 40);
+        remote = await poolFor(env, q, 60);
       } catch {
         remote = [];
       }
       if (remote && remote.length) await kvPut(env, cacheKey, remote, 60 * 60 * 6);
     }
     if (Array.isArray(remote) && remote.length) {
-      return remote.map((p, i) => ({
-        id: 'pt-' + (p.sourceId || i),
+      // The cursor is a position in the pool. Past the end it wraps, so the
+      // client can keep loading for ever and always gets new cards back.
+      const offset = Number(cursor) || 0;
+      const page = [];
+      for (let i = 0; i < PAGE_SIZE; i += 1) {
+        const pin = remote[(offset + i) % remote.length];
+        page.push({
+          ...pin,
+          // Unique per position, so the client never sees a duplicate id.
+          sourceId: String(pin.sourceId) + '-' + (offset + i),
+        });
+      }
+      return page.map((p, i) => ({
+        id: 'pt-' + (p.sourceId || (offset + i)),
         title: p.title || '',
         description: p.description || '',
         image: p.image,
@@ -927,12 +948,14 @@ async function handleApi(request, env, url) {
   /* ---------------------------------------------------------------- pins */
 
   if (path === '/api/pins' && method === 'GET') {
+    const cursor = url.searchParams.get('cursor') || '';
     const pins = await feedPins(env, {
       q: url.searchParams.get('q') || '',
-      cursor: url.searchParams.get('cursor') || '',
+      cursor,
       viewer: me,
     });
-    return json({ ok: true, pins, nextCursor: null });
+    // Always another page: the pool wraps, so the feed never runs out.
+    return json({ ok: true, pins, nextCursor: String((Number(cursor) || 0) + pins.length) });
   }
 
   if (path === '/api/pins' && method === 'POST') {
@@ -1085,6 +1108,27 @@ async function handleApi(request, env, url) {
 
     return json({ ok: true, pinId: id, similar: matches });
   }
+
+async function poolFor(env, query, want) {
+  const first = await pinterestSearch(query, Math.max(want, 50));
+  if (first.length >= want || !first.length) return first;
+
+  // Pinterest answers per board, so a single pass can be short. Pull the
+  // remaining boards and repeat the pool until the page is full, which is what
+  // keeps the feed going instead of stopping after twenty pictures.
+  const out = [...first];
+  let guard = 0;
+  while (out.length < want && guard < 4) {
+    guard += 1;
+    const extra = await pinterestSearch(query, Math.max(want, 50));
+    for (const pin of extra) {
+      if (out.length >= want) break;
+      out.push({ ...pin, sourceId: String(pin.sourceId) + '-' + guard });
+    }
+    if (!extra.length) break;
+  }
+  return out;
+}
 
   const pinMatch = path.match(/^\/api\/pins\/([a-z0-9-]+)(\/(like|save))?$/i);
   if (pinMatch) {
