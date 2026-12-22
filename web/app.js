@@ -1478,10 +1478,20 @@ async function mountShowcase() {
   let pictures = [];
   try {
     const data = await api('/api/pins');
-    pictures = (data.pins || []).map((p) => p.image).filter(Boolean).slice(0, 8);
+    pictures = (data.pins || []).map((p) => p.image).filter(Boolean);
   } catch {
     pictures = [];
   }
+
+  // Only keep the ones that actually load: a dead URL showed as the browser's
+  // broken-image glyph inside the preview card, which looks worse than nothing.
+  const loads = (src) => new Promise((resolve) => {
+    const probe = new Image();
+    probe.onload = () => resolve(src);
+    probe.onerror = () => resolve('');
+    probe.src = src;
+  });
+  pictures = (await Promise.all(pictures.map(loads))).filter(Boolean).slice(0, 8);
   if (!pictures.length) return;
 
   if (book) {

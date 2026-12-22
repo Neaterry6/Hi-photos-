@@ -232,7 +232,13 @@ const PIN_UA =
  */
 // Only boards that actually answer. Checked directly: home-decor, fashion and
 // beauty return pins; nature, cars, anime and food return 404 from the widget.
-const SEED_BOARDS = ['pinterest/home-decor', 'pinterest/fashion', 'pinterest/beauty'];
+// Fashion and people first: this is a picture app, and the widget only serves
+// these boards, so the order here is the order of the feed.
+const SEED_BOARDS = ['pinterest/fashion', 'pinterest/beauty', 'pinterest/street-style', 'pinterest/home-decor'];
+
+// Boards tried by name for a query before the default pool, so "humans" or
+// "fashion" asks Pinterest for that board instead of filtering decor pins.
+const QUERY_BOARDS = ['fashion', 'beauty', 'street-style', 'art', 'animals', 'food', 'travel', 'interior-design'];
 
 /** Decode the entities Pinterest puts in titles (&amp;, &#39;, ...). */
 function decodeEntities(text) {
@@ -356,6 +362,13 @@ async function pinterestSearch(query, limit = 50) {
     wanted.push(queryWords.replace(/\s+/g, '-'));
     const first = queryWords.split(' ')[0];
     if (first.length > 2 && first !== queryWords) wanted.push(first);
+    // Then any known board that mentions the query, since the exact slug
+    // usually does not exist ("humans" is not a board, "street-style" is).
+    for (const board of QUERY_BOARDS) {
+      if (queryWords.split(' ').some((word) => board.includes(word) || word.includes(board.split('-')[0]))) {
+        wanted.push(board);
+      }
+    }
   }
   for (const slug of wanted.slice(0, 2)) {
     const board = 'pinterest/' + slug;
