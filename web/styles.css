@@ -417,6 +417,14 @@ textarea.input { resize: vertical; min-height: 84px; }
 
 .mobile-tabs { display: none; }
 @media (max-width: 820px) {
+  /*
+   * The sidebar is hidden here, but .shell is still a row, so the main column
+   * was competing with an invisible 240px sibling and came out squeezed. Stack
+   * it instead, which is what made every page (admin included) look cramped on
+   * a phone.
+   */
+  .shell { display: block; }
+  .main { width: 100%; }
   .sidebar { display: none; }
   .main { padding-bottom: 110px; }
   .mobile-tabs {
@@ -883,4 +891,31 @@ body { overflow-x: clip; }
   .topbar-actions .btn { height: 34px; padding: 0 12px; font-size: 13px; }
   .topbar-actions .avatar { width: 32px; height: 32px; font-size: 13px; }
   .searchbar { height: 40px; padding: 0 10px; }
+}
+
+/* ---------------------------------------------------- admin on a phone */
+
+/*
+ * A five-column table cannot fit 390px. Below 700px each row becomes a small
+ * card with its labels, so the actions stay reachable instead of scrolling
+ * sideways off the screen.
+ */
+@media (max-width: 700px) {
+  .table thead { display: none; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table tr {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: var(--paper);
+  }
+  .table td {
+    border: 0; padding: 3px 0;
+    display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  }
+  .table td[style*="text-align:right"] { justify-content: flex-start; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat { padding: 14px; }
+  .stat .n { font-size: 26px; }
 }
