@@ -52,7 +52,10 @@ function appPreview() {
       <div class="shot-inner">
         <div class="shot-row"><span class="shot-logo">Hi</span><span class="shot-bar"></span></div>
         <div class="shot-grid">
-          ${Array.from({ length: 9 }, (_, i) => `<span class="shot-tile" style="height:${90 + ((i * 37) % 60)}px"></span>`).join('')}
+          ${Array.from({ length: 9 }, (_, i) => `
+            <span class="shot-tile" style="height:${90 + ((i * 37) % 60)}px">
+              <img data-shot alt="" loading="lazy" />
+            </span>`).join('')}
         </div>
       </div>
     </div>`;

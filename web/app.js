@@ -1511,6 +1511,12 @@ async function mountShowcase() {
     }, 2400);
   }
 
+  // The app preview: the same pictures, so it shows the product instead of
+  // nine empty grey boxes, which read as a broken card.
+  document.querySelectorAll('[data-shot]').forEach((img, i) => {
+    img.src = pictures[i % pictures.length];
+  });
+
   if (stack) {
     stack.innerHTML = pictures
       .slice(0, 5)
