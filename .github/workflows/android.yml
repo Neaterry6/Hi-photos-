@@ -25,7 +25,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android@v3
+      # The runner image already ships the Android SDK; setup-android only
+      # reinstalls cmdline-tools and fails there, so just use what is installed.
+      - name: Use the preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          ls "$ANDROID_SDK_ROOT" | head
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
