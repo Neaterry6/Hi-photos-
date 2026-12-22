@@ -237,6 +237,8 @@ function pinCard(pin) {
           ${pin.source === 'pinterest' ? 'Pinterest'
             : pin.source === 'openverse' ? 'Openverse'
             : pin.source === 'wikimedia' ? 'Wikimedia Commons'
+            : pin.source === 'artic' ? 'Art Institute of Chicago'
+            : pin.source === 'nasa' ? 'NASA'
             : pin.createdByName ? esc(pin.createdByName) : 'Hi Photos'}
           ${pin.likes ? ` · ${icon('heart', 12)} ${pin.likes}` : ''}
         </div>

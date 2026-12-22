@@ -491,6 +491,86 @@ async function commonsSearch(query, limit = 30) {
   }
 }
 
+/**
+ * Art and photography from the Art Institute of Chicago.
+ *
+ * IIIF serves every image at whatever size is asked for, so the grid can use a
+ * small crop while the pin page shows the full picture. Keyless, and its
+ * collection is broad (fashion plates, portraits, posters, photographs).
+ */
+async function articSearch(query, limit = 30) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const search = 'https://api.artic.edu/api/v1/artworks/search?q=' + encodeURIComponent(q.toLowerCase())
+    + '&limit=' + Math.min(50, limit)
+    + '&fields=id,title,image_id,artist_display,date_display,department_title,thumbnail';
+
+  try {
+    const res = await fetch(search, { headers: { 'User-Agent': 'hi-photos/1.0' }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const iiif = (data.config && data.config.iiif_url) || 'https://www.artic.edu/iiif/2';
+    return (data.data || [])
+      .filter((row) => row.image_id)
+      .map((row) => ({
+        sourceId: String(row.id),
+        image: iiif + '/' + row.image_id + '/full/600,/0/default.jpg',
+        full: iiif + '/' + row.image_id + '/full/1686,/0/default.jpg',
+        video: null,
+        title: String(row.title || ''),
+        description: String(row.artist_display || row.department_title || '').slice(0, 300),
+        link: 'https://www.artic.edu/artworks/' + row.id,
+        author: String(row.artist_display || '').split('\n')[0].slice(0, 60),
+        board: '',
+        width: Number(row.thumbnail && row.thumbnail.width) || 0,
+        height: Number(row.thumbnail && row.thumbnail.height) || 0,
+        license: 'Public domain (Art Institute of Chicago)',
+        source: 'artic',
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/** Pictures from NASA's image library, which is keyless and huge. */
+async function nasaSearch(query, limit = 30) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const url = 'https://images-api.nasa.gov/search?media_type=image&q=' + encodeURIComponent(q);
+
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'hi-photos/1.0' }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const items = (data.collection && data.collection.items) || [];
+    return items
+      .slice(0, Math.min(50, limit))
+      .map((item) => {
+        const d = (item.data || [])[0] || {};
+        const thumb = (item.links || [])[0] && item.links[0].href;
+        if (!thumb) return null;
+        return {
+          sourceId: String(d.nasa_id || ''),
+          image: thumb,
+          full: thumb,
+          video: null,
+          title: String(d.title || '').slice(0, 120),
+          description: String(d.description || '').slice(0, 300),
+          link: d.nasa_id ? 'https://images.nasa.gov/details/' + encodeURIComponent(d.nasa_id) : '',
+          author: String(d.photographer || d.center || 'NASA').slice(0, 60),
+          board: '',
+          width: 0,
+          height: 0,
+          license: 'Public domain (NASA)',
+          source: 'nasa',
+        };
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 async function openverseSearch(query, limit = 30) {
   const q = String(query || '').trim();
   if (!q) return [];
@@ -836,6 +916,11 @@ async function feedPins(env, { q, cursor, viewer, debug = false }) {
         fromIndex = await commonsSearch(term, 40);
         if (fromIndex.length) break;
       }
+
+      // Two more keyless sources, in case the first three are thin: a broad
+      // art collection and NASA's library.
+      if (!fromIndex.length) fromIndex = await articSearch(q, 40);
+      if (!fromIndex.length) fromIndex = await nasaSearch(q, 40);
     } catch (e) {
       if (debug) return json({ ok: false, stage: 'commons', error: String(e.message || e) });
     }
