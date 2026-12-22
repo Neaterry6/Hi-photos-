@@ -846,3 +846,41 @@ body { overflow-x: clip; }
   .book-cover { font-size: 42px; }
   .showcase-item { padding-top: 4px; }
 }
+
+/* ------------------------------------------------------------ header polish */
+
+/*
+ * On a phone the header sat under the status bar, and its contents collided:
+ * the search field overlapped the wordmark and the buttons ran off the right.
+ * Reserve the notch area, let the search field shrink, and keep one row.
+ */
+.topbar {
+  padding-top: env(safe-area-inset-top);
+  min-height: calc(var(--header-h) + env(safe-area-inset-top));
+  gap: 10px;
+}
+.brand { flex: none; }
+.searchbar { min-width: 0; flex: 1 1 auto; }
+.topbar-actions { flex: none; min-width: 0; gap: 6px; }
+
+/* The image-search button inside the field: no browser button chrome. */
+.vis-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+}
+.vis-btn:hover { background: var(--paper); color: var(--ink); }
+
+@media (max-width: 560px) {
+  .topbar { gap: 8px; padding-left: 10px; padding-right: 10px; }
+  .topbar-actions .btn { height: 34px; padding: 0 12px; font-size: 13px; }
+  .topbar-actions .avatar { width: 32px; height: 32px; font-size: 13px; }
+  .searchbar { height: 40px; padding: 0 10px; }
+}

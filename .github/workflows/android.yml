@@ -42,6 +42,9 @@ jobs:
       - name: Sync web assets and config
         run: npx cap sync android
 
+      - name: Generate the launcher icon and splash
+        run: npx capacitor-assets generate --android
+
       - name: Build the APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 

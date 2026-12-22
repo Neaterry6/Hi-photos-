@@ -139,7 +139,7 @@ function topbar() {
           <span class="word">Photos</span>
         </span>
       </a>
-      <form class="searchbar" id="searchForm" role="search">
+      ${me ? `<form class="searchbar" id="searchForm" role="search">
         ${icon('search', 18)}
         <input id="searchInput" type="search" placeholder="Search pictures, clips, ideas…" value="${esc(state.searchQuery || '')}" autocomplete="off" />
         <button type="button" id="visualBtn" class="vis-btn" title="Search by image" aria-label="Search by image">
@@ -149,7 +149,7 @@ function topbar() {
           </svg>
         </button>
         <input type="file" id="visualFile" accept="image/*" hidden />
-      </form>
+      </form>` : ''}
       <div class="topbar-actions">
         <button class="btn ghost icon" id="themeToggle" title="Light / dark" aria-label="Toggle theme">${icon('moon')}</button>
         ${me ? `
