@@ -692,3 +692,60 @@ textarea.input { resize: vertical; min-height: 84px; }
 .shot-tile { display: block; break-inside: avoid; margin-bottom: 8px; border-radius: 10px; background: linear-gradient(160deg, var(--paper-2), var(--line)); }
 .landing-final { text-align: center; border-top: 1px solid var(--line); padding-top: 34px; margin-top: 10px; }
 .landing-final h2 { font-family: var(--font-hand); font-size: clamp(34px, 6vw, 52px); margin: 0 0 18px; color: var(--ink); }
+
+/* ------------------------------- accessibility and the landing extras */
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: var(--paper);
+  padding: 10px 16px; border-radius: 0 0 12px 0; font-weight: 700;
+}
+.skip-link:focus { left: 0; }
+
+/* Respect the system setting: no motion unless the person wants it. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A visible focus ring for keyboard users on every interactive element. */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.landing-faq { max-width: 720px; margin: 8px auto 40px; }
+.landing-faq h2 {
+  font-family: var(--font-display); font-size: clamp(24px, 4vw, 32px);
+  letter-spacing: -0.02em; margin: 0 0 14px;
+}
+.faq {
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 16px; padding: 0 18px; margin-bottom: 10px;
+}
+.faq summary {
+  cursor: pointer; font-weight: 800; padding: 16px 0; list-style: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: '+'; font-size: 22px; line-height: 1; color: var(--red); font-weight: 600; }
+.faq[open] summary::after { content: '−'; }
+.faq p { margin: 0 0 16px; color: var(--ink-soft); }
+
+/* Look-alike picture grid from the reverse image search. */
+.lookalike { columns: 4; column-gap: 10px; margin-bottom: 20px; }
+@media (max-width: 900px) { .lookalike { columns: 3; } }
+@media (max-width: 520px) { .lookalike { columns: 2; } }
+.lookalike figure {
+  break-inside: avoid; margin: 0 0 10px; border-radius: 12px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--paper-2);
+}
+.lookalike img { width: 100%; aspect-ratio: 1 / 1.15; object-fit: cover; display: block; }
+.pin-noimg {
+  aspect-ratio: 3 / 4; display: grid; place-items: center; color: var(--muted);
+  background: var(--paper-2);
+}

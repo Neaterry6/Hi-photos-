@@ -467,6 +467,38 @@ async function openverseSearch(query, limit = 30) {
  * works without an API key or an upload. Google Lens accepts the URL too, but
  * renders its results client-side, so there is nothing to parse there.
  */
+async function reverseImageLookup(imageUrl, limit = 16) {
+  const text = await fetchReversePage(imageUrl);
+  if (!text) return { sites: [], images: [] };
+  return { sites: parseSites(text, limit), images: parseSimilarImages(text, 24) };
+}
+
+/** The Yandex page for an image URL, already unescaped, or '' on failure. */
+async function fetchReversePage(imageUrl) {
+  if (!/^https?:\/\//i.test(String(imageUrl || ''))) return '';
+  const target = 'https://yandex.com/images/search?rpt=imageview&url=' + encodeURIComponent(imageUrl);
+  try {
+    const res = await fetch(target, {
+      headers: {
+        'User-Agent': PIN_UA,
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return '';
+    const page = await res.text();
+    return page
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+  } catch {
+    return '';
+  }
+}
+
 async function reverseImageSites(imageUrl, limit = 16) {
   if (!/^https?:\/\//i.test(String(imageUrl || ''))) return [];
 
@@ -549,6 +581,60 @@ async function reverseImageSites(imageUrl, limit = 16) {
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/**
+ * Pictures that look like the one searched, as image URLs.
+ *
+ * Yandex returns these under cbirSimilar.thumbs, and they are what makes the
+ * result visual instead of a list of links. Its thumbnails come from Yandex's
+ * own CDN, which is public, so they can be shown directly.
+ */
+function parseSimilarImages(text, limit = 24) {
+  const marker = text.indexOf('"cbirSimilar"');
+  if (marker === -1) return [];
+  const thumbsAt = text.indexOf('"thumbs":[', marker);
+  if (thumbsAt === -1) return [];
+
+  const start = text.indexOf('[', thumbsAt);
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let end = -1;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '[') depth += 1;
+    else if (ch === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+  }
+  if (end === -1) return [];
+
+  let rows = [];
+  try {
+    rows = JSON.parse(text.slice(start, end));
+  } catch {
+    return [];
+  }
+
+  return rows
+    .map((r) => ({
+      image: String(r.imageUrl || '').startsWith('//') ? 'https:' + r.imageUrl : String(r.imageUrl || ''),
+      title: String(r.title || '').slice(0, 120),
+      width: Number(r.width) || 0,
+      height: Number(r.height) || 0,
+    }))
+    .filter((r) => r.image)
+    .slice(0, limit);
 }
 
 // The Pinterest helpers run inside request handling, where `env` is in scope
@@ -1380,12 +1466,18 @@ async function handleApi(request, env, url) {
     // The picture, if it has a public URL, is also looked up on the web so
     // the answer is not limited to what is stored in this app.
     let web = [];
+    let webImages = [];
     try {
-      if (imageUrl) web = await reverseImageSites(String(imageUrl));
+      if (imageUrl) {
+        const reverse = await reverseImageLookup(String(imageUrl));
+        web = reverse.sites;
+        webImages = reverse.images;
+      }
     } catch {
       web = [];
+      webImages = [];
     }
-    return json({ ok: true, pins: scored, matched: scored.length, web });
+    return json({ ok: true, pins: scored, matched: scored.length, web, webImages });
   }
 
   /* ---------------------------------------------------------------- chat */

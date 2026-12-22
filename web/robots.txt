@@ -1,0 +1,7 @@
+# Hi Photos: the app is public, the API is not worth crawling.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /media/
+
+Sitemap: https://hiphotos.brokenvzn.de5.net/sitemap.xml

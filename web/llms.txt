@@ -1,0 +1,23 @@
+# Hi Photos
+
+> Hi Photos is a picture app for saving pictures and clips to boards, curating albums,
+> searching by image, and messaging other people. It runs as a web app and an Android APK.
+> It is free, has no ads, and does not sell data.
+
+## What it does
+- Save pictures and clips to boards, and curate ordered albums.
+- Search by image: give it a picture, get look-alike pictures from the web and similar pins.
+- Chat with other people, and comment on pins.
+- Export albums as a printable page.
+- Agent API keys so a personal agent can post and read pins for you.
+
+## Pages
+- / : landing page (what the app is, and how to get it)
+- /#/explore : search and browse
+- /#/get : download the Android app
+- /#/signup : create an account
+
+## Notes
+- Search results come from live Pinterest search and public image indexes, plus pins uploaded here.
+- Every pin card says where its picture came from.
+- The site is https://hiphotos.brokenvzn.de5.net
