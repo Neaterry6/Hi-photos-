@@ -61,7 +61,7 @@ function appPreview() {
     </div>`;
 }
 
-export function landingPage({ online = true, stats = null } = {}) {
+export function landingPage() {
   return `
     <main class="landing" id="main">
       <section class="landing-hero" aria-labelledby="hero-title">
@@ -145,9 +145,7 @@ export function landingPage({ online = true, stats = null } = {}) {
           <a class="btn primary" href="#/signup" style="height:50px;padding:0 26px">Create an account</a>
           <a class="btn" href="#/explore" style="height:50px;padding:0 22px">Just browse</a>
         </div>
-        <p class="muted" style="font-size:12.5px;margin-top:18px">
-          ${online ? 'Service online' : 'Service status unavailable'} · hiphotos.brokenvzn.de5.net
-        </p>
+        <p class="muted" style="font-size:12.5px;margin-top:18px">hiphotos.brokenvzn.de5.net</p>
       </section>
     </main>`;
 }

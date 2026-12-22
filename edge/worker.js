@@ -443,10 +443,58 @@ async function pinterestSearch(query, limit = 50) {
  * pool anyway is what made a "Cars" search show kitchen shelves. Openverse is
  * a keyless index of openly licensed images, so it answers the actual query.
  */
+/**
+ * More pictures for a query, from Wikimedia Commons.
+ *
+ * A backup for when Openverse answers with nothing (its rate limit is shared
+ * and it does sometimes return an empty page). Commons is keyless, has a proper
+ * search API, and returns image files with real thumbnails.
+ */
+async function commonsSearch(query, limit = 30) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*'
+    + '&generator=search&gsrnamespace=6&gsrlimit=' + Math.min(50, limit)
+    + '&gsrsearch=' + encodeURIComponent(q.toLowerCase())
+    + '&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=600';
+
+  try {
+    const res = await fetch(api, { headers: { 'User-Agent': 'hi-photos/1.0' }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const pages = Object.values((data.query && data.query.pages) || {});
+    return pages
+      .map((page) => {
+        const info = (page.imageinfo || [])[0];
+        if (!info) return null;
+        const meta = info.extmetadata || {};
+        const strip = (v) => String((v && v.value) || '').replace(/<[^>]+>/g, '').trim();
+        return {
+          sourceId: String(page.pageid || ''),
+          image: info.thumburl || info.url,
+          full: info.url,
+          video: null,
+          title: strip(meta.ObjectName) || String(page.title || '').replace(/^File:/, ''),
+          description: strip(meta.ImageDescription).slice(0, 300),
+          link: info.descriptionurl || '',
+          author: strip(meta.Artist).slice(0, 60),
+          board: '',
+          width: Number(info.width) || 0,
+          height: Number(info.height) || 0,
+          license: strip(meta.LicenseShortName),
+          source: 'wikimedia',
+        };
+      })
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 async function openverseSearch(query, limit = 30) {
   const q = String(query || '').trim();
   if (!q) return [];
-  const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.min(50, limit)}`;
+  const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q.toLowerCase())}&page_size=${Math.min(50, limit)}`;
 
   const cached = await kvGet(envRef, 'overse:' + q.toLowerCase().slice(0, 80));
   if (cached) return cached;
@@ -473,6 +521,7 @@ async function openverseSearch(query, limit = 30) {
         width: Number(r.width) || 0,
         height: Number(r.height) || 0,
         license: r.license || '',
+        source: 'openverse',
       }));
     if (rows.length) await kvPut(envRef, 'overse:' + q.toLowerCase().slice(0, 80), rows, 60 * 60 * 6);
     return rows;
@@ -702,12 +751,12 @@ async function listPins(env, ids) {
   return rows.filter(Boolean).map(publicPin);
 }
 
-async function feedPins(env, { q, cursor, viewer }) {
+async function feedPins(env, { q, cursor, viewer, debug = false }) {
   // A search goes to Pinterest first, so the feed reflects real content.
   if (q) {
     const cacheKey = 'psearch3:' + q.toLowerCase().slice(0, 80);
     let remote = await kvGet(env, cacheKey);
-    if (!remote) {
+    if (!Array.isArray(remote) || !remote.length) {
       try {
         remote = await poolFor(env, q, 60);
       } catch {
@@ -716,6 +765,7 @@ async function feedPins(env, { q, cursor, viewer }) {
       if (remote && remote.length) await kvPut(env, cacheKey, remote, 60 * 60 * 6);
     }
     if (Array.isArray(remote) && remote.length) {
+      // (own pins are not part of a search result)
       // The cursor is a position in the pool. Past the end it wraps, so the
       // client can keep loading for ever and always gets new cards back.
       const offset = Number(cursor) || 0;
@@ -744,6 +794,61 @@ async function feedPins(env, { q, cursor, viewer }) {
         height: p.height,
       }));
     }
+  }
+
+  if (q) {
+    // Searched, and neither Pinterest nor the pool had it: use the image index
+    // rather than dropping to "your own pins", which is not what was asked for.
+    let fromIndex = [];
+    try {
+      fromIndex = await openverseSearch(q, 40);
+    } catch (e) {
+      if (debug) return json({ ok: false, stage: 'openverse', error: String(e.message || e) });
+    }
+    if (fromIndex.length) return fromIndex;
+
+    // Index came empty: ask Commons, then a plainer form of the word, since
+    // Commons matches literal text ("humans" is sparse, "people" is not).
+    const SYNONYMS = { humans: 'people', human: 'person', cars: 'car', bikes: 'bicycle', outfits: 'clothing' };
+    const tried = [q, SYNONYMS[q.toLowerCase()], q.toLowerCase().replace(/s$/, '')].filter(Boolean);
+    try {
+      for (const term of [...new Set(tried)]) {
+        fromIndex = await commonsSearch(term, 40);
+        if (fromIndex.length) break;
+      }
+    } catch (e) {
+      if (debug) return json({ ok: false, stage: 'commons', error: String(e.message || e) });
+    }
+    if (fromIndex.length) return fromIndex;
+
+    if (debug) return json({ ok: false, stage: 'nothing', q });
+  }
+
+  if (q) {
+    // Last resort for a search: the board pool, clearly marked as related. It
+    // is never the viewer's own uploads, which is what a search used to fall
+    // back to (a "Cars" search listing "Upload test").
+    const fallbackPool = await pinterestSearch('', PAGE_SIZE * 2).catch(() => []);
+    const offset = Number(cursor) || 0;
+    return Array.from({ length: PAGE_SIZE }, (_, i) => {
+      const pin = fallbackPool[(offset + i) % Math.max(1, fallbackPool.length)] || {};
+      return {
+        id: 'pt-' + (pin.sourceId || offset + i) + '-' + (offset + i),
+        title: pin.title || '',
+        description: pin.description || '',
+        image: pin.image,
+        video: pin.video || null,
+        link: pin.link || '',
+        related: true,
+        source: 'pinterest',
+        author: pin.author || '',
+        createdBy: '',
+        likes: 0,
+        saves: 0,
+        width: pin.width || 0,
+        height: pin.height || 0,
+      };
+    }).filter((pin) => pin.image);
   }
 
   // Otherwise: this app's own pins first (newest), then the Pinterest pool so a
@@ -953,7 +1058,9 @@ async function handleApi(request, env, url) {
       q: url.searchParams.get('q') || '',
       cursor,
       viewer: me,
+      debug: url.searchParams.get('debug') === '1',
     });
+    if (!Array.isArray(pins)) return json(pins);
     // Always another page: the pool wraps, so the feed never runs out.
     return json({ ok: true, pins, nextCursor: String((Number(cursor) || 0) + pins.length) });
   }

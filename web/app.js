@@ -223,7 +223,9 @@ function layout(active, content) {
 
 function pinCard(pin) {
   const img = pin.image
-    ? `<img src="${esc(pin.image)}" alt="${esc(pin.title || 'Pin')}" loading="lazy" />`
+    // A dead image URL used to render as the browser's broken-image glyph, so
+    // hide it and let the card show its title instead.
+    ? `<img src="${esc(pin.image)}" alt="${esc(pin.title || 'Pin')}" loading="lazy" onerror="this.remove()" />`
     : `<div style="aspect-ratio:3/4;background:var(--paper-2);display:grid;place-items:center;color:var(--muted)">${icon('image', 30)}</div>`;
   return `
     <a class="pin" href="#/pin/${esc(pin.id)}" data-pin="${esc(pin.id)}">
@@ -232,7 +234,10 @@ function pinCard(pin) {
       <div class="pin-body">
         <p class="pin-title">${esc(pin.title || 'Untitled')}</p>
         <div class="pin-meta">
-          ${pin.source === 'pinterest' ? 'Pinterest' : pin.createdByName ? esc(pin.createdByName) : 'Hi Photos'}
+          ${pin.source === 'pinterest' ? 'Pinterest'
+            : pin.source === 'openverse' ? 'Openverse'
+            : pin.source === 'wikimedia' ? 'Wikimedia Commons'
+            : pin.createdByName ? esc(pin.createdByName) : 'Hi Photos'}
           ${pin.likes ? ` · ${icon('heart', 12)} ${pin.likes}` : ''}
         </div>
       </div>
@@ -572,6 +577,7 @@ async function viewProfile(username, tab = "pins") {
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${mine && state.me && state.me.isAdmin ? `<a class="btn" href="#/admin">${icon('shield', 16)} Admin</a>` : ''}
         ${mine
           ? `<a class="btn" href="#/settings">${icon('settings', 16)} Edit profile</a>
              <a class="btn primary" href="#/new">${icon('plus', 16)} New pin</a>`
@@ -726,6 +732,7 @@ async function viewSettings() {
       <div class="card">
         <h2>Session</h2>
         <button class="btn" id="logoutBtn2">${icon('logout', 16)} Log out</button>
+        ${state.me.isAdmin ? `<a class="btn" href="#/admin" style="margin-left:8px">${icon('shield', 16)} Admin dashboard</a>` : ''}
         <hr class="rule" />
         <h3 style="color:var(--red)">Delete account</h3>
         <p class="muted" style="margin-top:0;font-size:13.5px">Removes your profile, pins and boards. This cannot be undone.</p>
@@ -823,7 +830,7 @@ async function render() {
   const [head, arg] = parts;
 
   let html;
-  if (!head) html = state.me ? await viewHome() : landingPage({ online: true });
+  if (!head) html = state.me ? await viewHome() : landingPage();
   else if (head === 'explore') {
     state.searchQuery = query.get('q') || '';
     html = await viewExplore(state.searchQuery);
@@ -838,7 +845,7 @@ async function render() {
   else if (head === 'chat') html = await viewChat(arg);
   else if (head === 'settings') html = await viewSettings();
   else if (head === 'admin') html = await viewAdmin();
-  else if (head === 'get' || head === 'download' || head === 'welcome') html = landingPage({ online: true });
+  else if (head === 'get' || head === 'download' || head === 'welcome') html = landingPage();
   else if (head === 'login') html = viewAuth('login');
   else if (head === 'signup') html = viewAuth('signup');
   else html = await viewHome();
