@@ -533,6 +533,49 @@ async function articSearch(query, limit = 30) {
 }
 
 /** Pictures from NASA's image library, which is keyless and huge. */
+/**
+ * Unsplash, through its official API.
+ *
+ * api.unsplash.com needs an access key, which is supplied as the worker secret
+ * UNSPLASH_ACCESS_KEY (never committed). Without it this returns [] and the
+ * chain moves on, so the app works the same either way.
+ */
+async function unsplashSearch(query, limit = 30) {
+  const key = (envRef && envRef.UNSPLASH_ACCESS_KEY) || '';
+  const q = String(query || '').trim();
+  if (!key || !q) return [];
+
+  const url = 'https://api.unsplash.com/search/photos?per_page=' + Math.min(30, limit)
+    + '&orientation=portrait&content_filter=high&query=' + encodeURIComponent(q);
+
+  try {
+    const res = await fetch(url, {
+      headers: { Authorization: 'Client-ID ' + key, 'Accept-Version': 'v1' },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.results || []).map((r) => ({
+      sourceId: String(r.id || ''),
+      // The grid wants a small file and the pin page a big one, so both are kept.
+      image: (r.urls && (r.urls.small || r.urls.regular)) || '',
+      full: (r.urls && r.urls.full) || (r.urls && r.urls.regular) || '',
+      video: null,
+      title: String(r.alt_description || r.description || '').slice(0, 120),
+      description: String(r.description || '').slice(0, 300),
+      link: (r.links && r.links.html) || '',
+      author: String((r.user && r.user.username) || '').slice(0, 60),
+      board: '',
+      width: Number(r.width) || 0,
+      height: Number(r.height) || 0,
+      license: 'Unsplash License',
+      source: 'unsplash',
+    })).filter((r) => r.image);
+  } catch {
+    return [];
+  }
+}
+
 async function nasaSearch(query, limit = 30) {
   const q = String(query || '').trim();
   if (!q) return [];
@@ -887,6 +930,14 @@ async function feedPins(env, { q, cursor, viewer, debug = false }) {
     }
     if (fromIndex.length) return fromIndex;
 
+    // Unsplash next: it is the best general-purpose source when the key is set.
+    try {
+      fromIndex = await unsplashSearch(q, 40);
+    } catch {
+      fromIndex = [];
+    }
+    if (fromIndex.length) return fromIndex;
+
     // Index came empty: ask Commons, then a plainer form of the word, since
     // Commons matches literal text ("humans" is sparse, "people" is not).
     // Commons matches literal text, so a topic word is retried in the words its
@@ -920,6 +971,8 @@ async function feedPins(env, { q, cursor, viewer, debug = false }) {
       // Two more keyless sources, in case the first three are thin: a broad
       // art collection and NASA's library.
       if (!fromIndex.length) fromIndex = await articSearch(q, 40);
+      // NASA is last: it is a space library and matches loosely, so it should
+      // only answer when nothing more general did.
       if (!fromIndex.length) fromIndex = await nasaSearch(q, 40);
     } catch (e) {
       if (debug) return json({ ok: false, stage: 'commons', error: String(e.message || e) });
