@@ -961,6 +961,12 @@ function bind() {
       bind();
       $('#clearVisual')?.addEventListener('click', () => go('/explore'));
     } catch (err) {
+      // Searching costs upstream requests, so it needs an account.
+      if (/sign in/i.test(err.message || '')) {
+        toast('Sign in to search by image', true);
+        go('/login');
+        return;
+      }
       toast(err.message, true);
     }
   });

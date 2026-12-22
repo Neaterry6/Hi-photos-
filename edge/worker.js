@@ -28,6 +28,81 @@ const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
 /* ---------------------------------------------------------------- helpers */
 
+/*
+ * Per-IP rate limiting and login lockout.
+ *
+ * A fixed window counter in KV: cheap, and good enough to stop someone looping
+ * an endpoint. KV is eventually consistent, so a determined attacker on many
+ * colos can overshoot slightly, but a naive loop is cut off immediately.
+ */
+const RATE_LIMITS = [
+  // [path prefix, requests per window, window seconds]
+  ['/api/main/auth/login', 12, 60],
+  ['/api/auth/login', 12, 60],
+  ['/api/auth/signup', 8, 60],
+  ['/api/import/', 10, 60],
+  ['/api/visual-search', 20, 60],
+  ['/api/discover', 40, 60],
+  ['/api/pins', 120, 60],
+];
+
+function clientIp(request) {
+  // Cloudflare always sets this; the header is the fallback for local runs.
+  return request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+}
+
+async function rateLimited(request, env, path) {
+  const rule = RATE_LIMITS.find(([prefix]) => path.startsWith(prefix));
+  if (!rule) return null;
+  const [, perWindow, windowSeconds] = rule;
+
+  const bucket = Math.floor(Date.now() / (windowSeconds * 1000));
+  const key = `rl:${rule[0]}:${clientIp(request)}:${bucket}`;
+  const used = Number(await env.HI_KV.get(key)) || 0;
+  if (used >= perWindow) {
+    const retryAfter = windowSeconds - Math.floor((Date.now() / 1000) % windowSeconds);
+    return { retryAfter };
+  }
+  // TTL a little past the window so the counter outlives its bucket.
+  await env.HI_KV.put(key, String(used + 1), { expirationTtl: windowSeconds + 10 });
+  return null;
+}
+
+/*
+ * A lock after repeated wrong passwords, per username.
+ *
+ * This matters more than the IP limit, since a password guesser can rotate
+ * addresses but still has to hit the same account.
+ */
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_SECONDS = 15 * 60;
+
+async function loginLocked(env, username) {
+  const rec = await kvGet(env, 'loginfail:' + username);
+  if (!rec) return null;
+  if (rec.lockedUntil && rec.lockedUntil > Date.now()) {
+    return Math.ceil((rec.lockedUntil - Date.now()) / 1000);
+  }
+  return null;
+}
+
+async function recordLoginFail(env, username) {
+  const rec = (await kvGet(env, 'loginfail:' + username)) || { fails: 0 };
+  rec.fails += 1;
+  rec.lastAt = Date.now();
+  if (rec.fails >= LOGIN_MAX_FAILS) {
+    rec.lockedUntil = Date.now() + LOGIN_LOCK_SECONDS * 1000;
+    rec.fails = 0;
+  }
+  await kvPut(env, 'loginfail:' + username, rec, LOGIN_LOCK_SECONDS + 60);
+  return rec;
+}
+
+async function clearLoginFail(env, username) {
+  await kvDel(env, 'loginfail:' + username);
+}
+
+
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -1081,6 +1156,16 @@ export default {
 
 async function handleApi(request, env, url) {
   const path = url.pathname;
+
+  // One counter per IP per minute; the answer says when to come back.
+  const limited = await rateLimited(request, env, path);
+  if (limited) {
+    return json(
+      { ok: false, error: 'Too many requests. Try again in ' + limited.retryAfter + 's.' },
+      429,
+      { 'Retry-After': String(limited.retryAfter) },
+    );
+  }
   const method = request.method;
   const body = async () => {
     if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) return {};
@@ -1128,11 +1213,25 @@ async function handleApi(request, env, url) {
   if (path === '/api/auth/login' && method === 'POST') {
     const { username, password } = await body();
     const name = String(username || '').trim().toLowerCase();
+
+    // Lock first: after a run of wrong passwords the answer is the same for
+    // every guess, so the lock cannot be used to find a real username.
+    const lockedFor = await loginLocked(env, name);
+    if (lockedFor) {
+      return fail('Too many attempts. Try again in ' + Math.ceil(lockedFor / 60) + ' minutes.', 429);
+    }
+
     const user = await kvGet(env, 'user:' + name);
-    if (!user || user.banned) return fail('Wrong username or password.', 401);
-    if (!(await verifyPassword(String(password || ''), user.salt, user.hash))) {
+    if (!user || user.banned) {
+      await recordLoginFail(env, name);
       return fail('Wrong username or password.', 401);
     }
+    if (!(await verifyPassword(String(password || ''), user.salt, user.hash))) {
+      const rec = await recordLoginFail(env, name);
+      const left = Math.max(0, LOGIN_MAX_FAILS - (rec.fails || 0));
+      return fail('Wrong username or password.' + (left && left <= 2 ? ' ' + left + ' tries left before a 15 minute lock.' : ''), 401);
+    }
+    await clearLoginFail(env, name);
     const sid = randomId(24);
     await kvPut(env, 'session:' + sid, name, SESSION_TTL);
     return json({ ok: true, user: publicUser(user) }, 200, { 'Set-Cookie': sessionCookie(sid) });
@@ -1998,6 +2097,12 @@ async function poolFor(env, query, want) {
   }
 
   /* ------------------------------------------------------------ discover */
+
+  // Upstream search costs real requests, so it needs an account. The feed
+  // itself stays public: it is a gallery.
+  if ((path === '/api/discover' || path === '/api/visual-search') && !me) {
+    return fail('Sign in to search.', 401);
+  }
 
   if (path === '/api/discover' && method === 'GET') {
     const q = url.searchParams.get('q') || '';
