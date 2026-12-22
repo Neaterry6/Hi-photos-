@@ -67,9 +67,13 @@ html, body { margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; }
 
 body {
-  background: var(--paper);
+  background-color: var(--paper);
+  /* 35px lines with a 1px gap: the reference's ruled-paper texture. */
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 35px, var(--rule) 35px, var(--rule) 36px);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-body);
+  font-weight: 600;
   font-size: 15px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -632,11 +636,16 @@ textarea.input { resize: vertical; min-height: 84px; }
 /* The paper is slightly warm and the ink slightly blue, like the reference,
    and the dark mode is ink rather than black, so text stays comfortable. */
 :root {
-  --paper: #fbf9f4;
-  --paper-2: #f4f1e8;
-  --card: #ffffff;
-  --line: #e8e2d4;
-  --ink: #101c38;
+  /* Exactly the reference tokens (blankslip.dconco.net). */
+  --paper: #faf8f3;
+  --paper-2: #f3f0e7;
+  --card: #fff;
+  --line: #e3ddcf;
+  --rule: #4a74be21;
+  --ink: #122040;
+  --ink-soft: #3c4a68;
+  --red: #d32f27;
+  --red-dark: #b3261f;
 }
 [data-theme='dark'] {
   --paper: #0e1420;
