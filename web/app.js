@@ -221,12 +221,28 @@ function layout(active, content) {
 
 /* -------------------------------------------------------------------- pins */
 
+// Counts images in one render pass; reset by the views before mapping pins.
+let eagerCount = 0;
+
 function pinCard(pin) {
+  /*
+   * Images are loaded eagerly at the top of the page and lazily below it, so
+   * the first screen appears at once instead of filling in as you scroll.
+   *
+   * A failed image keeps its space (a paper placeholder) instead of being
+   * removed: removing it left cards that were nothing but a title, which read
+   * as a broken page. The aspect ratio is reserved too, so nothing jumps while
+   * pictures arrive.
+   */
+  const eager = eagerCount < 12;
+  const ratio = pin.width && pin.height ? (pin.width / pin.height) : 0.75;
+  eagerCount += 1;
   const img = pin.image
-    // A dead image URL used to render as the browser's broken-image glyph, so
-    // hide it and let the card show its title instead.
-    ? `<img src="${esc(pin.image)}" alt="${esc(pin.title || 'Pin')}" loading="lazy" onerror="this.remove()" />`
-    : `<div style="aspect-ratio:3/4;background:var(--paper-2);display:grid;place-items:center;color:var(--muted)">${icon('image', 30)}</div>`;
+    ? `<img src="${esc(pin.image)}" alt="${esc(pin.title || 'Pin')}"
+         loading="${eager ? 'eager' : 'lazy'}" ${eager ? 'fetchpriority="high"' : ''} decoding="async"
+         style="aspect-ratio:${ratio.toFixed(3)};object-fit:cover;background:var(--paper-2)"
+         onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'200\' height=\'260\'><rect width=\'200\' height=\'260\' fill=\'#f3f0e7\'/><text x=\'100\' y=\'140\' text-anchor=\'middle\' font-size=\'40\' fill=\'#8a97b5\'>Hi</text></svg>')" />`
+    : `<div style="aspect-ratio:${ratio.toFixed(3)};background:var(--paper-2);display:grid;place-items:center;color:var(--muted)">${icon('image', 30)}</div>`;
   return `
     <a class="pin" href="#/pin/${esc(pin.id)}" data-pin="${esc(pin.id)}">
       ${img}
@@ -330,7 +346,7 @@ async function viewHome() {
     ${state.loadingPins
       ? skeletonGrid()
       : state.pins.length
-        ? `<div class="masonry">${state.pins.map(pinCard).join('')}</div>`
+        ? `<div class="masonry">${(() => { eagerCount = 0; return state.pins.map(pinCard).join(''); })()}</div>`
         : `<div class="empty"><strong>Nothing here yet</strong>Make the first pin, or search for something.</div>`}
     <div id="categoryRows"></div>`;
   return layout('/', content);
@@ -346,7 +362,7 @@ async function viewExplore(query = '') {
     ${state.loadingPins
       ? skeletonGrid()
       : state.pins.length
-        ? `<div class="masonry">${state.pins.map(pinCard).join('')}</div>`
+        ? `<div class="masonry">${(() => { eagerCount = 0; return state.pins.map(pinCard).join(''); })()}</div>`
         : `<div class="empty"><strong>No matches</strong>Try another word.</div>`}`;
   return layout('/explore', content);
 }
@@ -956,7 +972,7 @@ function bind() {
           </div>` : ''}
         ${state.pins.length
           ? `<h2 style="font-family:var(--font-display);font-size:19px;margin:0 0 10px">In Hi Photos</h2>
-             <div class="masonry">${state.pins.map(pinCard).join('')}</div>`
+             <div class="masonry">${(() => { eagerCount = 0; return state.pins.map(pinCard).join(''); })()}</div>`
           : `<div class="empty"><strong>No similar pins here</strong>Try the web search above.</div>`}`);
       bind();
       $('#clearVisual')?.addEventListener('click', () => go('/explore'));
