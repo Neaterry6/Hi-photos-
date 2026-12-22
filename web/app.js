@@ -994,6 +994,11 @@ function bind() {
     toast('Downloading the Android app');
   });
 
+  $('#iosBtn')?.addEventListener('click', () => {
+    const hint = $('#iosHint');
+    if (hint) hint.hidden = !hint.hidden;
+  });
+
   mountShowcase();
 
   const searchForm = $('#searchForm');

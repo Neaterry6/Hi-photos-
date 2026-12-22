@@ -77,10 +77,25 @@ export function landingPage() {
              style="height:52px;padding:0 28px;font-size:16px">
             ${icon('download', 18)} Get the app
           </a>
-          <a class="btn" href="#/explore" style="height:52px;padding:0 24px;font-size:15px">Browse in browser</a>
+          <button class="btn" id="iosBtn" type="button" style="height:52px;padding:0 24px;font-size:15px">
+            ${icon('users', 18)} iPhone / iPad
+          </button>
+          <a class="btn ghost" href="#/explore" style="height:52px;padding:0 18px;font-size:15px">Browse in browser</a>
+        </div>
+        <div id="iosHint" hidden class="card" style="max-width:520px;margin:16px auto 0;text-align:left">
+          <h3 style="margin:0 0 8px">Install on iPhone or iPad</h3>
+          <ol style="margin:0;padding-left:20px;color:var(--ink-soft)">
+            <li>Open this site in <strong>Safari</strong>.</li>
+            <li>Tap the <strong>Share</strong> button (the square with an arrow).</li>
+            <li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+          </ol>
+          <p class="muted" style="margin:10px 0 0;font-size:13px">
+            It then opens full screen like an app. There is no iOS app file to download:
+            Apple only allows installable apps signed with their developer account.
+          </p>
         </div>
         <p class="muted" id="installHint" style="font-size:13.5px;margin-top:10px">
-          Downloads the Android app (APK). On a computer or iPhone, use it in the browser instead.
+          Android: downloads the app (APK). iPhone / iPad: install it from Safari in two taps.
         </p>
       </section>
 
