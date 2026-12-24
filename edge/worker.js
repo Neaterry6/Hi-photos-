@@ -2267,9 +2267,13 @@ async function handleMedia(env, path) {
  */
 async function serveStatic(request, env, path) {
   if (env.ASSETS) {
-    const asset = await env.ASSETS.fetch(request);
+    // Exact-file asset handling: map the root and extensionless paths to
+    // index.html ourselves so a real file like /google123.html is served
+    // straight back (no 307 extension-strip redirect).
+    const target = path === '/' ? '/index.html' : path;
+    const asset = await env.ASSETS.fetch(new URL(target, request.url).toString());
     if (asset.status !== 404) return asset;
-    const shell = await env.ASSETS.fetch(new URL('/', request.url).toString());
+    const shell = await env.ASSETS.fetch(new URL('/index.html', request.url).toString());
     if (shell.status === 200) return shell;
     return asset;
   }
