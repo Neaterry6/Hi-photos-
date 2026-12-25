@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Hi Photos">
-  <rect width="64" height="64" rx="14" fill="#faf8f3"/>
-  <text x="32" y="41" text-anchor="middle" font-family="Caveat, 'Segoe Script', cursive" font-size="36" font-weight="600" fill="#122040">Hi</text>
-  <path d="M18 47h28" stroke="#d32f27" stroke-width="3" stroke-linecap="round"/>
-</svg>

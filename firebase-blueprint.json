@@ -1,0 +1,154 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and display preferences. Owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name (1-60 chars)." },
+        "bio": { "type": "string", "description": "Short biography (max 240 chars)." },
+        "email": { "type": "string", "description": "Private email address visible only to the owner." },
+        "photoUrl": { "type": "string", "description": "Avatar URL (max 600 chars)." },
+        "coverUrl": { "type": "string", "description": "Cover banner URL (max 600 chars)." },
+        "pinterestUrl": { "type": "string", "description": "Optional external portfolio link (max 300 chars)." },
+        "themeKey": { "type": "string", "description": "Preferred app theme identifier." },
+        "gridDensity": { "type": "string", "enum": ["comfort", "cozy"], "description": "Masonry feed density." },
+        "notificationsEnabled": { "type": "boolean", "description": "In-app notification toggle." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "Board": {
+      "title": "Board",
+      "description": "User-owned visual moodboard containing saved pin IDs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Board name (1-60 chars)." },
+        "description": { "type": "string", "description": "Board description (max 240 chars)." },
+        "pinIds": { "type": "array", "description": "Bounded list of pin IDs saved to this board (max 200)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "name", "pinIds", "createdAt", "updatedAt"]
+    },
+    "SavedPin": {
+      "title": "SavedPin",
+      "description": "Pin bookmarked privately by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "title": { "type": "string", "description": "Pin title (1-140 chars)." },
+        "description": { "type": "string", "description": "Pin description (max 800 chars)." },
+        "imageUrl": { "type": "string", "description": "Image URL (max 1000 chars)." },
+        "category": { "type": "string", "description": "Category label (max 60 chars)." },
+        "authorName": { "type": "string", "description": "Creator display name (max 80 chars)." },
+        "authorAvatar": { "type": "string", "description": "Creator avatar URL (max 600 chars)." },
+        "tags": { "type": "array", "description": "Bounded tag list (max 15)." },
+        "palette": { "type": "array", "description": "Bounded hex palette list (max 6)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "title", "imageUrl", "category", "createdAt", "updatedAt"]
+    },
+    "Pin": {
+      "title": "Pin",
+      "description": "User-published visual pin shared to the Hi Photos feed.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator UID." },
+        "authorName": { "type": "string", "description": "Creator display name (1-80 chars)." },
+        "authorAvatar": { "type": "string", "description": "Optional creator avatar URL (max 600 chars)." },
+        "title": { "type": "string", "description": "Pin title (1-140 chars)." },
+        "description": { "type": "string", "description": "Pin description (max 1000 chars)." },
+        "imageUrl": { "type": "string", "description": "Pin image URL (max 1000 chars)." },
+        "category": { "type": "string", "description": "Pin category (1-60 chars)." },
+        "tags": { "type": "array", "description": "Bounded tags array (max 15)." },
+        "publicVisible": { "type": "boolean", "description": "Whether visible to signed-in community members." },
+        "likesCount": { "type": "integer", "description": "Non-negative likes counter." },
+        "priceLabel": { "type": "string", "description": "Optional price tag (max 30 chars)." },
+        "shopUrl": { "type": "string", "description": "Optional shop URL (max 500 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["ownerId", "authorName", "title", "imageUrl", "category", "publicVisible", "likesCount", "createdAt", "updatedAt"]
+    },
+    "PinComment": {
+      "title": "PinComment",
+      "description": "Comment on a community pin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author UID." },
+        "authorName": { "type": "string", "description": "Author name (1-80 chars)." },
+        "authorAvatar": { "type": "string", "description": "Optional avatar URL (max 600 chars)." },
+        "text": { "type": "string", "description": "Comment text (1-500 chars)." },
+        "publicVisible": { "type": "boolean", "description": "Denormalized visibility flag for secure queries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "authorName", "text", "publicVisible", "createdAt"]
+    },
+    "CommunityMessage": {
+      "title": "CommunityMessage",
+      "description": "Message posted in a Hi Photos community design lounge room.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "description": "Sender UID." },
+        "senderName": { "type": "string", "description": "Sender display name (1-80 chars)." },
+        "senderAvatar": { "type": "string", "description": "Optional avatar URL (max 600 chars)." },
+        "roomId": { "type": "string", "enum": ["general", "photography", "travel", "style"], "description": "Community lounge room." },
+        "text": { "type": "string", "description": "Message body (1-1000 chars)." },
+        "replyAuthorName": { "type": "string", "description": "Optional quoted reply author (max 80 chars)." },
+        "replyText": { "type": "string", "description": "Optional quoted reply snippet (max 160 chars)." },
+        "publicVisible": { "type": "boolean", "description": "Denormalized flag for room listing." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["senderId", "senderName", "roomId", "text", "publicVisible", "createdAt", "updatedAt"]
+    },
+    "AiChatMessage": {
+      "title": "AiChatMessage",
+      "description": "Persisted AI companion conversation turn belonging to one user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "personaId": { "type": "string", "description": "AI persona key (max 40 chars)." },
+        "role": { "type": "string", "enum": ["user", "assistant"], "description": "Message speaker role." },
+        "content": { "type": "string", "description": "Message text (1-8000 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "personaId", "role", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profile isolated by UID."
+    },
+    "/users/{userId}/boards/{boardId}": {
+      "schema": { "$ref": "Board" },
+      "description": "User's private moodboards."
+    },
+    "/users/{userId}/savedPins/{pinId}": {
+      "schema": { "$ref": "SavedPin" },
+      "description": "User's bookmarked pins."
+    },
+    "/users/{userId}/aiChats/{messageId}": {
+      "schema": { "$ref": "AiChatMessage" },
+      "description": "User's AI companion chat history."
+    },
+    "/pins/{pinId}": {
+      "schema": { "$ref": "Pin" },
+      "description": "Community visual pins published by users."
+    },
+    "/pins/{pinId}/comments/{commentId}": {
+      "schema": { "$ref": "PinComment" },
+      "description": "Comments on community pins."
+    },
+    "/communityMessages/{messageId}": {
+      "schema": { "$ref": "CommunityMessage" },
+      "description": "Community design lounge messages grouped by roomId."
+    }
+  }
+}

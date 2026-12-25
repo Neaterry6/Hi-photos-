@@ -1,0 +1,339 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             'email' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'akewusholaabdulbakri101@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isBoundedStringList(data, key, maxSize) {
+      return data[key] is list &&
+             data[key].size() <= maxSize &&
+             (data[key].size() == 0 || data[key][0] is string);
+    }
+
+    // --- SCHEMA VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isOptionalString(data, 'bio', 240) &&
+             isOptionalString(data, 'email', 160) &&
+             isOptionalString(data, 'photoUrl', 600) &&
+             isOptionalString(data, 'coverUrl', 600) &&
+             isOptionalString(data, 'pinterestUrl', 300) &&
+             isOptionalString(data, 'themeKey', 30) &&
+             (!('gridDensity' in data) || data.gridDensity in ['comfort', 'cozy']) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool);
+    }
+
+    function isValidBoard(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             isOptionalString(data, 'description', 240) &&
+             isBoundedStringList(data, 'pinIds', 200);
+    }
+
+    function isValidSavedPin(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             isOptionalString(data, 'description', 800) &&
+             data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 1000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             isOptionalString(data, 'authorName', 80) &&
+             isOptionalString(data, 'authorAvatar', 600) &&
+             (!('tags' in data) || isBoundedStringList(data, 'tags', 15)) &&
+             (!('palette' in data) || isBoundedStringList(data, 'palette', 6));
+    }
+
+    function isValidPin(data) {
+      return data.ownerId is string && data.ownerId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             isOptionalString(data, 'authorAvatar', 600) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             isOptionalString(data, 'description', 1000) &&
+             data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 1000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             (!('tags' in data) || isBoundedStringList(data, 'tags', 15)) &&
+             data.publicVisible is bool &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             isOptionalString(data, 'priceLabel', 30) &&
+             isOptionalString(data, 'shopUrl', 500);
+    }
+
+    function isValidPinComment(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             isOptionalString(data, 'authorAvatar', 600) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.publicVisible is bool;
+    }
+
+    function isValidCommunityMessage(data) {
+      return data.senderId is string && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             isOptionalString(data, 'senderAvatar', 600) &&
+             data.roomId in ['general', 'photography', 'travel', 'style'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+             isOptionalString(data, 'replyAuthorName', 80) &&
+             isOptionalString(data, 'replyText', 160) &&
+             data.publicVisible is bool;
+    }
+
+    function isValidAiChatMessage(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.personaId is string && data.personaId.size() >= 1 && data.personaId.size() <= 40 &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 8000;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Private User Profile (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'bio', 'email', 'photoUrl', 'coverUrl',
+                         'pinterestUrl', 'themeKey', 'gridDensity', 'notificationsEnabled',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'bio', 'email', 'photoUrl', 'coverUrl',
+                         'pinterestUrl', 'themeKey', 'gridDensity', 'notificationsEnabled',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 2. User-scoped Moodboards
+      match /boards/{boardId} {
+        allow get: if isOwner(userId) && isValidId(boardId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(boardId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'name', 'pinIds', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'description', 'pinIds', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidBoard(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(boardId) &&
+                         isValidBoard(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'pinIds', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(boardId);
+      }
+
+      // 3. User-scoped Saved Pins
+      match /savedPins/{pinId} {
+        allow get: if isOwner(userId) && isValidId(pinId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(pinId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'imageUrl', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'description', 'imageUrl', 'category',
+                           'authorName', 'authorAvatar', 'tags', 'palette',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidSavedPin(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(pinId) &&
+                         isValidSavedPin(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'description', 'imageUrl', 'category',
+                           'authorName', 'authorAvatar', 'tags', 'palette', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(pinId);
+      }
+
+      // 4. User-scoped AI Companion Chat History
+      match /aiChats/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'personaId', 'role', 'content', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'personaId', 'role', 'content', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidAiChatMessage(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+    }
+
+    // 5. Community Visual Pins
+    match /pins/{pinId} {
+      allow get: if isSignedIn() && isValidId(pinId) &&
+                    (existing().publicVisible == true || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() &&
+                     (resource.data.publicVisible == true || resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(pinId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'authorName', 'title', 'imageUrl', 'category',
+                         'publicVisible', 'likesCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'authorName', 'authorAvatar', 'title', 'description',
+                         'imageUrl', 'category', 'tags', 'publicVisible', 'likesCount',
+                         'priceLabel', 'shopUrl', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().likesCount == 0 &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidPin(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(pinId) &&
+                       isValidPin(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) && (
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'description', 'category', 'tags',
+                            'publicVisible', 'priceLabel', 'shopUrl', 'updatedAt'
+                          ])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['publicVisible', 'updatedAt'])) ||
+                         (existing().publicVisible == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(pinId) &&
+                       (existing().ownerId == request.auth.uid || isAdmin());
+
+      // 6. Comments on Community Pins
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(pinId) && isValidId(commentId) &&
+                      (existing().publicVisible == true || existing().userId == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       (resource.data.publicVisible == true || resource.data.userId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(pinId) &&
+                         isValidId(commentId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'authorName', 'text', 'publicVisible', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'authorName', 'authorAvatar', 'text', 'publicVisible', 'createdAt']) &&
+                         incoming().publicVisible == true &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidPinComment(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(pinId) && isValidId(commentId) &&
+                         (existing().userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 7. Community Design Lounge Messages
+    match /communityMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && resource.data.publicVisible == true;
+      allow list: if isSignedIn() && resource.data.publicVisible == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().senderId == request.auth.uid &&
+                       incoming().publicVisible == true &&
+                       incoming().keys().hasAll([
+                         'senderId', 'senderName', 'roomId', 'text',
+                         'publicVisible', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'senderId', 'senderName', 'senderAvatar', 'roomId', 'text',
+                         'replyAuthorName', 'replyText', 'publicVisible', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidCommunityMessage(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       isValidCommunityMessage(incoming()) &&
+                       existing().senderId == request.auth.uid &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().roomId == existing().roomId &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(messageId) &&
+                       (existing().senderId == request.auth.uid || isAdmin());
+    }
+  }
+}
